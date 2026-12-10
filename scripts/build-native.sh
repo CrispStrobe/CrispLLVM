@@ -27,9 +27,9 @@ cmake -S "$work/src/llvm" -B "$work/build" -G Ninja \
   -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_PARALLEL_LINK_JOBS=1 \
   -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_ARCMT=OFF
 
-ninja -C "$work/build" -j "$jobs" llvm-tblgen llvm-min-tblgen clang-tblgen clang lld llvm-ar
+ninja -C "$work/build" -j "$jobs" llvm-tblgen llvm-min-tblgen clang-tblgen clang lld llvm-ar llvm-nm llvm-ranlib
 
-for t in llvm-tblgen llvm-min-tblgen clang-tblgen lld llvm-ar; do
+for t in llvm-tblgen llvm-min-tblgen clang-tblgen lld llvm-ar llvm-nm; do
   cp "$work/build/bin/$t" "$out/bin/$t"
 done
 # clang is a symlink to clang-<major>; ship the real file under its plain name.
@@ -41,6 +41,10 @@ cp -r "$work/build/lib/clang/$major" "$out/lib/clang/$major"
 # LLVM-05: the riscv32-console target runtime, built by this reference Clang.
 "$here/build-rv32-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
   "$out/runtime/riscv32-console"
+ln -sf llvm-ar "$out/bin/llvm-ranlib"
+# LLVM-12: the wasm32-wasi-console runtime (wasi-libc from its locked commit).
+"$here/build-wasi-runtime.sh" "$out/bin" "$work/src/compiler-rt/lib/builtins" "$cache/wasi-libc" \
+  "$out/runtime/wasm32-wasi-console"
 # LLVM-07: the atmega328p-console target runtime.
 "$here/build-avr-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
   "$out/runtime/atmega328p-console"

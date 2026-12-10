@@ -43,6 +43,11 @@
       "license": "Apache-2.0",
       "notice": "notices/CrispLLVM-LICENSE.txt",
       "comment": "crt0.o, link.ld, bw_console.h, libbwconsole.a and the 32-bit helpers (bw_avr_arith.S) inside libclang_rt.builtins.a: original CrispLLVM code (runtime/atmega328p-console)"
+    },
+    "wasi-libc": {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; with MIT (musl), BSD-2-Clause (cloudlibc) and CC0-1.0 (dlmalloc) portions",
+      "notice": "runtime/wasm32-wasi-console/notices/",
+      "comment": "wasi-libc wasi-sdk-34 (locked commit), built from source by the native reference Clang: crt1-command.o, libc.a, libm.a, headers"
     }
   },
   "files": [
@@ -133,6 +138,12 @@
     {
       "path": "freestanding-runner.mjs",
       "from": "repo:packages/runner/freestanding-runner.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "wasi-console.mjs",
+      "from": "repo:packages/runner/wasi-console.mjs",
       "inventory": "crispllvm",
       "license": "Apache-2.0"
     },
@@ -411,6 +422,62 @@
       "license": "Apache-2.0 WITH LLVM-exception AND Apache-2.0"
     },
     {
+      "path": "runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o",
+      "from": "native:runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libc.a",
+      "from": "native:runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libc.a",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT AND MIT AND BSD-2-Clause AND CC0-1.0"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libm.a",
+      "from": "native:runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libm.a",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a",
+      "from": "native:runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a",
+      "inventory": "target-runtime",
+      "component": "compiler-rt-builtins",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE",
+      "from": "native:runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE-MIT",
+      "from": "native:runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE-MIT",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/MUSL-COPYRIGHT",
+      "from": "native:runtime/wasm32-wasi-console/notices/MUSL-COPYRIGHT",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/CLOUDLIBC-LICENSE",
+      "from": "native:runtime/wasm32-wasi-console/notices/CLOUDLIBC-LICENSE",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "BSD-2-Clause"
+    },
+    {
       "path": "notices/CrispLLVM-LICENSE.txt",
       "from": "repo:LICENSE",
       "inventory": "notice",
@@ -433,6 +500,16 @@
       "from": "wasm:notices/MUSL-COPYRIGHT.txt",
       "inventory": "notice",
       "license": "MIT"
+    }
+  ],
+  "trees": [
+    {
+      "prefix": "runtime/wasm32-wasi-console/sysroot/include/",
+      "from": "native:runtime/wasm32-wasi-console/sysroot/include/",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (per-file portions: MIT, BSD-2-Clause, CC0-1.0)",
+      "minFiles": 150
     }
   ]
 }

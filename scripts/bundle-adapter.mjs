@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CORE = ['packages/core/llvm-core.mjs', 'packages/core/package-loader.mjs', 'packages/core/llvm-install.mjs'];
-const MAIN = [...CORE, 'packages/runner/freestanding-runner.mjs', 'packages/worker/llvm-host.mjs'];
+const MAIN = [...CORE, 'packages/runner/freestanding-runner.mjs', 'packages/runner/wasi-console.mjs', 'packages/worker/llvm-host.mjs'];
 const WORKER = [...CORE, 'packages/worker/llvm-worker.mjs'];
 
 function strip(path, exported) {

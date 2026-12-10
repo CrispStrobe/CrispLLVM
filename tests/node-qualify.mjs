@@ -42,6 +42,16 @@ if (hasRv32) {
   rv32 = await qualifyRv32({ fixture: rv32Fixture, compile: (r) => buildProject(tc, r) });
   report.rv32 = rv32;
 }
+// LLVM-12: only for packs that declare the wasm32-wasi-console target.
+const hasWasi = Boolean(manifest.targets && manifest.targets['wasm32-wasi-console']);
+let wasiResult = null;
+let wasiFixture = null;
+if (hasWasi) {
+  const { qualifyWasi, WASI_FILES } = await import('./wasi-cases.mjs');
+  wasiFixture = Object.fromEntries(WASI_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi', f), 'utf8')]));
+  wasiResult = await qualifyWasi({ fixture: wasiFixture, compile: (r) => buildProject(tc, r) });
+  report.wasi = wasiResult;
+}
 // LLVM-07: only for packs that declare the atmega328p-console target.
 const hasAvr = Boolean(manifest.targets && manifest.targets['atmega328p-console']);
 let avrResult = null;
@@ -82,7 +92,7 @@ async function nativeBuild(req) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass);
+let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
   const native = { checks: [], artifacts: {} };
@@ -114,6 +124,20 @@ if (nativeDir) {
       }
     }
   }
+  if (hasWasi) {
+    const { runWasiConsole } = await import('../packages/runner/wasi-console.mjs');
+    const edited = { ...wasiFixture, 'stats.h': wasiFixture['stats.h'].replace('#define SCALE 7', '#define SCALE 8') };
+    for (const optLevel of ['-O0', '-O2']) {
+      for (const [label, files, want] of [['original', wasiFixture, 42], ['header-edited', edited, 48]]) {
+        const key = `${label}${optLevel}`;
+        const r = await nativeBuild({ target: 'wasm32-wasi-console', opt: optLevel, units: ['main.c', 'stats.c'], exports: [], files });
+        const run = r.ok ? await runWasiConsole(r.artifact) : null;
+        native.checks.push({ name: `native wasi ${key} exits ${want}`, pass: run?.exitCode === want, exitCode: run?.exitCode, log: r.log });
+        native.checks.push({ name: `native wasi ${key} bytes identical to wasm-hosted`,
+          pass: r.sha256 === wasiResult.artifacts[key], native: r.sha256, wasmHosted: wasiResult.artifacts[key] });
+      }
+    }
+  }
   if (hasAvr) {
     const { elfToIntelHex } = await import('../packages/core/llvm-core.mjs');
     const edited = { ...avrFixture, 'calc.h': avrFixture['calc.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
@@ -135,7 +159,7 @@ if (nativeDir) {
 
 report.pass = pass;
 if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []),
+for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []), ...(wasiResult ? wasiResult.checks : []),
   ...(report.native ? report.native.checks : [])]) {
   console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);
   if (!c.pass && !c.informational) console.log(JSON.stringify(c, null, 2));
