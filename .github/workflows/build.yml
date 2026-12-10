@@ -49,11 +49,13 @@ jobs:
       - name: Host identity
         run: |
           node --version; gcc --version | head -1; cmake --version | head -1; nproc; free -g; df -h .
+      - id: buildkey
+        run: echo "lock=$(node scripts/build-key.mjs)" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: native-out
-          key: native-${{ hashFiles('lock/inputs.json', 'scripts/build-native.sh', 'scripts/extract-llvm.sh') }}
+          key: native-${{ steps.buildkey.outputs.lock }}-${{ hashFiles('scripts/build-native.sh', 'scripts/extract-llvm.sh') }}
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -88,11 +90,13 @@ jobs:
         with:
           name: native-toolchain
       - run: tar -xf native.tar && emcc --version | head -1 && df -h .
+      - id: buildkey
+        run: echo "lock=$(node scripts/build-key.mjs)" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: wasm-out
-          key: wasm-${{ matrix.slot }}-${{ hashFiles('lock/inputs.json', 'scripts/build-wasm.sh', 'scripts/extract-llvm.sh', 'native-out/SHA256SUMS') }}
+          key: wasm-${{ matrix.slot }}-${{ steps.buildkey.outputs.lock }}-${{ hashFiles('scripts/build-wasm.sh', 'scripts/extract-llvm.sh', 'native-out/SHA256SUMS') }}
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: |

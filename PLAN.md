@@ -10,7 +10,7 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 | **LLVM-00** inputs lock | done → HISTORY | |
 | **LLVM-01** Clang + LLD for the browser | done → HISTORY | |
 | **LLVM-02** worker API and lifecycle | done → HISTORY | [docs/WORKER-API.md](docs/WORKER-API.md) |
-| **LLVM-03** offline package + measurements | done for Chromium, Firefox, WebKit (Playwright) → HISTORY | Native Safari and mobile hosts need their own named receipts. Watch: one WebKit offline run failed once with `warmC.compile is not a function` after 20 cold starts and passed on rerun and locally against the same pack; treat a recurrence as a defect. |
+| **LLVM-03** offline package + measurements | done for Chromium, Firefox, WebKit (Playwright) → HISTORY | Native Safari and mobile hosts need their own named receipts. Harness moved to Playwright 1.65.1 after WebKit 18.2 (Playwright 1.49.1) trapped and corrupted JS state in ~1–2% of freshly started Workers; 150-sample stress on 1.65.1: WebKit 27.2 0 cold failures, Chromium 159 0/0, Firefox 0/0, every build byte-identical. Engine traps are retried once and reported (`engineRetries`). |
 | LLVM-04 Brickwright route | in progress (Brickwright `feat/llvm-04-c-wasm-route`) | Consumes the release manifest pin and `crispllvm-adapter.js`. |
 | LLVM-05…07 native targets (supplier half) | open | Waits for LLVM-04 in Brickwright. |
 | LLVM-09…11 MOS / Z80 / Xtensa packs | open | Separate source pins and builds when started. |

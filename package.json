@@ -8,6 +8,6 @@
     "lint": "node scripts/inputs.mjs lint"
   },
   "devDependencies": {
-    "playwright": "1.49.1"
+    "playwright": "1.65.1"
   }
 }

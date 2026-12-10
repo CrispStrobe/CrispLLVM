@@ -43,13 +43,13 @@
     }
   },
   "harness": {
-    "comment": "Test-only dependencies. They are never shipped in a package.",
+    "comment": "Test-only dependencies. They are never shipped in a package and are not part of the compiler build cache key (scripts/build-key.mjs). Playwright 1.65.1 (WebKit 27.2): WebKit 18.2 from 1.49.1 trapped/corrupted JS state in ~1-2% of fresh Workers (2026-12-10).",
     "node": {
       "version": "22.12.0",
       "sha256-linux-x64-tar-xz": "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f"
     },
     "playwright": {
-      "version": "1.49.1",
+      "version": "1.65.1",
       "lockfile": "package-lock.json"
     }
   },
