@@ -16,7 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const pkg = resolve(args[0]);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
-const nativeDir = opt('--native');
+const nativeDir = opt('--native') && resolve(opt('--native')); // tools run with cwd = a temp dir
 const reportPath = opt('--report');
 
 const fixture = Object.fromEntries(FIXTURE_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/two-file', f), 'utf8')]));
