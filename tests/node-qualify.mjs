@@ -85,7 +85,8 @@ async function nativeBuild(req) {
     for (const [p, t] of Object.entries(req.files)) writeFileSync(join(dir, p), t);
     const target = TARGETS[req.target];
     // Same profile arguments; /runtime/ is the native build's runtime directory.
-    const mapRuntime = (args) => args.map((a) => a.replace(/^\/runtime\//, `${join(nativeDir, 'runtime')}/`));
+    // Also inside options: --sysroot=/runtime/..., -L/runtime/...
+    const mapRuntime = (args) => args.map((a) => a.replace(/^(--sysroot=|-L|)\/runtime\//, `$1${join(nativeDir, 'runtime')}/`));
     const objs = [];
     for (const u of req.units) {
       const o = u.replace(/\.c$/, '.o');
