@@ -14,6 +14,7 @@ const pkg = resolve(args[0]);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : d; };
 const browserName = opt('--browser', 'chromium');
 const reportPath = opt('--report', null);
+const timeoutMs = Number(opt('--timeout', 15 * 60)) * 1000;
 
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.html': 'text/html',
   '.wasm': 'application/wasm', '.json': 'application/json', '.h': 'text/plain', '.c': 'text/plain' };
@@ -35,10 +36,13 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await playwright[browserName].launch();
 const page = await browser.newPage();
 const consoleLines = [];
-page.on('console', (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
-page.on('pageerror', (e) => consoleLines.push(`[pageerror] ${e.message}`));
+const note = (line) => { consoleLines.push(line); console.log(line); };
+page.on('console', (m) => note(`[${m.type()}] ${m.text()}`));
+page.on('pageerror', (e) => note(`[pageerror] ${e.message}`));
+page.on('worker', (w) => note(`[worker] started ${w.url()}`));
+page.on('requestfailed', (r) => note(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
 await page.goto(`${origin}/tests/browser/index.html`);
-await page.waitForFunction(() => window.__report, null, { timeout: 15 * 60 * 1000 });
+await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
 const report = await page.evaluate(() => window.__report);
 report.browser = { name: browserName, version: browser.version() };
 report.console = consoleLines;
@@ -51,6 +55,5 @@ for (const c of report.checks || []) {
   if (!c.pass) console.log(JSON.stringify(c, null, 2));
 }
 if (report.error) console.log(`ERROR ${report.error}`);
-if (consoleLines.length) console.log(consoleLines.join('\n'));
 console.log(`${browserName} ${report.browser.version}: ${report.pass ? 'PASS' : 'FAIL'}`);
 process.exit(report.pass ? 0 : 1);

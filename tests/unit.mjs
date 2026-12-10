@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { parseDiagnostics, validateRequest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
+import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
+import { sha256Hex } from '../packages/core/llvm-core.mjs';
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
 assert.deepEqual(d, [{ stage: 'compile', severity: 'error', code: 'missing-include', file: 'main.c', line: 1, column: 10,
@@ -31,4 +33,17 @@ await assert.rejects(runExport(m42, 'g'), /does not export/);
 // (module (import "env" "x" (func)))
 const withImport = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 2, 9, 1, 3, 101, 110, 118, 1, 120, 0, 0]);
 await assert.rejects(runExport(withImport, 'f'), /undeclared imports: env.x/);
+// Package members are verified before any of them is imported or compiled.
+const enc = new TextEncoder();
+const members = { 'clang.mjs': enc.encode('c'), 'lld.mjs': enc.encode('l'), 'clang.wasm': enc.encode('cw'), 'lld.wasm': enc.encode('lw') };
+const manifest = { schema: 'crispllvm-package/1',
+  host: { clang: { js: 'clang.mjs', wasm: 'clang.wasm' }, lld: { js: 'lld.mjs', wasm: 'lld.wasm' } },
+  files: await Promise.all(Object.entries(members).map(async ([path, b]) => ({ path, bytes: b.byteLength, sha256: await sha256Hex(b) }))) };
+const importFactory = async () => { throw new Error('imported an unverified package'); };
+const tampered = (path, bytes) => ({ readBytes: async (p) => (p === path ? bytes : members[p]), importFactory });
+await assert.rejects(loadPackage(manifest, tampered('clang.wasm', enc.encode('cX'))), (e) => e instanceof PackageError && /sha256 mismatch/.test(e.message) && e.file === 'clang.wasm');
+await assert.rejects(loadPackage(manifest, tampered('lld.wasm', enc.encode('l'))), (e) => e instanceof PackageError && /1 bytes, manifest says 2/.test(e.message));
+await assert.rejects(loadPackage(manifest, { readBytes: async (p) => { if (p === 'lld.mjs') throw new Error('404'); return members[p]; }, importFactory }),
+  (e) => e instanceof PackageError && /unreadable/.test(e.message));
+await assert.rejects(loadPackage({ ...manifest, schema: 'other' }, tampered()), PackageError);
 console.log('unit: ok');
