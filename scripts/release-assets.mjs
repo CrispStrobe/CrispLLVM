@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Turn a CI run's artifacts into release assets: the pack as one archive, its
-// manifest, the members flat (so an application can install straight from the
-// release URL), SHA256SUMS and the qualification reports.
+// Turn a CI run's artifacts into release assets: the pack archive, its manifest
+// (identical to the one inside the archive), SHA256SUMS and the qualification
+// reports. GitHub Pages mirrors every release as packs/<version>/ (pages.yml).
 //   node scripts/release-assets.mjs <downloadDir> <tag> <outDir>
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,6 +9,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { join } from 'node:path';
 
 const [dl, tag, out] = process.argv.slice(2);
+if (!/^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(tag)) throw new Error(`tag ${tag} is not v<semver>`);
+const version = tag.slice(1);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const work = join(out, '..', 'release-work');
@@ -17,16 +19,12 @@ mkdirSync(work, { recursive: true });
 execFileSync('tar', ['-xf', join(dl, 'pkg-a', 'pkg-a.tar'), '-C', work]);
 const pkg = join(work, 'pkg');
 const manifest = JSON.parse(readFileSync(join(pkg, 'manifest.json'), 'utf8'));
-const version = tag.replace(/^v/, '');
-if (!manifest.version.startsWith('0.0.0-ci.')) throw new Error(`unexpected package version ${manifest.version}`);
+// CI assembles with version 0.0.0-ci.<sha>; the release build must carry the tag's version.
+if (manifest.version !== version) throw new Error(`package version ${manifest.version} does not match tag ${tag}`);
 
-// Release assets are a flat namespace: members keep their path with '/' -> '__'.
-const flat = (p) => p.replaceAll('/', '__');
-for (const f of manifest.files) cpSync(join(pkg, f.path), join(out, flat(f.path)));
-const release = { ...manifest, releaseTag: tag, releaseVersion: version, assetName: Object.fromEntries(manifest.files.map((f) => [f.path, flat(f.path)])) };
-writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(release, null, 2)}\n`);
+cpSync(join(pkg, 'manifest.json'), join(out, 'manifest.json'));
 const archive = `crispllvm-wasm-minimal-${version}.tar.gz`;
-execFileSync('tar', ['--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--mtime=@0', '-czf', join(out, archive), '-C', work, 'pkg']);
+execFileSync('tar', ['--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--mtime=@0', '-czf', join(out, archive), '-C', pkg, '.']);
 
 const reports = join(out, 'reports');
 mkdirSync(reports);
@@ -40,11 +38,12 @@ rmSync(reports, { recursive: true });
 
 const sums = readdirSync(out).sort().map((f) => `${createHash('sha256').update(readFileSync(join(out, f))).digest('hex')}  ${f}`);
 writeFileSync(join(out, 'SHA256SUMS'), `${sums.join('\n')}\n`);
+const manifestSha256 = createHash('sha256').update(readFileSync(join(out, 'manifest.json'))).digest('hex');
 writeFileSync(join(out, 'NOTES.md'), [
   `Minimal browser pack: Clang + LLD ${manifest.inputs.llvm.release} (${manifest.inputs.llvm.commit.slice(0, 12)}) for wasm32-unknown-unknown freestanding C,`,
   `built in ${manifest.inputs.buildContainer} from ${process.env.GITHUB_SHA || 'unknown commit'}.`,
   '',
-  'Install from this release by fetching `manifest.json` and each member by its `assetName`; every member is pinned by length and SHA-256 in the manifest.',
+  `Manifest SHA-256: \`${manifestSha256}\`. Install from https://crispstrobe.github.io/CrispLLVM/packs/${version}/ (CORS-enabled mirror of this release).`,
   '',
   summary,
 ].join('\n'));

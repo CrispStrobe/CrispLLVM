@@ -99,7 +99,9 @@ jobs:
           node scripts/inputs.mjs fetch /tmp/inputs
           scripts/build-wasm.sh /tmp/inputs native-out "${{ matrix.workdir }}" wasm-out
       - name: Assemble package
-        run: node scripts/assemble-package.mjs wasm-out pkg --version "0.0.0-ci.${GITHUB_SHA::12}"
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.${GITHUB_SHA::12}"; fi
+          node scripts/assemble-package.mjs wasm-out pkg --version "$version"
       - run: tar -cf pkg-${{ matrix.slot }}.tar pkg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -181,6 +183,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -195,4 +198,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --title "CrispLLVM $GITHUB_REF_NAME" --notes-file release/NOTES.md --verify-tag
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --title "CrispLLVM $GITHUB_REF_NAME" --notes-file release/NOTES.md --verify-tag
+          # Releases made with GITHUB_TOKEN raise no release event; dispatch the mirror.
+          gh workflow run pages.yml --ref main

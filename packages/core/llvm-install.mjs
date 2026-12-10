@@ -42,8 +42,7 @@ export async function installPackage(sourceUrl, { onProgress } = {}) {
   try {
     let done = 0;
     for (const f of manifest.files) {
-      // A release publishes members flat under assetName; a plain directory by path.
-      const bytes = await get((manifest.assetName && manifest.assetName[f.path]) || f.path);
+      const bytes = await get(f.path);
       if (bytes.byteLength !== f.bytes) throw new PackageError(`${f.path}: ${bytes.byteLength} bytes, manifest says ${f.bytes}`, f.path);
       if (await sha256Hex(bytes) !== f.sha256) throw new PackageError(`${f.path}: sha256 mismatch`, f.path);
       await staging.put(keyFor(f.path), new Response(bytes));

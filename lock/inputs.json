@@ -10,7 +10,15 @@
       "sha256": "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c",
       "bytes": 179158188,
       "topdir": "llvm-project-23.1.7.src",
-      "extract": ["llvm", "clang", "lld", "cmake", "third-party", "libunwind/include", "libc"],
+      "extract": [
+        "llvm",
+        "clang",
+        "lld",
+        "cmake",
+        "third-party",
+        "libunwind/include",
+        "libc"
+      ],
       "license": "Apache-2.0 WITH LLVM-exception",
       "fallback": "If 23.1.7 does not build for the Emscripten host, the documented fallback is llvmorg-20.1.2 (the release BertalanD/browsercc builds); record the blocker in HISTORY.md before switching."
     }
@@ -36,14 +44,23 @@
   },
   "harness": {
     "comment": "Test-only dependencies. They are never shipped in a package.",
-    "node": { "version": "22.12.0", "sha256-linux-x64-tar-xz": "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f" },
-    "playwright": { "version": "1.49.1", "lockfile": "package-lock.json" }
+    "node": {
+      "version": "22.12.0",
+      "sha256-linux-x64-tar-xz": "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f"
+    },
+    "playwright": {
+      "version": "1.49.1",
+      "lockfile": "package-lock.json"
+    }
   },
   "actions": {
     "actions/checkout": "11bd71901bbe5b1630ceea73d27597364c9af683",
     "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
     "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
     "actions/cache": "5a3ec84eff668545956fd18022155c47e93e2684",
-    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020",
+    "actions/configure-pages": "983d7736d9b0ae728b81ab479565c72886d7745b",
+    "actions/upload-pages-artifact": "56afc609e74202658d3ffba0e8f6dda462b719fa",
+    "actions/deploy-pages": "d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e"
   }
 }
