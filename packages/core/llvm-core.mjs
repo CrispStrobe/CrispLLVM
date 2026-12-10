@@ -6,7 +6,7 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.2.0';
+export const ADAPTER_VERSION = '0.3.0';
 
 // Request bounds enforced before any tool runs. Wall-clock time is enforced by
 // the host (packages/worker), which terminates the Worker; linear memory is

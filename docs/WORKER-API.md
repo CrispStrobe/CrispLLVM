@@ -1,7 +1,33 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.2.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.3.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
+
+## Consuming a pack without shipping CrispLLVM code
+
+Every pack contains `crispllvm-adapter.js`: the whole adapter as one ES module
+with no imports and the Worker source embedded. An application pins the
+**manifest SHA-256** of a release and needs only a few lines of its own:
+
+1. fetch `manifest.json` from the pack URL (or its installation) and check its
+   SHA-256 against the pin;
+2. fetch `crispllvm-adapter.js`, check length and SHA-256 against the manifest;
+3. `import()` it from a Blob URL of those verified bytes;
+4. `installPackage(packUrl, { cacheName, manifestSha256 })`, then
+   `createCompiler({ cacheName, manifestSha256 })`.
+
+`tests/bundle.mjs` is that bootstrap, run in every browser in CI. Release packs
+are mirrored with CORS at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
+
+## Installation (Cache Storage)
+
+`installPackage(url, { cacheName?, manifestSha256?, onProgress? })` stages and
+verifies every member, then activates; `inspectPackage(cacheName)` re-verifies
+offline (`{ installed, complete, missing, invalid }`); `removePackage(cacheName)`.
+Layout: members at `https://crispllvm.pack/<path>`, install record at
+`https://crispllvm.pack/.crispllvm-installed.json`, staging in `<cacheName>.staging`.
+A consumer that purges unknown caches (e.g. in a service worker) must retain its
+chosen `cacheName`.
 
 ## Handle
 

@@ -1,0 +1,56 @@
+// The consumer bootstrap, as an application such as Brickwright performs it with
+// nothing of CrispLLVM bundled: pin the manifest digest, verify the single-file
+// adapter against the manifest, import it from a Blob URL, install the pack under
+// the application's own cache name and compile. Browser only.
+// ctx: { packageUrl, manifestSha256, fixture }
+
+const hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+  .map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function bootstrap(packageUrl, manifestSha256) {
+  const get = async (p) => new Uint8Array(await (await fetch(new URL(p, packageUrl), { cache: 'no-store' })).arrayBuffer());
+  const manifestBytes = await get('manifest.json');
+  if (await hex(manifestBytes) !== manifestSha256) throw new Error('manifest does not match the pin');
+  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+  const entry = manifest.files.find((f) => f.path === 'crispllvm-adapter.js');
+  const bytes = await get(entry.path);
+  if (bytes.byteLength !== entry.bytes || await hex(bytes) !== entry.sha256) throw new Error('adapter does not match the manifest');
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+  try { return await import(/* webpackIgnore: true */ url); } finally { URL.revokeObjectURL(url); }
+}
+
+export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
+  const checks = [];
+  const check = (name, pass, detail = {}) => checks.push({ name, pass: !!pass, ...detail });
+  const cacheName = 'consumer-llvm-pack-v1';
+  await caches.delete(cacheName);
+
+  let wrongPin = null;
+  try { await bootstrap(packageUrl, '0'.repeat(64)); } catch (e) { wrongPin = e.message; }
+  check('a manifest that does not match the pin is refused', /pin/.test(wrongPin || ''));
+
+  const adapter = await bootstrap(packageUrl, manifestSha256);
+  check('the adapter loads from verified bytes', typeof adapter.createCompiler === 'function', { version: adapter.ADAPTER_VERSION });
+
+  const refused = await adapter.installPackage(packageUrl, { cacheName, manifestSha256: 'f'.repeat(64) }).catch((e) => e);
+  check('install refuses another manifest than the pin', refused?.name === 'PackageError' && !(await caches.has(cacheName)));
+
+  const record = await adapter.installPackage(packageUrl, { cacheName, manifestSha256 });
+  const inspected = await adapter.inspectPackage(cacheName);
+  check('install under the consumer cache name', record.cacheName === cacheName && inspected.complete, { inspected });
+
+  const compiler = adapter.createCompiler({ cacheName, manifestSha256 });
+  const r = await compiler.compile({ target: 'wasm32-unknown-unknown', opt: '-O0', units: ['main.c', 'scale.c'], exports: ['answer'], files: fixture });
+  const got = r.ok ? await adapter.runExport(r.artifact, 'answer') : null;
+  compiler.dispose();
+  check('the embedded Worker compiles the fixture from the cache', got === 42, { got, diagnostics: r.diagnostics });
+
+  const stale = adapter.createCompiler({ cacheName, manifestSha256: 'e'.repeat(64) });
+  const staleErr = await stale.capabilities().catch((e) => e);
+  stale.dispose();
+  check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
+
+  await adapter.removePackage(cacheName);
+  check('remove deletes it', !(await caches.has(cacheName)) && !(await adapter.inspectPackage(cacheName)).installed);
+  return { pass: checks.every((c) => c.pass), checks };
+}

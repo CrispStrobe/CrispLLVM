@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drive a qualification suite in a real browser.
-//   node tests/browser/qualify.mjs <pkgDir> [--suite llvm01|lifecycle|offline]
+//   node tests/browser/qualify.mjs <pkgDir> [--suite llvm01|lifecycle|offline|bundle]
 //        [--browser chromium|firefox|webkit] [--report <file>] [--timeout <s>]
 //
 // Two origins, as in deployment: the APP server serves the page, the shared
@@ -10,6 +10,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zc } from 'node:zlib';
 
 const BROTLI_QUALITY = 9;
@@ -110,7 +111,8 @@ const report = { suite, pass: true, phases: {} };
 for (const phase of phases) {
   if (phase === 'offline') await stopPackageServer();
   if (phase === 'recover') await startPackageServer();
-  const q = new URLSearchParams({ suite, pkg: pkgUrl, ...(phase ? { phase } : {}) });
+  const pin = createHash('sha256').update(await readFile(join(pkg, 'manifest.json'))).digest('hex');
+  const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, ...(phase ? { phase } : {}) });
   await page.goto(`${appOrigin}/tests/browser/index.html?${q}`);
   await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
   const r = await page.evaluate(() => window.__report);

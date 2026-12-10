@@ -31,6 +31,9 @@
     } else if (suite === 'lifecycle') {
       const { lifecycle } = await import('/tests/lifecycle.mjs');
       report = await lifecycle({ ...host, runExport, requestDigest, pkgUrl, fixture });
+    } else if (suite === 'bundle') {
+      const { bundleSuite } = await import('/tests/bundle.mjs');
+      report = await bundleSuite({ packageUrl, manifestSha256: params.get('pin'), fixture });
     } else if (suite === 'offline') {
       const { offlinePhase } = await import('/tests/offline.mjs');
       report = await offlinePhase(params.get('phase'), { ...host, ...install, runExport, adapterUrl, packageUrl,

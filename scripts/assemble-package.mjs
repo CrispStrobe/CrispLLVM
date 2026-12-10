@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bundleAdapter } from './bundle-adapter.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
@@ -20,6 +21,10 @@ rmSync(pkgDir, { recursive: true, force: true });
 mkdirSync(pkgDir, { recursive: true });
 for (const f of allow.files) {
   const [kind, rel] = f.from.split(/:(.*)/s);
+  if (kind === 'generated' && rel === 'crispllvm-adapter.js') {
+    writeFileSync(join(pkgDir, f.path), bundleAdapter());
+    continue;
+  }
   const src = kind === 'wasm' ? join(wasmOut, rel) : join(ROOT, rel);
   if (!existsSync(src)) { problems.push(`missing ${f.path} (from ${f.from})`); continue; }
   mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });

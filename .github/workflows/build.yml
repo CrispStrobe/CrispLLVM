@@ -166,6 +166,9 @@ jobs:
       - name: LLVM-03 install, offline, damage, reinstall
         if: always()
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --report out/reports/offline-${{ matrix.browser }}.json
+      - name: Consumer bootstrap (single-file adapter, pinned manifest)
+        if: always()
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite bundle --report out/reports/bundle-${{ matrix.browser }}.json
       - name: Summary
         if: always()
         run: node scripts/summarize.mjs out/reports >> "$GITHUB_STEP_SUMMARY"

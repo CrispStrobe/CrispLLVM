@@ -5,3 +5,4 @@ wasm-out/
 pkg/
 *.tar
 *.part
+crispllvm-adapter.js

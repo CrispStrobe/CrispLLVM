@@ -2,7 +2,7 @@
 // owns queueing, cancellation and time limits, and terminates this Worker to stop
 // a running job. Protocol:
 //   -> {type:'init', source, limits}     source: {url} package base URL, or
-//                                         {cacheName} an installed package (llvm-install.mjs)
+//                                         {cacheName, manifestSha256?} an installation (llvm-install.mjs)
 //   <- {type:'ready', capabilities} | {type:'init-error', error}
 //   -> {type:'compile', jobId, request}
 //   <- {type:'result', jobId, result}     artifact transferred, never retained here
@@ -18,14 +18,16 @@ let limits = DEFAULT_LIMITS;
 
 async function init(source, requestedLimits) {
   limits = { ...DEFAULT_LIMITS, ...(requestedLimits || {}) };
-  const fetchBytes = source.cacheName ? await cacheReader(source.cacheName) : async (path) => {
+  const fetchBytes = source.cacheName ? await cacheReader(source.cacheName, source.manifestSha256) : async (path) => {
     const res = await fetch(new URL(path, source.url), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
   };
   const manifestBytes = await fetchBytes('manifest.json');
-  if (source.cacheName && source.cacheName !== `crispllvm-pack-${await sha256Hex(manifestBytes)}`) {
-    throw Object.assign(new Error('installed manifest does not match its cache name'), { name: 'PackageError', file: 'manifest.json' });
+  const manifestSha256 = await sha256Hex(manifestBytes);
+  if (source.manifestSha256 && manifestSha256 !== source.manifestSha256) {
+    throw Object.assign(new Error(`manifest.json: sha256 ${manifestSha256} is not the pinned ${source.manifestSha256}`),
+      { name: 'PackageError', file: 'manifest.json' });
   }
   const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
   // Import the factory from the verified bytes, not by re-fetching its URL.
@@ -36,7 +38,7 @@ async function init(source, requestedLimits) {
   toolchain = await loadPackage(manifest, { readBytes: fetchBytes, importFactory });
   capabilities = {
     adapter: ADAPTER_VERSION,
-    package: { name: manifest.name, version: manifest.version, manifestSha256: await sha256Hex(manifestBytes) },
+    package: { name: manifest.name, version: manifest.version, manifestSha256 },
     source: source.cacheName ? { cacheName: source.cacheName } : { url: source.url },
     targets: Object.keys(TARGETS).filter((t) => !manifest.targets || manifest.targets[t]),
     optLevels: OPT_LEVELS,

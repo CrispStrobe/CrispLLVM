@@ -2,7 +2,8 @@
 //
 //   const compiler = createCompiler(packageUrl, { limits });
 //   const compiler = createCompiler({ adapterUrl, packageUrl }, options);
-//   const compiler = createCompiler({ adapterUrl, cacheName }, options);   // installed, offline
+//   const compiler = createCompiler({ adapterUrl, cacheName, manifestSha256 }, options);   // installed, offline
+//   const compiler = createCompiler({ workerUrl, cacheName }, options);    // explicit Worker script URL
 //   const caps = await compiler.capabilities();
 //   const job = compiler.submit(request);   // { id, result: Promise, cancel() }
 //   const result = await job.result;        // or: await compiler.compile(request)
@@ -24,15 +25,28 @@ export class CompileStopped extends Error {
 function resolveSource(where) {
   if (typeof where === 'string' || where instanceof URL) {
     const base = new URL('.', where).href;
-    return { adapterBase: base, source: { url: base } };
+    return { workerUrl: new URL('llvm-worker.mjs', base).href, source: { url: base } };
   }
-  const adapterBase = new URL('.', where.adapterUrl).href;
-  if (where.cacheName) return { adapterBase, source: { cacheName: where.cacheName } };
-  return { adapterBase, source: { url: new URL('.', where.packageUrl).href } };
+  const workerUrl = where.workerUrl ? String(where.workerUrl) : defaultWorkerUrl(where.adapterUrl);
+  if (where.cacheName) return { workerUrl, source: { cacheName: where.cacheName, manifestSha256: where.manifestSha256 } };
+  return { workerUrl, source: { url: new URL('.', where.packageUrl).href, manifestSha256: where.manifestSha256 } };
+}
+
+// The single-file adapter (crispllvm-adapter.js) replaces this with a Blob URL
+// of its embedded Worker source; the module tree uses the sibling file.
+let embeddedWorkerUrl = null;
+function defaultWorkerUrl(adapterUrl) {
+  // eslint-disable-next-line no-undef
+  if (typeof EMBEDDED_WORKER_SOURCE === 'string') {
+    embeddedWorkerUrl ||= URL.createObjectURL(new Blob([EMBEDDED_WORKER_SOURCE], { type: 'text/javascript' })); // eslint-disable-line no-undef
+    return embeddedWorkerUrl;
+  }
+  if (!adapterUrl) throw new Error('createCompiler needs adapterUrl or workerUrl');
+  return new URL('llvm-worker.mjs', new URL('.', adapterUrl)).href;
 }
 
 export function createCompiler(where, options = {}) {
-  const { adapterBase, source } = resolveSource(where);
+  const { workerUrl, source } = resolveSource(where);
   const limits = { ...DEFAULT_LIMITS, ...(options.limits || {}) };
   const queue = [];
   let slot = null; // { worker, generation, ready: Promise<capabilities> }
@@ -44,7 +58,7 @@ export function createCompiler(where, options = {}) {
 
   function startWorker() {
     const gen = ++generation;
-    const worker = new Worker(new URL('llvm-worker.mjs', adapterBase), { type: 'module' });
+    const worker = new Worker(workerUrl, { type: 'module' });
     stats.workersStarted++;
     let settleReady;
     const ready = new Promise((resolve, reject) => { settleReady = { resolve, reject }; });

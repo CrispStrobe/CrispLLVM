@@ -1,6 +1,6 @@
 {
   "schema": "crispllvm-package-allowlist/1",
-  "comment": "The exact file set of the minimal browser pack. assemble-package.mjs refuses a missing or extra file. 'from' is wasm:<path in build-wasm output> or repo:<path in this repository>.",
+  "comment": "The exact file set of the minimal browser pack. assemble-package.mjs refuses a missing or extra file. 'from' is wasm:<path in build-wasm output>, repo:<path in this repository> or generated:crispllvm-adapter.js (scripts/bundle-adapter.mjs).",
   "inventories": {
     "compiler": "Clang/LLD code and the Clang resource headers shipped with them.",
     "compiler-host": "Code compiled INTO clang.wasm/lld.wasm by Emscripten; it runs only inside the compiler host.",
@@ -77,6 +77,12 @@
         "llvm-runtimes",
         "dlmalloc"
       ]
+    },
+    {
+      "path": "crispllvm-adapter.js",
+      "from": "generated:crispllvm-adapter.js",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
     },
     {
       "path": "llvm-core.mjs",
