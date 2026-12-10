@@ -77,6 +77,7 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 | `files` | `{ relativePath: string \| Uint8Array }`. The complete file set; nothing else is visible to the compiler. No absolute paths, no `.`/`..` segments. |
 | `units` | `.c` files to compile, in order. |
 | `exports` | Function names the linked module exports (`--export=`). Nothing is exported implicitly. |
+| `debug` | Optional `true`: compile with DWARF (`-g`, sources named under the fixed compilation directory `/src`). Accepted only for targets whose profile qualifies debug information (`stm32f103-console`: LabWired binds breakpoints, steps and reads variables from it); elsewhere the request is refused. Part of the request digest only when `true`. |
 | `sources` | Optional `{ path: { documentId, revision } }`, echoed in the result. |
 | `package` | Optional `{ name, version, manifestSha256 }`. A mismatch with the loaded package is refused (`package-mismatch`). |
 

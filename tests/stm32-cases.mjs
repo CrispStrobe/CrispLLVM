@@ -1,10 +1,10 @@
 // LLVM-06 cases: C -> STM32F103 (Cortex-M3, soft float) with the
 // stm32f103-console profile, run on LabWired. compile(request) -> buildProject result.
-import { runStm32Elf } from './stm32-runner.mjs';
+import { runStm32Elf, debugStm32Elf } from './stm32-runner.mjs';
 import { RV32_EXPECTED } from './rv32-cases.mjs';
 import { arithmeticVectors } from './avr-cases.mjs';
 
-export const STM32_FILES = ['main.c', 'calc.c', 'calc.h'];
+export const STM32_FILES = ['main.c', 'calc.c', 'calc.h', 'debug.c'];
 const request = (files, opt, units = ['main.c', 'calc.c']) => ({ target: 'stm32f103-console', opt, units, exports: [], files });
 
 // 64-bit and soft-float helpers come from compiler-rt's EABI sources (__aeabi_ldivmod,
@@ -66,6 +66,30 @@ export async function qualifyStm32({ fixture, compile }) {
   const faultRun = fault.ok ? await runStm32Elf(fault.artifact) : null;
   check('stm32 a bus fault halts in bw_fault (exception 3, HardFault), never as an exit code', fault.ok && faultRun.fault === 3 &&
     faultRun.exitCode === null, { fault: faultRun?.fault, exitCode: faultRun?.exitCode, log: fault.ok ? undefined : fault.log });
+  // LLVM-14: a -O0 -g build binds a breakpoint on an authored loop line, stops
+  // there once per iteration with the right values, and steps into the callee.
+  const dbg = await compile({ ...request({ 'debug.c': fixture['debug.c'] }, '-O0', ['debug.c']), debug: true });
+  const dbgRun = dbg.ok ? await runStm32Elf(dbg.artifact) : null;
+  const session = dbg.ok ? await debugStm32Elf(dbg.artifact, { file: 'debug.c', line: 10, hits: 4 }) : null;
+  artifacts['debug-O0-g'] = dbg.sha256;
+  check('stm32 -O0 -g build runs like the plain one (prints 30, exits 30)', dbg.ok && dbgRun.halted && dbgRun.exitCode === 30 &&
+    dbgRun.output === '30\n', { exitCode: dbgRun?.exitCode, output: dbgRun?.output, log: dbg.ok ? undefined : dbg.log });
+  check('stm32 debug: debug.c:10 binds under the fixed /src compilation directory', session?.bound?.file === '/src/debug.c' &&
+    session.bound.line === 10, { bound: session?.bound });
+  check('stm32 debug: the breakpoint stops once per iteration with total/i 0/1, 1/2, 5/3, 14/4',
+    JSON.stringify(session?.stops?.map((s) => [s.function, s.line, s.vars.total, s.vars.i])) ===
+    JSON.stringify([['main', 10, '0', '1'], ['main', 10, '1', '2'], ['main', 10, '5', '3'], ['main', 10, '14', '4']]),
+    { stops: session?.stops });
+  check('stm32 debug: step into enters square() with x = 4', session?.stepped?.function === 'square' && session.stepped.vars.x === '4',
+    { stepped: session?.stepped });
+  const plainDbg = await compile(request({ 'debug.c': fixture['debug.c'] }, '-O0', ['debug.c']));
+  check('stm32 debug: without debug the request digest and artifact differ from the -g build', plainDbg.ok && dbg.ok &&
+    plainDbg.sha256 !== dbg.sha256 && plainDbg.request?.digest !== dbg.request?.digest,
+    { plain: plainDbg.sha256, debug: dbg.sha256 });
+  const refused = await compile({ target: 'riscv32-console', opt: '-O0', units: ['main.c', 'calc.c'], exports: [], files: fixture, debug: true });
+  check('debug on a target without qualified debug information is refused, not silently ignored', !refused.ok &&
+    /no qualified debug information/.test(refused.log || JSON.stringify(refused.diagnostics || [])), { log: refused.log });
+
   const undef = await compile(request({ ...fixture,
     'main.c': fixture['main.c'].replace('return scale(6);', 'return scale(6) + missing_helper();')
       .replace('int main(void)', 'int missing_helper(void);\n\nint main(void)') }, '-O0'));

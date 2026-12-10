@@ -2,7 +2,7 @@
 // Compiler-free unit checks for the adapter: diagnostics parsing, request
 // validation and the runner's refusals. Runs before any LLVM build exists.
 import assert from 'node:assert/strict';
-import { parseDiagnostics, validateRequest } from '../packages/core/llvm-core.mjs';
+import { parseDiagnostics, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
 import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
@@ -30,6 +30,13 @@ assert.ok(validateRequest({ ...ok, files: { '../a.c': '' }, units: ['../a.c'] })
 assert.ok(validateRequest({ ...ok, files: { '/abs.c': '' }, units: ['/abs.c'] }).some((e) => /unsafe/.test(e)));
 assert.ok(validateRequest({ ...ok, opt: '-O9' }).length);
 assert.ok(validateRequest({ ...ok, units: ['b.c'] }).length);
+// LLVM-14: debug only where the target qualifies it; a bare false/absent keeps old digests.
+assert.ok(validateRequest({ ...ok, debug: true }).some((e) => /no qualified debug information/.test(e)));
+assert.ok(validateRequest({ ...ok, debug: 'yes' }).some((e) => /true or false/.test(e)));
+const m3 = { target: 'stm32f103-console', opt: '-O0', units: ['a.c'], exports: [], files: { 'a.c': '' } };
+assert.deepEqual(validateRequest({ ...m3, debug: true }), []);
+assert.equal(await requestDigest({ ...m3, debug: false }), await requestDigest(m3));
+assert.notEqual(await requestDigest({ ...m3, debug: true }), await requestDigest(m3));
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
 assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
 assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);

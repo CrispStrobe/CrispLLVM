@@ -275,10 +275,15 @@ export const TARGETS = {
     output: 'out.elf',
     exports: false,
     runtime: 'stm32f103-console',
+    // LLVM-14: DWARF for LabWired's source breakpoints, stepping and variables.
+    debugInfo: true,
   },
 };
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
+// A debug build names its sources relative to one fixed directory, so the DWARF
+// is the same wherever it was compiled (and LabWired matches 'main.c' to it).
+export const DEBUG_FLAGS = ['-g', '-fdebug-compilation-dir=/src'];
 const OPT = new Set(OPT_LEVELS);
 
 const byteLength = (v) => (typeof v === 'string' ? new TextEncoder().encode(v).byteLength : v && v.byteLength);
@@ -312,6 +317,10 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
     errs.push(`${req.target} runs main(); it takes no exports`);
   }
+  if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
+  if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
+    errs.push(`${req.target} has no qualified debug information`);
+  }
   return errs;
 }
 
@@ -323,7 +332,9 @@ export async function requestDigest(req) {
     const v = req.files[p];
     return [p, await sha256Hex(typeof v === 'string' ? enc.encode(v) : v)];
   }));
-  const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [], files });
+  // debug is recorded only when set, so digests of earlier requests are unchanged.
+  const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [],
+    ...(req.debug ? { debug: true } : {}), files });
   return sha256Hex(enc.encode(canonical));
 }
 
@@ -372,7 +383,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   for (const unit of req.units) {
     const obj = unit.replace(/\.c$/, '.o');
     const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
-      req.opt, '-c', unit, '-o', obj];
+      req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
     timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });

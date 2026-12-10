@@ -2,13 +2,13 @@
 // Run the LLVM-01 cases against a package under Node, and against the native
 // reference toolchain built from the same source revision.
 //   node tests/node-qualify.mjs <pkgDir> [--native <nativeDir>] [--report <file>]
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadPackage } from '../packages/core/package-loader.mjs';
-import { buildProject, sha256Hex, TARGETS } from '../packages/core/llvm-core.mjs';
+import { buildProject, sha256Hex, TARGETS, DEBUG_FLAGS } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { qualify, FIXTURE_FILES } from './cases.mjs';
 
@@ -87,10 +87,14 @@ async function nativeBuild(req) {
     // Same profile arguments; /runtime/ is the native build's runtime directory.
     // Also inside options: --sysroot=/runtime/..., -L/runtime/...
     const mapRuntime = (args) => args.map((a) => a.replace(/^(--sysroot=|-L|)\/runtime\//, `$1${join(nativeDir, 'runtime')}/`));
+    // A debug build records header paths: name them as the browser host does.
+    const resourceDir = join(nativeDir, 'lib/clang', readdirSync(join(nativeDir, 'lib/clang'))[0]);
+    const debugArgs = req.debug ? [...DEBUG_FLAGS, `-fdebug-prefix-map=${join(nativeDir, 'runtime')}=/runtime`,
+      `-fdebug-prefix-map=${resourceDir}=/resource`] : [];
     const objs = [];
     for (const u of req.units) {
       const o = u.replace(/\.c$/, '.o');
-      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), '-fno-color-diagnostics', req.opt, '-c', u, '-o', o],
+      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), '-fno-color-diagnostics', req.opt, ...debugArgs, '-c', u, '-o', o],
         { cwd: dir, stdio: 'pipe' });
       objs.push(o);
     }
@@ -179,6 +183,12 @@ if (nativeDir) {
           pass: r.sha256 === stm32Result.artifacts[key], native: r.sha256, wasmHosted: stm32Result.artifacts[key] });
       }
     }
+  }
+  if (hasStm32) {
+    const r = await nativeBuild({ target: 'stm32f103-console', opt: '-O0', units: ['debug.c'], exports: [], debug: true,
+      files: { 'debug.c': stm32Fixture['debug.c'] } });
+    native.checks.push({ name: 'native stm32 debug-O0-g bytes identical to wasm-hosted (DWARF included)',
+      pass: r.ok && r.sha256 === stm32Result.artifacts['debug-O0-g'], native: r.sha256, wasmHosted: stm32Result.artifacts['debug-O0-g'], log: r.log });
   }
   native.version = readFileSync(join(nativeDir, 'VERSION.txt'), 'utf8').trim();
   report.native = native;
