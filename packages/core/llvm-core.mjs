@@ -40,7 +40,8 @@ export class Toolchain {
   // clangFactory/lldFactory: Emscripten MODULARIZE factories.
   // clangWasm/lldWasm: WebAssembly.Module or bytes.
   // resourceFiles: { 'include/stdint.h': Uint8Array|string, ... } placed under /resource.
-  static async load({ clangFactory, lldFactory, clangWasm, lldWasm, resourceFiles }) {
+  // runtimeFiles: { 'riscv32-console/crt0.o': bytes, ... } placed under /runtime.
+  static async load({ clangFactory, lldFactory, clangWasm, lldWasm, resourceFiles, runtimeFiles = {} }) {
     const t0 = now();
     const toModule = (w) => (w instanceof WebAssembly.Module ? w : WebAssembly.compile(w));
     const [clangModule, lldModule] = await Promise.all([toModule(clangWasm), toModule(lldWasm)]);
@@ -50,20 +51,21 @@ export class Toolchain {
       lld: { factory: lldFactory, module: lldModule, argv0: 'wasm-ld' },
     };
     tc.resourceFiles = resourceFiles;
+    tc.runtimeFiles = runtimeFiles;
     tc.loadMs = now() - t0;
     return tc;
   }
 
   // Run one tool invocation in a new instance. Returns exit code, logs and the
   // requested output files (absent outputs are simply missing from the map).
-  async run(toolName, args, inputs, outputs) {
+  async run(toolName, args, inputs, outputs, { argv0, runtime = null } = {}) {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
     let memory = null;
     const t0 = now();
     const mod = await tool.factory({
-      thisProgram: tool.argv0,
+      thisProgram: argv0 || tool.argv0,
       noInitialRun: true,
       print: (s) => { stdout += `${s}\n`; },
       printErr: (s) => { stderr += `${s}\n`; },
@@ -83,6 +85,9 @@ export class Toolchain {
     };
     if (toolName === 'clang') {
       for (const [p, data] of Object.entries(this.resourceFiles)) write(`/resource/${p}`, data);
+    }
+    if (runtime) {
+      for (const [p, data] of Object.entries(this.runtimeFiles)) if (p.startsWith(`${runtime}/`)) write(`/runtime/${p}`, data);
     }
     mod.FS.mkdirTree('/work');
     mod.FS.chdir('/work');
@@ -145,6 +150,16 @@ export function parseDiagnostics(stage, text, objectToSource = {}) {
         if (u[1] && objectToSource[u[1]]) d.file = objectToSource[u[1]];
       }
       out.push(d);
+      continue;
+    }
+    // ELF ld.lld names the referencing object on continuation lines:
+    //   >>> referenced by main.c   or   >>>               main.o:(main)
+    const ref = /^>>>\s+(?:referenced by\s+)?(\S+?\.(?:o|c))(?::|\s|$)/.exec(line);
+    const last = out[out.length - 1];
+    if (ref && last && last.code === 'undefined-symbol' && !last.file) {
+      const name = ref[1];
+      const source = name.endsWith('.o') ? objectToSource[name] : name;
+      if (source && Object.values(objectToSource).includes(source)) last.file = source;
     }
   }
   return out;
@@ -152,12 +167,32 @@ export function parseDiagnostics(stage, text, objectToSource = {}) {
 
 // --- build ----------------------------------------------------------------
 
+// A target profile: Clang arguments, the LLD flavor (argv0) and its arguments
+// around the objects, the output file, and the runtime files it needs
+// (package members under runtime/, mounted at /runtime for both tools).
 export const TARGETS = {
   'wasm32-unknown-unknown': {
     // Freestanding: no libc, no start file, explicitly declared exports only.
     clang: ['--target=wasm32-unknown-unknown', '-ffreestanding', '-nostdlib'],
+    linker: 'wasm-ld',
     lld: ['--no-entry'],
+    lldAfter: [],
     output: 'out.wasm',
+    exports: true,
+    runtime: null,
+  },
+  // LLVM-05: Brickwright's RV32 console (bw-board RiscV32Machine): RV32IMAC,
+  // ilp32 soft-float, flat RAM, Linux-style ecall write/exit. The program
+  // provides main(); crt0 calls it and exits with its return value.
+  'riscv32-console': {
+    clang: ['--target=riscv32-unknown-elf', '-march=rv32imac', '-mabi=ilp32', '-ffreestanding', '-nostdlib',
+      '-fno-pic', '-fno-common', '-isystem', '/runtime/riscv32-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/riscv32-console/link.ld', '/runtime/riscv32-console/crt0.o'],
+    lldAfter: ['/runtime/riscv32-console/libbwconsole.a', '/runtime/riscv32-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'riscv32-console',
   },
 };
 
@@ -192,6 +227,9 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
     if (!/\.c$/.test(u)) errs.push(`unit ${u} is not a .c file`);
   }
   for (const e of req.exports || []) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(e)) errs.push(`bad export ${e}`);
+  if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
+    errs.push(`${req.target} runs main(); it takes no exports`);
+  }
   return errs;
 }
 
@@ -227,11 +265,12 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   const track = (r) => { if (r.memoryBytes > peakBytes) peakBytes = r.memoryBytes; return r; };
   const engineRetries = [];
   // One tool invocation, re-run in a fresh instance after an engine trap.
+  const toolOptions = (tool) => ({ runtime: target.runtime, argv0: tool === 'lld' ? target.linker : undefined });
   const invoke = async (tool, args, inputs, outputs, label) => {
-    let r = track(await tc.run(tool, args, inputs, outputs));
+    let r = track(await tc.run(tool, args, inputs, outputs, toolOptions(tool)));
     for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
-      r = track(await tc.run(tool, args, inputs, outputs));
+      r = track(await tc.run(tool, args, inputs, outputs, toolOptions(tool)));
     }
     return r;
   };
@@ -272,9 +311,9 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
-    ...Object.keys(objects), '-o', target.output];
+    ...Object.keys(objects), ...target.lldAfter, '-o', target.output];
   const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
-  logs.push(`$ wasm-ld ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
+  logs.push(`$ ${target.linker} ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
   timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };
   diagnostics.push(...parseDiagnostics('link', r.stderr, objectToSource));
   if (r.exitCode !== 0 || !r.files[target.output]) {

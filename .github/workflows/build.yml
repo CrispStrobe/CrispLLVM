@@ -112,7 +112,7 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.${GITHUB_SHA::12}"; fi
-          node scripts/assemble-package.mjs wasm-out pkg --version "$version"
+          node scripts/assemble-package.mjs wasm-out pkg --native native-out --version "$version"
       - run: tar -cf pkg-${{ matrix.slot }}.tar pkg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

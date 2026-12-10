@@ -12,6 +12,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
 const vi = process.argv.indexOf('--version');
 const version = vi > 0 ? process.argv[vi + 1] : '0.0.0-dev';
+const ni = process.argv.indexOf('--native');
+const nativeOut = ni > 0 ? resolve(process.argv[ni + 1]) : null;
 
 const allow = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
@@ -25,7 +27,8 @@ for (const f of allow.files) {
     writeFileSync(join(pkgDir, f.path), bundleAdapter());
     continue;
   }
-  const src = kind === 'wasm' ? join(wasmOut, rel) : join(ROOT, rel);
+  if (kind === 'native' && !nativeOut) { problems.push(`${f.path} needs --native <native-out>`); continue; }
+  const src = kind === 'wasm' ? join(wasmOut, rel) : kind === 'native' ? join(nativeOut, rel) : join(ROOT, rel);
   if (!existsSync(src)) { problems.push(`missing ${f.path} (from ${f.from})`); continue; }
   mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });
   cpSync(src, join(pkgDir, f.path));
@@ -84,6 +87,13 @@ const manifest = {
       runtime: 'none (explicitly declared exports, no imports)',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
+    'riscv32-console': {
+      profile: 'freestanding-c',
+      cpu: 'rv32imac', abi: 'ilp32 (soft-float)', image: 'ELF32 executable, .text at 0x1000, stack top 0x80000',
+      machine: 'Brickwright RV32 console (bw-board RiscV32Machine): Linux-style ecall write (64) / exit (93)',
+      runtime: 'runtime/riscv32-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
   },
   licenses: {
     inventories: allow.inventories,
@@ -92,7 +102,8 @@ const manifest = {
   },
   omittedResourceHeaders: omittedHeaders,
   files: allow.files.map((f) => ({ path: f.path, bytes: statSync(join(pkgDir, f.path)).size,
-    sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}) })),
+    sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}),
+    ...(f.component ? { component: f.component } : {}) })),
 };
 writeFileSync(join(pkgDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 const total = manifest.files.reduce((n, f) => n + f.bytes, 0);

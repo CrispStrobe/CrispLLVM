@@ -33,6 +33,10 @@ export async function loadPackage(manifest, { readBytes, importFactory, onStage 
   const [clangJs, lldJs, clangWasm, lldWasm] = await settled(
     [host.clang.js, host.lld.js, host.clang.wasm, host.lld.wasm].map(verified));
   const resourceFiles = {};
+  const runtimeFiles = {};
+  await settled(manifest.files
+    .filter((f) => f.path.startsWith('runtime/'))
+    .map(async (f) => { runtimeFiles[f.path.slice('runtime/'.length)] = await verified(f.path); }));
   await settled(manifest.files
     .filter((f) => f.path.startsWith('resource/'))
     .map(async (f) => { resourceFiles[f.path.slice('resource/'.length)] = await verified(f.path); }));
@@ -40,5 +44,5 @@ export async function loadPackage(manifest, { readBytes, importFactory, onStage 
   const [clangNs, lldNs] = await Promise.all([
     importFactory(host.clang.js, clangJs), importFactory(host.lld.js, lldJs)]);
   onStage('compile-modules');
-  return Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles });
+  return Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles, runtimeFiles });
 }

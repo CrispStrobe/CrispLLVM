@@ -17,7 +17,8 @@
         "cmake",
         "third-party",
         "libunwind/include",
-        "libc"
+        "libc",
+        "compiler-rt/lib/builtins"
       ],
       "license": "Apache-2.0 WITH LLVM-exception",
       "fallback": "If 23.1.7 does not build for the Emscripten host, the documented fallback is llvmorg-20.1.2 (the release BertalanD/browsercc builds); record the blocker in HISTORY.md before switching."
@@ -51,6 +52,12 @@
     "playwright": {
       "version": "1.65.1",
       "lockfile": "package-lock.json"
+    },
+    "bw-board": {
+      "repository": "https://github.com/CrispStrobe/bw-board",
+      "commit": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
+      "license": "MIT",
+      "use": "RV32 console machine for riscv32-console qualification (the commit Brickwright pins in vendor-pins.json)"
     }
   },
   "actions": {

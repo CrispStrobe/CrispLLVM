@@ -12,7 +12,8 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 | **LLVM-02** worker API and lifecycle | done → HISTORY | [docs/WORKER-API.md](docs/WORKER-API.md) |
 | **LLVM-03** offline package + measurements | done for Chromium, Firefox, WebKit (Playwright) → HISTORY | Native Safari and mobile hosts need their own named receipts. Harness moved to Playwright 1.65.1 after WebKit 18.2 (Playwright 1.49.1) trapped and corrupted JS state in ~1–2% of freshly started Workers; 150-sample stress on 1.65.1: WebKit 27.2 0 cold failures, Chromium 159 0/0, Firefox 0/0, every build byte-identical. Engine traps are retried once and reported (`engineRetries`). |
 | LLVM-04 Brickwright route | in progress (Brickwright `feat/llvm-04-c-wasm-route`) | Consumes the release manifest pin and `crispllvm-adapter.js`. |
-| LLVM-05…07 native targets (supplier half) | open | Waits for LLVM-04 in Brickwright. |
+| **LLVM-05** RV32 console (supplier half) | in progress (branch `llvm-05-rv32`) | RISCV backend in both builds; `riscv32-console` profile (rv32imac/ilp32, ELF32, `.text` 0x1000, stack 0x80000, ecall write/exit); target runtime built by the native reference Clang: `crt0.o`, `link.ld`, `bw_console.h`/`libbwconsole.a`, compiler-rt builtins (123 GENERIC + RV32 helpers). Fixture runs on bw-board's RiscV32Machine (poisoned RAM): calls, signed arithmetic, 64-bit division helper, initialized data, zeroed .bss, console output, exit 42/48. Validated locally with system Clang 18; CI with LLVM 23 pending. |
+| LLVM-06, LLVM-07 ARM / AVR (supplier half) | open | After LLVM-05's image contract. |
 | LLVM-09…11 MOS / Z80 / Xtensa packs | open | Separate source pins and builds when started. |
 | LLVM-12…14 runtimes, language service, debug info (supplier half) | open | |
 

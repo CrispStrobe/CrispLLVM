@@ -17,6 +17,13 @@ d = parseDiagnostics('link', 'wasm-ld: error: main.o: undefined symbol: missing_
 assert.deepEqual(d, [{ stage: 'link', severity: 'error', code: 'undefined-symbol', symbol: 'missing_helper', file: 'main.c',
   message: 'main.o: undefined symbol: missing_helper' }]);
 
+// ELF ld.lld names the referencing object on continuation lines.
+d = parseDiagnostics('link', 'ld.lld: error: undefined symbol: missing_helper\n>>> referenced by main.c\n>>>               main.o:(main)\n', { 'main.o': 'main.c' });
+assert.deepEqual(d, [{ stage: 'link', severity: 'error', code: 'undefined-symbol', symbol: 'missing_helper', file: 'main.c',
+  message: 'undefined symbol: missing_helper' }]);
+d = parseDiagnostics('link', 'ld.lld: error: undefined symbol: f\n>>>               calc.o:(g)\n', { 'calc.o': 'calc.c' });
+assert.equal(d[0].file, 'calc.c');
+
 const ok = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], exports: ['f'], files: { 'a.c': '' } };
 assert.deepEqual(validateRequest(ok), []);
 assert.ok(validateRequest({ ...ok, files: { '../a.c': '' }, units: ['../a.c'] }).some((e) => /unsafe/.test(e)));
@@ -24,6 +31,8 @@ assert.ok(validateRequest({ ...ok, files: { '/abs.c': '' }, units: ['/abs.c'] })
 assert.ok(validateRequest({ ...ok, opt: '-O9' }).length);
 assert.ok(validateRequest({ ...ok, units: ['b.c'] }).length);
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
+assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
+assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);
 
 await assert.rejects(runExport(null, 'f'), /no artifact/);
 // (module (func (export "f") (result i32) i32.const 42))

@@ -1,10 +1,10 @@
 {
   "schema": "crispllvm-package-allowlist/1",
-  "comment": "The exact file set of the minimal browser pack. assemble-package.mjs refuses a missing or extra file. 'from' is wasm:<path in build-wasm output>, repo:<path in this repository> or generated:crispllvm-adapter.js (scripts/bundle-adapter.mjs).",
+  "comment": "The exact file set of the minimal browser pack. assemble-package.mjs refuses a missing or extra file. 'from' is wasm:<path in build-wasm output>, repo:<path in this repository>, native:<path in build-native output> or generated:crispllvm-adapter.js (scripts/bundle-adapter.mjs).",
   "inventories": {
     "compiler": "Clang/LLD code and the Clang resource headers shipped with them.",
     "compiler-host": "Code compiled INTO clang.wasm/lld.wasm by Emscripten; it runs only inside the compiler host.",
-    "target-runtime": "Libraries linked into GENERATED programs. Empty for wasm32-unknown-unknown freestanding: the fixture links no library.",
+    "target-runtime": "Libraries and start-up code linked into GENERATED programs. wasm32-unknown-unknown links none; riscv32-console links the files under runtime/riscv32-console.",
     "crispllvm": "This repository's worker, loader and runner code.",
     "notice": "License texts shipped with the pack."
   },
@@ -28,7 +28,18 @@
       "comment": "public-domain allocator selected by -sMALLOC=dlmalloc"
     }
   },
-  "targetRuntimeComponents": {},
+  "targetRuntimeComponents": {
+    "crispllvm-riscv32-console": {
+      "license": "Apache-2.0",
+      "notice": "notices/CrispLLVM-LICENSE.txt",
+      "comment": "crt0.o, link.ld, bw_console.h, libbwconsole.a: original CrispLLVM code (runtime/riscv32-console)"
+    },
+    "compiler-rt-builtins": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "notice": "notices/LLVM-LICENSE.TXT",
+      "comment": "compiler-rt lib/builtins GENERIC_SOURCES + riscv/mulsi3.S, save.S, restore.S from the pinned LLVM source; the LLVM exception covers object code embedded in generated programs"
+    }
+  },
   "files": [
     {
       "path": "clang.mjs",
@@ -322,6 +333,41 @@
       "path": "resource/include/wasm_simd128.h",
       "from": "wasm:resource/include/wasm_simd128.h",
       "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/riscv32-console/crt0.o",
+      "from": "native:runtime/riscv32-console/crt0.o",
+      "inventory": "target-runtime",
+      "component": "crispllvm-riscv32-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/riscv32-console/link.ld",
+      "from": "native:runtime/riscv32-console/link.ld",
+      "inventory": "target-runtime",
+      "component": "crispllvm-riscv32-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/riscv32-console/include/bw_console.h",
+      "from": "native:runtime/riscv32-console/include/bw_console.h",
+      "inventory": "target-runtime",
+      "component": "crispllvm-riscv32-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/riscv32-console/libbwconsole.a",
+      "from": "native:runtime/riscv32-console/libbwconsole.a",
+      "inventory": "target-runtime",
+      "component": "crispllvm-riscv32-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/riscv32-console/libclang_rt.builtins.a",
+      "from": "native:runtime/riscv32-console/libclang_rt.builtins.a",
+      "inventory": "target-runtime",
+      "component": "compiler-rt-builtins",
       "license": "Apache-2.0 WITH LLVM-exception"
     },
     {
