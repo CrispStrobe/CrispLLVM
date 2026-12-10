@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Serve the package and the shared cases, then drive them in a real browser.
-//   node tests/browser/qualify.mjs <pkgDir> [--browser chromium] [--report <file>]
+//   node tests/browser/qualify.mjs <pkgDir> [--suite llvm01|lifecycle] [--browser chromium] [--report <file>]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ const args = process.argv.slice(2);
 const pkg = resolve(args[0]);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : d; };
 const browserName = opt('--browser', 'chromium');
+const suite = opt('--suite', 'llvm01');
 const reportPath = opt('--report', null);
 const timeoutMs = Number(opt('--timeout', 15 * 60)) * 1000;
 
@@ -41,7 +42,7 @@ page.on('console', (m) => note(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => note(`[pageerror] ${e.message}`));
 page.on('worker', (w) => note(`[worker] started ${w.url()}`));
 page.on('requestfailed', (r) => note(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
-await page.goto(`${origin}/tests/browser/index.html`);
+await page.goto(`${origin}/tests/browser/index.html?suite=${suite}`);
 await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
 const report = await page.evaluate(() => window.__report);
 report.browser = { name: browserName, version: browser.version() };
@@ -55,5 +56,5 @@ for (const c of report.checks || []) {
   if (!c.pass) console.log(JSON.stringify(c, null, 2));
 }
 if (report.error) console.log(`ERROR ${report.error}`);
-console.log(`${browserName} ${report.browser.version}: ${report.pass ? 'PASS' : 'FAIL'}`);
+console.log(`${suite} on ${browserName} ${report.browser.version}: ${report.pass ? 'PASS' : 'FAIL'}`);
 process.exit(report.pass ? 0 : 1);

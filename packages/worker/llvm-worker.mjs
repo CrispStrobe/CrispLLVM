@@ -1,46 +1,79 @@
-// Module Worker hosting the compiler. Protocol (LLVM-01 subset; LLVM-02 extends it):
-//   -> {type:'init', base}                 base: package URL (ends with '/')
-//   <- {type:'ready', manifest, loadMs} | {type:'init-error', error}
-//   -> {type:'compile', jobId, request}    request: see buildProject
-//   <- {type:'result', jobId, result}      artifact transferred, never retained here
-import { buildProject } from './llvm-core.mjs';
+// Module Worker hosting the compiler. One job at a time; the host (llvm-host.mjs)
+// owns queueing, cancellation and time limits, and terminates this Worker to stop
+// a running job. Protocol:
+//   -> {type:'init', base, limits}       base: package URL (ends with '/')
+//   <- {type:'ready', capabilities} | {type:'init-error', error}
+//   -> {type:'compile', jobId, request}
+//   <- {type:'result', jobId, result}     artifact transferred, never retained here
+//   -> {type:'dispose'}
+//   <- {type:'disposed'}                  compiled modules and resource bytes dropped
+import { ADAPTER_VERSION, DEFAULT_LIMITS, OPT_LEVELS, TARGETS, buildProject, sha256Hex } from './llvm-core.mjs';
 import { loadPackage } from './package-loader.mjs';
 
 let toolchain = null;
-let busy = Promise.resolve();
+let capabilities = null;
+let limits = DEFAULT_LIMITS;
 
-async function init(base) {
+async function init(base, requestedLimits) {
+  limits = { ...DEFAULT_LIMITS, ...(requestedLimits || {}) };
   const fetchBytes = async (path) => {
     const res = await fetch(new URL(path, base), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
   };
-  const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('manifest.json')));
+  const manifestBytes = await fetchBytes('manifest.json');
+  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
   // Import the factory from the verified bytes, not by re-fetching its URL.
   const importFactory = async (_path, bytes) => {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
     try { return await import(url); } finally { URL.revokeObjectURL(url); }
   };
   toolchain = await loadPackage(manifest, { readBytes: fetchBytes, importFactory });
-  return manifest;
+  capabilities = {
+    adapter: ADAPTER_VERSION,
+    package: { name: manifest.name, version: manifest.version, manifestSha256: await sha256Hex(manifestBytes) },
+    targets: Object.keys(TARGETS).filter((t) => !manifest.targets || manifest.targets[t]),
+    optLevels: OPT_LEVELS,
+    limits,
+    maxMemoryBytes: (manifest.host && manifest.host.maxMemoryBytes) || null,
+    loadMs: toolchain.loadMs,
+  };
+  return capabilities;
 }
 
-self.onmessage = ({ data }) => {
+function packageMismatch(request) {
+  const want = request && request.package;
+  if (!want) return null;
+  const have = capabilities.package;
+  for (const k of ['name', 'version', 'manifestSha256']) {
+    if (want[k] !== undefined && want[k] !== have[k]) return `${k} ${want[k]} requested, ${have[k]} loaded`;
+  }
+  return null;
+}
+
+self.onmessage = async ({ data }) => {
   if (data.type === 'init') {
-    init(data.base).then(
-      (manifest) => self.postMessage({ type: 'ready', manifest, loadMs: toolchain.loadMs }),
-      (e) => self.postMessage({ type: 'init-error', error: { name: e.name, message: e.message, file: e.file } }));
+    try {
+      self.postMessage({ type: 'ready', capabilities: await init(data.base, data.limits) });
+    } catch (e) {
+      self.postMessage({ type: 'init-error', error: { name: e.name, message: e.message, file: e.file } });
+    }
   } else if (data.type === 'compile') {
-    // Jobs are serialized: one compiler instance set, one job at a time.
-    busy = busy.then(async () => {
-      if (!toolchain) {
-        self.postMessage({ type: 'result', jobId: data.jobId, result: { ok: false, stage: 'init', artifact: null,
-          diagnostics: [{ stage: 'init', severity: 'error', code: 'not-ready', message: 'compiler not initialized' }] } });
-        return;
-      }
-      const result = await buildProject(toolchain, data.request);
-      self.postMessage({ type: 'result', jobId: data.jobId, result },
-        result.artifact ? [result.artifact.buffer] : []);
-    });
+    let result;
+    const mismatch = toolchain ? packageMismatch(data.request) : null;
+    if (!toolchain) {
+      result = { ok: false, stage: 'init', artifact: null,
+        diagnostics: [{ stage: 'init', severity: 'error', code: 'not-ready', message: 'compiler not initialized' }] };
+    } else if (mismatch) {
+      result = { ok: false, stage: 'request', artifact: null,
+        diagnostics: [{ stage: 'request', severity: 'error', code: 'package-mismatch', message: mismatch }] };
+    } else {
+      result = await buildProject(toolchain, data.request, limits);
+    }
+    self.postMessage({ type: 'result', jobId: data.jobId, result }, result.artifact ? [result.artifact.buffer] : []);
+  } else if (data.type === 'dispose') {
+    toolchain = null;
+    capabilities = null;
+    self.postMessage({ type: 'disposed' });
   }
 };

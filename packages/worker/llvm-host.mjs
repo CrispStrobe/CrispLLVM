@@ -1,37 +1,154 @@
-// Main-thread handle for the compiler Worker. Results are bound to the job ID
-// that requested them; a result for any other job is ignored.
-export function createCompiler(base) {
-  const worker = new Worker(new URL('llvm-worker.mjs', base), { type: 'module' });
-  const pending = new Map();
+// Main-thread handle for the compiler Worker (LLVM-02).
+//
+//   const compiler = createCompiler(packageUrl, { limits });
+//   const caps = await compiler.capabilities();
+//   const job = compiler.submit(request);   // { id, result: Promise, cancel() }
+//   const result = await job.result;        // or: await compiler.compile(request)
+//   compiler.dispose();
+//
+// Jobs run one at a time. Cancelling a queued job removes it; cancelling the
+// running job (or exceeding limits.timeLimitMs) terminates the Worker, and the
+// next job starts in a fresh one. Every Worker belongs to a generation: messages
+// from a terminated or replaced Worker are ignored, so a late result can never be
+// attributed to a later job.
+import { DEFAULT_LIMITS } from './llvm-core.mjs';
+
+export class CompileStopped extends Error {
+  constructor(code, message) { super(message); this.name = 'CompileStopped'; this.code = code; }
+}
+
+export function createCompiler(base, options = {}) {
+  const pkgBase = new URL('.', base).href;
+  const limits = { ...DEFAULT_LIMITS, ...(options.limits || {}) };
+  const queue = [];
+  let slot = null; // { worker, generation, ready: Promise<capabilities> }
+  let generation = 0;
+  let running = null; // { id, resolve, reject, timer, generation }
   let nextJob = 1;
-  const ready = new Promise((resolve, reject) => {
-    worker.addEventListener('message', function onInit({ data }) {
-      if (data.type === 'ready') { worker.removeEventListener('message', onInit); resolve(data); }
-      if (data.type === 'init-error') { worker.removeEventListener('message', onInit); reject(Object.assign(new Error(data.error.message), data.error)); }
-    });
-    worker.addEventListener('error', (e) => reject(new Error(`worker error: ${e.message}`)));
-  });
-  worker.addEventListener('message', ({ data }) => {
-    if (data.type !== 'result') return;
-    const p = pending.get(data.jobId);
-    if (!p) return;
-    pending.delete(data.jobId);
-    p.resolve(data.result);
-  });
-  worker.postMessage({ type: 'init', base: new URL('.', base).href });
+  let disposed = false;
+  const stats = { workersStarted: 0, workersTerminated: 0, ignoredMessages: 0 };
+
+  function startWorker() {
+    const gen = ++generation;
+    const worker = new Worker(new URL('llvm-worker.mjs', pkgBase), { type: 'module' });
+    stats.workersStarted++;
+    let settleReady;
+    const ready = new Promise((resolve, reject) => { settleReady = { resolve, reject }; });
+    ready.catch(() => {}); // observed through capabilities()/jobs
+    worker.onmessage = ({ data }) => {
+      if (!slot || slot.generation !== gen) { stats.ignoredMessages++; return; }
+      if (data.type === 'ready') settleReady.resolve(data.capabilities);
+      else if (data.type === 'init-error') {
+        const e = Object.assign(new Error(data.error.message), data.error);
+        settleReady.reject(e);
+        failRunning('init-error', e.message);
+      } else if (data.type === 'result') {
+        if (!running || running.id !== data.jobId || running.generation !== gen) { stats.ignoredMessages++; return; }
+        const r = running;
+        running = null;
+        clearTimeout(r.timer);
+        r.resolve({ ...data.result, jobId: data.jobId });
+        pump();
+      }
+    };
+    worker.onerror = (e) => {
+      if (!slot || slot.generation !== gen) return;
+      e.preventDefault?.();
+      settleReady.reject(new Error(`worker error: ${e.message}`));
+      replaceWorker();
+      failRunning('worker-crashed', `compiler worker failed: ${e.message}`);
+    };
+    worker.postMessage({ type: 'init', base: pkgBase, limits });
+    slot = { worker, generation: gen, ready };
+    return slot;
+  }
+
+  function replaceWorker() {
+    if (!slot) return;
+    slot.worker.terminate();
+    stats.workersTerminated++;
+    slot = null; // the next job starts a new generation
+  }
+
+  function failRunning(code, message) {
+    if (!running) return;
+    const r = running;
+    running = null;
+    clearTimeout(r.timer);
+    r.reject(new CompileStopped(code, message));
+    pump();
+  }
+
+  async function pump() {
+    if (running || disposed || queue.length === 0) return;
+    const job = queue.shift();
+    const s = slot || startWorker();
+    running = { ...job, generation: s.generation, timer: null };
+    const mine = running;
+    try {
+      await s.ready;
+    } catch (e) {
+      if (running === mine) { replaceWorker(); failRunning('init-error', e.message); }
+      return;
+    }
+    if (running !== mine) return; // cancelled while the Worker was starting
+    mine.timer = setTimeout(() => {
+      if (running !== mine) return;
+      replaceWorker();
+      failRunning('timeout', `compile exceeded ${limits.timeLimitMs} ms`);
+    }, limits.timeLimitMs);
+    s.worker.postMessage({ type: 'compile', jobId: mine.id, request: mine.request });
+  }
+
+  function submit(request) {
+    if (disposed) {
+      return { id: null, result: Promise.reject(new CompileStopped('disposed', 'compiler disposed')), cancel() {} };
+    }
+    const id = `job-${nextJob++}`;
+    let resolve;
+    let reject;
+    const result = new Promise((res, rej) => { resolve = res; reject = rej; });
+    queue.push({ id, request, resolve, reject });
+    pump();
+    return { id, result, cancel: () => cancel(id) };
+  }
+
+  function cancel(id) {
+    const i = queue.findIndex((j) => j.id === id);
+    if (i >= 0) {
+      const [job] = queue.splice(i, 1);
+      job.reject(new CompileStopped('cancelled', `${id} cancelled before it started`));
+      return true;
+    }
+    if (running && running.id === id) {
+      replaceWorker();
+      failRunning('cancelled', `${id} cancelled`);
+      return true;
+    }
+    return false;
+  }
+
+  async function capabilities() {
+    if (disposed) throw new CompileStopped('disposed', 'compiler disposed');
+    return (slot || startWorker()).ready;
+  }
+
+  // Release everything: queued and running jobs are rejected, the Worker (with its
+  // compiled modules, heaps and virtual filesystems) is terminated.
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (const job of queue.splice(0)) job.reject(new CompileStopped('disposed', 'compiler disposed'));
+    replaceWorker();
+    failRunning('disposed', 'compiler disposed');
+  }
+
   return {
-    ready,
-    compile(request) {
-      const jobId = `job-${nextJob++}`;
-      return new Promise((resolve, reject) => {
-        pending.set(jobId, { resolve, reject });
-        worker.postMessage({ type: 'compile', jobId, request });
-      });
-    },
-    terminate() {
-      worker.terminate();
-      for (const p of pending.values()) p.reject(new Error('compiler terminated'));
-      pending.clear();
-    },
+    submit,
+    compile: (request) => submit(request).result,
+    cancel,
+    capabilities,
+    dispose,
+    get stats() { return { ...stats, generation, queued: queue.length, running: running ? running.id : null }; },
   };
 }

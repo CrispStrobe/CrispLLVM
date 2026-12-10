@@ -6,7 +6,19 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.1.0';
+export const ADAPTER_VERSION = '0.2.0';
+
+// Request bounds enforced before any tool runs. Wall-clock time is enforced by
+// the host (packages/worker), which terminates the Worker; linear memory is
+// bounded by the build's -sMAXIMUM_MEMORY and reported per invocation.
+export const DEFAULT_LIMITS = Object.freeze({
+  maxFiles: 64,
+  maxFileBytes: 1 << 20,
+  maxInputBytes: 4 << 20,
+  maxOutputBytes: 16 << 20,
+  maxLogBytes: 1 << 20,
+  timeLimitMs: 60000,
+});
 
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_.\/-]+$/;
 
@@ -41,6 +53,7 @@ export class Toolchain {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
+    let memory = null;
     const t0 = now();
     const mod = await tool.factory({
       thisProgram: tool.argv0,
@@ -48,7 +61,10 @@ export class Toolchain {
       print: (s) => { stdout += `${s}\n`; },
       printErr: (s) => { stderr += `${s}\n`; },
       instantiateWasm(imports, done) {
-        WebAssembly.instantiate(tool.module, imports).then((inst) => done(inst, tool.module));
+        WebAssembly.instantiate(tool.module, imports).then((inst) => {
+          memory = Object.values(inst.exports).find((x) => x instanceof WebAssembly.Memory) || null;
+          done(inst, tool.module);
+        });
         return {};
       },
     });
@@ -66,11 +82,16 @@ export class Toolchain {
     for (const [p, data] of Object.entries(inputs)) write(`/work/${p}`, data);
 
     let exitCode;
+    let aborted = false;
     try {
       exitCode = mod.callMain(args);
     } catch (e) {
       if (e && typeof e.status === 'number') exitCode = e.status;
-      else { stderr += `[crispllvm] ${toolName} aborted: ${e && e.message ? e.message : e}\n`; exitCode = 134; }
+      else {
+        aborted = true;
+        stderr += `[crispllvm] ${toolName} aborted: ${e && e.message ? e.message : e}\n`;
+        exitCode = 134;
+      }
     }
     const files = {};
     for (const p of outputs) {
@@ -78,7 +99,10 @@ export class Toolchain {
         files[p] = mod.FS.readFile(`/work/${p}`);
       } catch { /* not produced */ }
     }
-    return { exitCode, stdout, stderr, files, instantiateMs: t1 - t0, runMs: now() - t1 };
+    // Linear memory never shrinks, so its final size is this invocation's peak.
+    // The instance is dropped here; its heap and MEMFS go with it.
+    const memoryBytes = memory ? memory.buffer.byteLength : null;
+    return { exitCode, aborted, stdout, stderr, files, memoryBytes, instantiateMs: t1 - t0, runMs: now() - t1 };
   }
 }
 
@@ -126,15 +150,31 @@ export const TARGETS = {
   },
 };
 
-const OPT = new Set(['-O0', '-O1', '-O2', '-Os', '-Oz']);
+export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
+const OPT = new Set(OPT_LEVELS);
 
-export function validateRequest(req) {
+const byteLength = (v) => (typeof v === 'string' ? new TextEncoder().encode(v).byteLength : v && v.byteLength);
+
+export function validateRequest(req, limits = DEFAULT_LIMITS) {
   const errs = [];
   if (!req || typeof req !== 'object') return ['request must be an object'];
   if (!TARGETS[req.target]) errs.push(`unknown target ${req.target}`);
   if (!OPT.has(req.opt)) errs.push(`unsupported optimization option ${req.opt}`);
   const names = Object.keys(req.files || {});
-  for (const n of names) if (!SAFE_PATH.test(n)) errs.push(`unsafe file path ${n}`);
+  if (names.length > limits.maxFiles) errs.push(`${names.length} files exceed the limit of ${limits.maxFiles}`);
+  let total = 0;
+  for (const n of names) {
+    if (!SAFE_PATH.test(n)) errs.push(`unsafe file path ${n}`);
+    const len = byteLength(req.files[n]);
+    if (typeof len !== 'number') { errs.push(`file ${n} must be a string or bytes`); continue; }
+    if (len > limits.maxFileBytes) errs.push(`file ${n} has ${len} bytes, limit ${limits.maxFileBytes}`);
+    total += len;
+  }
+  if (total > limits.maxInputBytes) errs.push(`input totals ${total} bytes, limit ${limits.maxInputBytes}`);
+  for (const [n, meta] of Object.entries(req.sources || {})) {
+    if (!names.includes(n)) errs.push(`source metadata for ${n}, which is not in files`);
+    if (!meta || typeof meta.documentId !== 'string') errs.push(`source ${n} needs a documentId`);
+  }
   if (!Array.isArray(req.units) || req.units.length === 0) errs.push('units must name at least one source');
   for (const u of req.units || []) {
     if (!names.includes(u)) errs.push(`unit ${u} is not in files`);
@@ -144,15 +184,36 @@ export function validateRequest(req) {
   return errs;
 }
 
+// Digest of everything that determines the output, so a result can be checked
+// against the request that produced it: options plus a hash per input file.
+export async function requestDigest(req) {
+  const enc = new TextEncoder();
+  const files = await Promise.all(Object.keys(req.files).sort().map(async (p) => {
+    const v = req.files[p];
+    return [p, await sha256Hex(typeof v === 'string' ? enc.encode(v) : v)];
+  }));
+  const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [], files });
+  return sha256Hex(enc.encode(canonical));
+}
+
+function capLog(text, max) {
+  return text.length <= max ? text : `${text.slice(0, max)}\n[crispllvm] log truncated at ${max} characters\n`;
+}
+
 // Compile every unit, then link. A failed build NEVER carries an artifact.
-export async function buildProject(tc, req) {
+// Every result echoes the request's digest and source revisions.
+export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   const t0 = now();
-  const errs = validateRequest(req);
+  const errs = validateRequest(req, limits);
   if (errs.length) {
     return { ok: false, stage: 'request', artifact: null, sha256: null, log: errs.join('\n'),
       diagnostics: errs.map((message) => ({ stage: 'request', severity: 'error', code: 'bad-request', message })),
-      timings: { totalMs: now() - t0 }, adapter: ADAPTER_VERSION };
+      request: { digest: null, sources: (req && req.sources) || {} },
+      timings: { totalMs: now() - t0 }, memory: { peakBytes: 0 }, adapter: ADAPTER_VERSION };
   }
+  const request = { digest: await requestDigest(req), sources: req.sources || {} };
+  let peakBytes = 0;
+  const track = (r) => { if (r.memoryBytes > peakBytes) peakBytes = r.memoryBytes; return r; };
   const target = TARGETS[req.target];
   const enc = new TextEncoder();
   const inputs = Object.fromEntries(Object.entries(req.files)
@@ -168,15 +229,15 @@ export async function buildProject(tc, req) {
     const obj = unit.replace(/\.c$/, '.o');
     const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
       req.opt, '-c', unit, '-o', obj];
-    const r = await tc.run('clang', args, inputs, [obj]);
+    const r = track(await tc.run('clang', args, inputs, [obj]));
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
-    timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs });
+    timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
     diagnostics.push(...parseDiagnostics('compile', r.stderr));
     if (r.exitCode !== 0 || !r.files[obj]) {
       compileFailed = true;
-      if (!diagnostics.some((d) => d.stage === 'compile' && d.severity === 'error')) {
-        diagnostics.push({ stage: 'compile', severity: 'error', code: 'tool-failure', file: unit,
-          message: `clang exited ${r.exitCode} without a diagnostic` });
+      if (r.aborted || !diagnostics.some((d) => d.stage === 'compile' && d.severity === 'error')) {
+        diagnostics.push({ stage: 'compile', severity: 'error', code: r.aborted ? 'tool-abort' : 'tool-failure', file: unit,
+          message: r.aborted ? 'clang aborted (out of memory or internal error)' : `clang exited ${r.exitCode} without a diagnostic` });
       }
       continue;
     }
@@ -184,24 +245,29 @@ export async function buildProject(tc, req) {
     objectToSource[obj] = unit;
   }
 
-  const fail = (stage) => ({ ok: false, stage, artifact: null, sha256: null, log: logs.join('\n'),
-    diagnostics, timings: { ...timings, totalMs: now() - t0 }, adapter: ADAPTER_VERSION });
+  const finish = (fields) => ({ ...fields, request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics,
+    timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION });
+  const fail = (stage) => finish({ ok: false, stage, artifact: null, sha256: null });
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
     ...Object.keys(objects), '-o', target.output];
-  const r = await tc.run('lld', lldArgs, objects, [target.output]);
+  const r = track(await tc.run('lld', lldArgs, objects, [target.output]));
   logs.push(`$ wasm-ld ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
-  timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs };
+  timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };
   diagnostics.push(...parseDiagnostics('link', r.stderr, objectToSource));
   if (r.exitCode !== 0 || !r.files[target.output]) {
-    if (!diagnostics.some((d) => d.stage === 'link' && d.severity === 'error')) {
-      diagnostics.push({ stage: 'link', severity: 'error', code: 'tool-failure',
-        message: `wasm-ld exited ${r.exitCode} without a diagnostic` });
+    if (r.aborted || !diagnostics.some((d) => d.stage === 'link' && d.severity === 'error')) {
+      diagnostics.push({ stage: 'link', severity: 'error', code: r.aborted ? 'tool-abort' : 'tool-failure',
+        message: r.aborted ? 'wasm-ld aborted (out of memory or internal error)' : `wasm-ld exited ${r.exitCode} without a diagnostic` });
     }
     return fail('link');
   }
   const artifact = r.files[target.output];
-  return { ok: true, stage: null, artifact, sha256: await sha256Hex(artifact), log: logs.join('\n'),
-    diagnostics, timings: { ...timings, totalMs: now() - t0 }, adapter: ADAPTER_VERSION };
+  if (artifact.byteLength > limits.maxOutputBytes) {
+    diagnostics.push({ stage: 'link', severity: 'error', code: 'artifact-too-large',
+      message: `artifact has ${artifact.byteLength} bytes, limit ${limits.maxOutputBytes}` });
+    return fail('link');
+  }
+  return finish({ ok: true, stage: null, artifact, sha256: await sha256Hex(artifact) });
 }

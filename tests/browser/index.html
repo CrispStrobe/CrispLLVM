@@ -4,24 +4,35 @@
 <pre id="log">running…</pre>
 <script type="module">
   const log = document.getElementById('log');
+  const suite = new URLSearchParams(location.search).get('suite') || 'llvm01';
   try {
     // Dynamic imports so a missing module becomes a report, not a hang.
-    const { createCompiler } = await import('/pkg/llvm-host.mjs');
+    const host = await import('/pkg/llvm-host.mjs');
     const { runExport } = await import('/pkg/freestanding-runner.mjs');
-    const { qualify, FIXTURE_FILES } = await import('/tests/cases.mjs');
+    const { requestDigest } = await import('/pkg/llvm-core.mjs');
+    const { FIXTURE_FILES, qualify } = await import('/tests/cases.mjs');
     const fixture = {};
     for (const f of FIXTURE_FILES) fixture[f] = await (await fetch(`/fixtures/two-file/${f}`)).text();
+    const pkgUrl = new URL('/pkg/', location.href);
     const t0 = performance.now();
-    const compiler = createCompiler(new URL('/pkg/', location.href));
-    const ready = await compiler.ready;
-    const readyMs = performance.now() - t0;
-    // The runner executes on the main thread, outside the compiler Worker.
-    const result = await qualify({ fixture, compile: (r) => compiler.compile(r), run: runExport });
-    compiler.terminate();
-    window.__report = { userAgent: navigator.userAgent, readyMs, workerLoadMs: ready.loadMs,
-      package: ready.manifest.version, ...result };
+    let report;
+    if (suite === 'llvm01') {
+      const compiler = host.createCompiler(pkgUrl);
+      const caps = await compiler.capabilities();
+      const readyMs = performance.now() - t0;
+      // The runner executes on the main thread, outside the compiler Worker.
+      const result = await qualify({ fixture, compile: (r) => compiler.compile(r), run: runExport });
+      compiler.dispose();
+      report = { readyMs, workerLoadMs: caps.loadMs, package: caps.package, ...result };
+    } else if (suite === 'lifecycle') {
+      const { lifecycle } = await import('/tests/lifecycle.mjs');
+      report = await lifecycle({ ...host, runExport, requestDigest, pkgUrl, fixture });
+    } else {
+      throw new Error(`unknown suite ${suite}`);
+    }
+    window.__report = { suite, userAgent: navigator.userAgent, totalMs: performance.now() - t0, ...report };
   } catch (e) {
-    window.__report = { pass: false, error: `${e.name}: ${e.message}`, file: e.file };
+    window.__report = { suite, pass: false, error: `${e.name}: ${e.message}`, file: e.file };
   }
   log.textContent = JSON.stringify(window.__report, null, 2);
 </script>

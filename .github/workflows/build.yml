@@ -131,6 +131,8 @@ jobs:
       - run: npm ci && npx playwright install --with-deps chromium
       - name: Browser Worker (Chromium)
         run: node tests/browser/qualify.mjs a/pkg --browser chromium --report out/reports/browser-chromium.json
+      - name: LLVM-02 lifecycle (Chromium)
+        run: node tests/browser/qualify.mjs a/pkg --suite lifecycle --browser chromium --report out/reports/lifecycle-chromium.json
       - name: Summary
         if: always()
         run: |

@@ -48,6 +48,8 @@ if (problems.length) {
 }
 
 const readText = (p) => (existsSync(join(wasmOut, p)) ? readFileSync(join(wasmOut, p), 'utf8').trim() : null);
+const linkFlags = (readText('EMSCRIPTEN_LINK_FLAGS.txt') || '').split('\n').filter(Boolean);
+const flagValue = (name) => { const f = linkFlags.find((x) => x.startsWith(`-s${name}=`)); return f ? Number(f.split('=')[1]) : null; };
 const manifest = {
   schema: 'crispllvm-package/1',
   name: 'crispllvm-wasm-minimal',
@@ -59,7 +61,10 @@ const manifest = {
     clang: { js: 'clang.mjs', wasm: 'clang.wasm' },
     lld: { js: 'lld.mjs', wasm: 'lld.wasm', flavor: 'wasm-ld' },
     emscripten: readText('EMCC_VERSION.txt'),
-    linkFlags: (readText('EMSCRIPTEN_LINK_FLAGS.txt') || '').split('\n').filter(Boolean),
+    linkFlags,
+    // Per tool instance; one instance runs at a time.
+    maxMemoryBytes: flagValue('MAXIMUM_MEMORY'),
+    initialHeapBytes: flagValue('INITIAL_HEAP'),
   },
   inputs: {
     llvm: { release: lock.sources['llvm-project'].release, commit: lock.sources['llvm-project'].commit,
