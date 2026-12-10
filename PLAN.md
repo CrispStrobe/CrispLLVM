@@ -25,20 +25,19 @@ ad-hoc package. This validates the adapter and the tests, not our compiler.
 | --- | --- | --- | --- |
 | llvm01 (42 → 48, -O0/-O2, three error journeys) | pass | pass | pass |
 | lifecycle (LLVM-02) | pass | pass | pass |
-| offline (LLVM-03) | pass | pass | **fail** (below) |
+| offline (LLVM-03), IndexedDB (default) | pass | pass | pass |
+| offline (LLVM-03), Cache Storage | pass | pass | fail (engine drops entries) |
 | bundle (consumer bootstrap) | pass | not run | not run |
 
 **WebKit offline:** Playwright's Linux WebKit 18.2 keeps Cache Storage *names*
-across a navigation but drops their *entries* (minimal probe, 2026-12-10), so an
-installation cannot survive a reload there. WebKit offline use stays unqualified;
-CI records the result without gating on it. Options: a named Safari receipt, or an
-IndexedDB/OPFS storage backend measured in WebKit. Firefox stalled intermittently
-while loading from the cache on this loaded VPS before passing; start-up is now
-bounded (`init-timeout`).
-
-Chromium, 4-core shared VPS, that package (73 MB installed, 20 MB brotli-9):
-cold start + build p95 2.8 s, warm build p95 0.37 s, peak linear memory 138 MiB
-per tool instance, Stop immediate.
+across a navigation but drops their *entries* (minimal probe, 2026-12-10). The
+installer therefore gained an IndexedDB backend, now the default; with it the
+full offline suite passes in WebKit (reference build). Two WebKit fixes came out
+of that: the Worker closes its database connection once members are loaded, and
+the loader settles all reads before reporting a damaged member (abandoned reads
+in a terminated Worker kept a connection open and blocked removal). Firefox
+stalled intermittently loading from storage on this loaded VPS before passing;
+start-up is now bounded (`init-timeout`).
 
 ## Decisions so far
 

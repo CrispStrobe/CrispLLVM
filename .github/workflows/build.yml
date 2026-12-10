@@ -89,7 +89,7 @@ jobs:
           name: native-toolchain
       - run: tar -xf native.tar && emcc --version | head -1 && df -h .
       - id: cache
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: wasm-out
           key: wasm-${{ matrix.slot }}-${{ hashFiles('lock/inputs.json', 'scripts/build-wasm.sh', 'scripts/extract-llvm.sh', 'native-out/SHA256SUMS') }}
@@ -98,7 +98,14 @@ jobs:
         run: |
           node scripts/inputs.mjs fetch /tmp/inputs
           scripts/build-wasm.sh /tmp/inputs native-out "${{ matrix.workdir }}" wasm-out
+      # Save as soon as the compiler is built, whatever later steps do.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: wasm-out
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Assemble package
+        shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.${GITHUB_SHA::12}"; fi
           node scripts/assemble-package.mjs wasm-out pkg --version "$version"
@@ -163,14 +170,15 @@ jobs:
       - name: LLVM-02 lifecycle
         if: always()
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite lifecycle --report out/reports/lifecycle-${{ matrix.browser }}.json
-      - name: LLVM-03 install, offline, damage, reinstall
+      - name: LLVM-03 install, offline, damage, reinstall (IndexedDB, the default)
         if: always()
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --storage indexeddb --report out/reports/offline-${{ matrix.browser }}.json
+      - name: LLVM-03 offline on the Cache Storage backend
         # Playwright's Linux WebKit keeps Cache Storage names but drops their
-        # entries on navigation (2026-12-10, WebKit 18.2), so the reload step
-        # cannot pass there. The result is still recorded; WebKit offline use is
-        # unqualified until a named Safari receipt or another storage backend.
-        continue-on-error: ${{ matrix.browser == 'webkit' }}
-        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --report out/reports/offline-${{ matrix.browser }}.json
+        # entries on navigation (WebKit 18.2, 2026-12-10); IndexedDB is the
+        # default for that reason, and this backend is qualified per engine.
+        if: always() && matrix.browser != 'webkit'
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --storage cache --report out/reports/offline-cache-${{ matrix.browser }}.json
       - name: Consumer bootstrap (single-file adapter, pinned manifest)
         if: always()
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite bundle --report out/reports/bundle-${{ matrix.browser }}.json

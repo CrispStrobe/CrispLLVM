@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drive a qualification suite in a real browser.
-//   node tests/browser/qualify.mjs <pkgDir> [--suite llvm01|lifecycle|offline|bundle]
+//   node tests/browser/qualify.mjs <pkgDir> [--suite llvm01|lifecycle|offline|bundle] [--storage indexeddb|cache]
 //        [--browser chromium|firefox|webkit] [--report <file>] [--timeout <s>]
 //
 // Two origins, as in deployment: the APP server serves the page, the shared
@@ -25,6 +25,7 @@ const pkg = resolve(args[0]);
 const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : d; };
 const browserName = opt('--browser', 'chromium');
 const suite = opt('--suite', 'llvm01');
+const storage = opt('--storage', 'indexeddb');
 const reportPath = opt('--report', null);
 const timeoutMs = Number(opt('--timeout', 15 * 60)) * 1000;
 
@@ -107,12 +108,12 @@ await page.exposeFunction('__harness', async (cmd, arg) => {
 // The offline suite spans page loads: install, then reload with the package
 // server gone, then reload again once it is back.
 const phases = suite === 'offline' ? ['install', 'offline', 'recover'] : [null];
-const report = { suite, pass: true, phases: {} };
+const report = { suite, storage, pass: true, phases: {} };
 for (const phase of phases) {
   if (phase === 'offline') await stopPackageServer();
   if (phase === 'recover') await startPackageServer();
   const pin = createHash('sha256').update(await readFile(join(pkg, 'manifest.json'))).digest('hex');
-  const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, ...(phase ? { phase } : {}) });
+  const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, storage, ...(phase ? { phase } : {}) });
   await page.goto(`${appOrigin}/tests/browser/index.html?${q}`);
   await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
   const r = await page.evaluate(() => window.__report);
@@ -146,5 +147,5 @@ for (const c of allChecks) {
   if (!c.pass) console.log(JSON.stringify(c, null, 2));
 }
 for (const r of [report, ...Object.values(report.phases)]) if (r.error) console.log(`ERROR ${r.error}`);
-console.log(`${suite} on ${browserName} ${report.browser.version}: ${report.pass ? 'PASS' : 'FAIL'}`);
+console.log(`${suite}${suite === 'offline' ? ` (${storage})` : ''} on ${browserName} ${report.browser.version}: ${report.pass ? 'PASS' : 'FAIL'}`);
 process.exit(report.pass ? 0 : 1);

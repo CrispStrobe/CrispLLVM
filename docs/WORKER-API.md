@@ -19,15 +19,21 @@ with no imports and the Worker source embedded. An application pins the
 `tests/bundle.mjs` is that bootstrap, run in every browser in CI. Release packs
 are mirrored with CORS at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
 
-## Installation (Cache Storage)
+## Installation
 
-`installPackage(url, { cacheName?, manifestSha256?, onProgress? })` stages and
-verifies every member, then activates; `inspectPackage(cacheName)` re-verifies
-offline (`{ installed, complete, missing, invalid }`); `removePackage(cacheName)`.
-Layout: members at `https://crispllvm.pack/<path>`, install record at
-`https://crispllvm.pack/.crispllvm-installed.json`, staging in `<cacheName>.staging`.
-A consumer that purges unknown caches (e.g. in a service worker) must retain its
-chosen `cacheName`.
+`installPackage(url, { cacheName?, manifestSha256?, storage?, onProgress? })`
+stages and verifies every member, then activates; `inspectPackage(name, { storage })`
+re-verifies offline (`{ installed, complete, missing, invalid }`);
+`removePackage(name, { storage })`. Pass the same `storage` to `createCompiler`.
+
+| `storage` | Layout | Notes |
+| --- | --- | --- |
+| `'indexeddb'` (default) | database `<name>`, store `entries`: `active` → `{ generation, record }`; `<generation>:<path>` → bytes | A new generation is written beside the active one and activated by one small write; old generations are then deleted. Qualified in Chromium, Firefox and WebKit. |
+| `'cache'` | Cache Storage `<name>`: `https://crispllvm.pack/<path>`, record at `.crispllvm-installed.json`, staging `<name>.staging` | Playwright's Linux WebKit drops Cache Storage entries across navigations, so this backend is not qualified there. A consumer whose service worker purges unknown caches must retain `<name>`. |
+
+The Worker reads every member at start-up and closes its storage connection
+before it reports ready, so terminating Workers never holds an installation open;
+a removal still blocked by another connection fails after 10 s with a clear error.
 
 ## Handle
 

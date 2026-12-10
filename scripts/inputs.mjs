@@ -143,7 +143,9 @@ function cmdLint() {
     for (const m of text.matchAll(/uses:\s*([^\s#]+)/g)) {
       const [action, ref] = m[1].split('@');
       if (action.startsWith('./')) continue;
-      if (lock.actions[action] !== ref) problems.push(`${f}: ${m[1]} is not the locked commit of ${action}`);
+      // A sub-action (owner/repo/path) is pinned by its repository's commit.
+      const repo = action.split('/').slice(0, 2).join('/');
+      if (lock.actions[repo] !== ref) problems.push(`${f}: ${m[1]} is not the locked commit of ${repo}`);
     }
     for (const m of text.matchAll(/image:\s*([^\s#]+)/g)) {
       const ref = m[1];

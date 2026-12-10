@@ -23,7 +23,6 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
   const checks = [];
   const check = (name, pass, detail = {}) => checks.push({ name, pass: !!pass, ...detail });
   const cacheName = 'consumer-llvm-pack-v1';
-  await caches.delete(cacheName);
 
   let wrongPin = null;
   try { await bootstrap(packageUrl, '0'.repeat(64)); } catch (e) { wrongPin = e.message; }
@@ -31,9 +30,10 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
 
   const adapter = await bootstrap(packageUrl, manifestSha256);
   check('the adapter loads from verified bytes', typeof adapter.createCompiler === 'function', { version: adapter.ADAPTER_VERSION });
+  await adapter.removePackage(cacheName);
 
   const refused = await adapter.installPackage(packageUrl, { cacheName, manifestSha256: 'f'.repeat(64) }).catch((e) => e);
-  check('install refuses another manifest than the pin', refused?.name === 'PackageError' && !(await caches.has(cacheName)));
+  check('install refuses another manifest than the pin', refused?.name === 'PackageError' && !(await adapter.installRecord(cacheName)));
 
   const record = await adapter.installPackage(packageUrl, { cacheName, manifestSha256 });
   const inspected = await adapter.inspectPackage(cacheName);
@@ -51,6 +51,6 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
   check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
 
   await adapter.removePackage(cacheName);
-  check('remove deletes it', !(await caches.has(cacheName)) && !(await adapter.inspectPackage(cacheName)).installed);
+  check('remove deletes it', !(await adapter.inspectPackage(cacheName)).installed);
   return { pass: checks.every((c) => c.pass), checks };
 }

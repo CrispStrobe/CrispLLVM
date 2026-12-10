@@ -37,7 +37,7 @@
     } else if (suite === 'offline') {
       const { offlinePhase } = await import('/tests/offline.mjs');
       report = await offlinePhase(params.get('phase'), { ...host, ...install, runExport, adapterUrl, packageUrl,
-        fixture, harness: window.__harness });
+        fixture, harness: window.__harness, storage: params.get('storage') || 'indexeddb' });
     } else {
       throw new Error(`unknown suite ${suite}`);
     }

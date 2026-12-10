@@ -21,11 +21,19 @@ export async function loadPackage(manifest, { readBytes, importFactory, onStage 
     if (digest !== entry.sha256) throw new PackageError(`${path}: sha256 mismatch`, path);
     return bytes;
   };
+  // Settle every read before reporting a failure: abandoning in-flight reads and
+  // then terminating the Worker can leave a storage connection open (WebKit).
+  const settled = async (promises) => {
+    const results = await Promise.allSettled(promises);
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    return results.map((r) => r.value);
+  };
   const host = manifest.host;
-  const [clangJs, lldJs, clangWasm, lldWasm] = await Promise.all(
+  const [clangJs, lldJs, clangWasm, lldWasm] = await settled(
     [host.clang.js, host.lld.js, host.clang.wasm, host.lld.wasm].map(verified));
   const resourceFiles = {};
-  await Promise.all(manifest.files
+  await settled(manifest.files
     .filter((f) => f.path.startsWith('resource/'))
     .map(async (f) => { resourceFiles[f.path.slice('resource/'.length)] = await verified(f.path); }));
   onStage('import-factories');

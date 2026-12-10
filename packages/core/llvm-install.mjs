@@ -1,17 +1,24 @@
-// Install a CrispLLVM package into Cache Storage for offline use (LLVM-03).
+// Install a CrispLLVM package for offline use (LLVM-03).
 //
-// Members are downloaded into a staging cache and verified against the manifest
-// (length + SHA-256) one by one; only a fully verified set is copied into the
-// installation's cache, and its install record is written last. An interrupted
-// or corrupt download therefore never replaces or damages a working installation.
-// Loading (cacheReader + loadPackage) verifies every byte again, so a member
-// altered or evicted after installation is a PackageError, not a silent fallback.
+// Members are downloaded into an inactive staging area and verified against the
+// manifest (length + SHA-256) one by one; only a fully verified set becomes the
+// active installation, and the install record is written last. An interrupted or
+// corrupt download therefore never replaces or damages a working installation.
+// Loading (installationReader + loadPackage) verifies every byte again, so a
+// member altered or evicted after installation is a PackageError, not a silent
+// fallback.
 //
-// Cache layout (stable; consumers may rely on it):
-//   cache name     options.cacheName, or crispllvm-pack-<manifest sha256>
-//   member         https://crispllvm.pack/<path>  (manifest.json included)
-//   install record https://crispllvm.pack/.crispllvm-installed.json
-//   staging        <cache name>.staging, deleted on success and on failure
+// Two storage backends, chosen with options.storage:
+//   'indexeddb' (default) — database <name>, object store 'entries':
+//       'active'              -> { generation, record }
+//       '<generation>:<path>' -> Uint8Array (manifest.json included)
+//     A new generation is written beside the active one and activated by one
+//     small write; older generations are then deleted.
+//   'cache' — Cache Storage <name>: members at https://crispllvm.pack/<path>,
+//     record at https://crispllvm.pack/.crispllvm-installed.json, staging in
+//     <name>.staging. Playwright's Linux WebKit drops Cache Storage entries across
+//     navigations, which is why IndexedDB is the default.
+// The installation name is options.cacheName, or crispllvm-pack-<manifest sha256>.
 import { sha256Hex } from './llvm-core.mjs';
 import { PackageError } from './package-loader.mjs';
 
@@ -19,15 +26,185 @@ const PREFIX = 'crispllvm-pack-';
 const KEY_ORIGIN = 'https://crispllvm.pack/';
 const RECORD = '.crispllvm-installed.json';
 const keyFor = (path) => new URL(path, KEY_ORIGIN).href;
+export const DEFAULT_STORAGE = 'indexeddb';
 
 export function cacheNameFor(manifestSha256) {
   return `${PREFIX}${manifestSha256}`;
 }
 
+// ---- Cache Storage backend -------------------------------------------------
+
+const cacheBackend = {
+  async begin(name) {
+    const stagingName = `${name}.staging`;
+    await caches.delete(stagingName);
+    const staging = await caches.open(stagingName);
+    return {
+      put: (path, bytes) => staging.put(keyFor(path), new Response(bytes)),
+      async commit(record) {
+        await caches.delete(name);
+        const finalCache = await caches.open(name);
+        for (const req of await staging.keys()) await finalCache.put(req, await staging.match(req));
+        await caches.delete(stagingName);
+        await finalCache.put(keyFor(RECORD), new Response(JSON.stringify(record)));
+      },
+      abort: () => caches.delete(stagingName),
+    };
+  },
+  async open(name) {
+    if (!(await caches.has(name))) return null;
+    const cache = await caches.open(name);
+    const res = await cache.match(keyFor(RECORD));
+    if (!res) return null;
+    return {
+      record: await res.json(),
+      async read(path) {
+        const r = await cache.match(keyFor(path));
+        return r ? new Uint8Array(await r.arrayBuffer()) : null;
+      },
+      close() {},
+    };
+  },
+  async remove(name) {
+    await caches.delete(`${name}.staging`);
+    return caches.delete(name);
+  },
+  async names() {
+    return (await caches.keys()).filter((n) => !n.endsWith('.staging'));
+  },
+  async footprint() {
+    return Promise.all((await caches.keys()).map(async (n) => ({ name: n, entries: (await (await caches.open(n)).keys()).length })));
+  },
+};
+
+// ---- IndexedDB backend -----------------------------------------------------
+
+const STORE = 'entries';
+const request = (req) => new Promise((resolve, reject) => {
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+function openDb(name) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close(); // never block a removal
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error(`${name}: database is blocked`));
+  });
+}
+async function withStore(db, mode, fn) {
+  const tx = db.transaction(STORE, mode);
+  const done = new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('transaction aborted'));
+  });
+  const value = await fn(tx.objectStore(STORE));
+  await done;
+  return value;
+}
+async function deleteKeys(db, keep) {
+  await withStore(db, 'readwrite', (store) => new Promise((resolve, reject) => {
+    const cursor = store.openKeyCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) { resolve(); return; }
+      if (!keep(String(c.key))) store.delete(c.key);
+      c.continue();
+    };
+    cursor.onerror = () => reject(cursor.error);
+  }));
+}
+async function databaseExists(name) {
+  if (typeof indexedDB.databases === 'function') return (await indexedDB.databases()).some((d) => d.name === name);
+  return true; // engines without databases(): open() creates an empty one, which reads as "not installed"
+}
+const randomGeneration = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+const indexedDbBackend = {
+  async begin(name) {
+    const db = await openDb(name);
+    const generation = randomGeneration();
+    const active = await withStore(db, 'readonly', (s) => request(s.get('active')));
+    // Leftovers of an interrupted earlier install are not the active generation.
+    await deleteKeys(db, (k) => k === 'active' || (active && k.startsWith(`${active.generation}:`)));
+    return {
+      put: (path, bytes) => withStore(db, 'readwrite', (s) => request(s.put(bytes, `${generation}:${path}`))),
+      async commit(record) {
+        await withStore(db, 'readwrite', (s) => request(s.put({ generation, record }, 'active')));
+        await deleteKeys(db, (k) => k === 'active' || k.startsWith(`${generation}:`));
+        db.close();
+      },
+      async abort() {
+        await deleteKeys(db, (k) => !k.startsWith(`${generation}:`));
+        db.close();
+      },
+    };
+  },
+  async open(name) {
+    if (!(await databaseExists(name))) return null;
+    const db = await openDb(name);
+    const active = await withStore(db, 'readonly', (s) => request(s.get('active')));
+    if (!active) { db.close(); return null; }
+    return {
+      record: active.record,
+      async read(path) {
+        const v = await withStore(db, 'readonly', (s) => request(s.get(`${active.generation}:${path}`)));
+        if (!v) return null;
+        return v instanceof Uint8Array ? v : new Uint8Array(v);
+      },
+      close: () => db.close(),
+    };
+  },
+  async remove(name) {
+    const existed = await databaseExists(name);
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.deleteDatabase(name);
+      let timer = null;
+      req.onsuccess = () => { clearTimeout(timer); resolve(); };
+      req.onerror = () => { clearTimeout(timer); reject(req.error); };
+      // Blocked means another connection is still open; it proceeds when that
+      // closes. Bound the wait so removal reports the problem instead of hanging.
+      req.onblocked = () => {
+        timer = setTimeout(() => reject(new PackageError(`${name}: removal blocked by an open connection (close compilers first)`)), 10000);
+      };
+    });
+    return existed;
+  },
+  async names() {
+    return typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).map((d) => d.name) : [];
+  },
+  async footprint() {
+    const out = [];
+    for (const name of await this.names()) {
+      const db = await openDb(name);
+      out.push({ name, entries: await withStore(db, 'readonly', (s) => request(s.count())) });
+      db.close();
+    }
+    return out;
+  },
+};
+
+const BACKENDS = { cache: cacheBackend, indexeddb: indexedDbBackend };
+function backend(storage = DEFAULT_STORAGE) {
+  const b = BACKENDS[storage];
+  if (!b) throw new PackageError(`unknown storage backend ${storage}`);
+  return b;
+}
+
+// ---- installation API ------------------------------------------------------
+
 // sourceUrl: package base URL (ends with '/').
 // options.cacheName: install under this name (one installation per name).
 // options.manifestSha256: refuse a manifest with any other digest (a consumer's pin).
-export async function installPackage(sourceUrl, { cacheName: requestedName, manifestSha256: pinned, onProgress } = {}) {
+// options.storage: 'indexeddb' (default) or 'cache'.
+export async function installPackage(sourceUrl, { cacheName: requestedName, manifestSha256: pinned, onProgress, storage } = {}) {
+  const store = backend(storage);
   const t0 = performance.now();
   const base = new URL('.', sourceUrl).href;
   const transfer = observeTransfer(base);
@@ -48,9 +225,7 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
   const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
   if (manifest.schema !== 'crispllvm-package/1') { transfer.stop(); throw new PackageError(`unsupported manifest schema ${manifest.schema}`); }
   const cacheName = requestedName || cacheNameFor(manifestSha256);
-  const stagingName = `${cacheName}.staging`;
-  await caches.delete(stagingName);
-  const staging = await caches.open(stagingName);
+  const staged = await store.begin(cacheName);
   let installedBytes = 0;
   try {
     let done = 0;
@@ -58,25 +233,19 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
       const bytes = await get(f.path);
       if (bytes.byteLength !== f.bytes) throw new PackageError(`${f.path}: ${bytes.byteLength} bytes, manifest says ${f.bytes}`, f.path);
       if (await sha256Hex(bytes) !== f.sha256) throw new PackageError(`${f.path}: sha256 mismatch`, f.path);
-      await staging.put(keyFor(f.path), new Response(bytes));
+      await staged.put(f.path, bytes);
       installedBytes += bytes.byteLength;
       onProgress?.({ file: f.path, done: ++done, total: manifest.files.length, bytes: installedBytes });
     }
-    await staging.put(keyFor('manifest.json'), new Response(manifestBytes));
+    await staged.put('manifest.json', manifestBytes);
   } catch (e) {
     transfer.stop();
-    await caches.delete(stagingName);
+    await staged.abort();
     throw e;
   }
-  // Activate: replace the installation with the verified set, record last.
-  // Until the record exists the cache does not count as an installation.
-  await caches.delete(cacheName);
-  const finalCache = await caches.open(cacheName);
-  for (const req of await staging.keys()) await finalCache.put(req, await staging.match(req));
-  await caches.delete(stagingName);
-  const record = { cacheName, manifestSha256, name: manifest.name, version: manifest.version,
+  const record = { cacheName, storage: storage || DEFAULT_STORAGE, manifestSha256, name: manifest.name, version: manifest.version,
     files: manifest.files.length, installedBytes, installedAt: new Date().toISOString(), source: base };
-  await finalCache.put(keyFor(RECORD), new Response(JSON.stringify(record)));
+  await staged.commit(record);
   await new Promise((r) => setTimeout(r, 50)); // let the last resource entries arrive
   return { ...record, installMs: performance.now() - t0, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
 }
@@ -106,66 +275,81 @@ function observeTransfer(base) {
   };
 }
 
-export async function installRecord(cacheName) {
-  if (!(await caches.has(cacheName))) return null;
-  const res = await (await caches.open(cacheName)).match(keyFor(RECORD));
-  return res ? res.json() : null;
+export async function installRecord(cacheName, { storage } = {}) {
+  const opened = await backend(storage).open(cacheName);
+  if (!opened) return null;
+  opened.close();
+  return opened.record;
 }
 
 // Installations under the default naming scheme. Consumers that choose their own
-// cache names query them with installRecord()/inspectPackage().
-export async function listInstalled() {
+// names query them with installRecord()/inspectPackage().
+export async function listInstalled({ storage } = {}) {
   const out = [];
-  for (const name of await caches.keys()) {
-    if (!name.startsWith(PREFIX) || name.endsWith('.staging')) continue;
-    const record = await installRecord(name);
+  for (const name of await backend(storage).names()) {
+    if (!name.startsWith(PREFIX)) continue;
+    const record = await installRecord(name, { storage });
     if (record) out.push(record);
   }
   return out;
 }
 
-// Offline check of an installation without loading the compiler: which members
-// are missing or altered. { installed, complete, record, missing[], invalid[], bytes }.
-export async function inspectPackage(cacheName) {
-  const record = await installRecord(cacheName);
-  if (!record) return { installed: false, complete: false, record: null, missing: [], invalid: [], bytes: 0 };
-  const cache = await caches.open(cacheName);
-  const read = async (p) => { const r = await cache.match(keyFor(p)); return r ? new Uint8Array(await r.arrayBuffer()) : null; };
-  const manifestBytes = await read('manifest.json');
-  if (!manifestBytes || await sha256Hex(manifestBytes) !== record.manifestSha256) {
-    return { installed: true, complete: false, record, missing: manifestBytes ? [] : ['manifest.json'],
-      invalid: manifestBytes ? ['manifest.json'] : [], bytes: 0 };
-  }
-  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
-  const missing = [];
-  const invalid = [];
-  let bytes = 0;
-  for (const f of manifest.files) {
-    const b = await read(f.path);
-    if (!b) { missing.push(f.path); continue; }
-    bytes += b.byteLength;
-    if (b.byteLength !== f.bytes || await sha256Hex(b) !== f.sha256) invalid.push(f.path);
-  }
-  return { installed: true, complete: !missing.length && !invalid.length, record, missing, invalid, bytes };
+// Diagnostics for tests: every installation-related store and its entry count.
+export async function storageFootprint({ storage } = {}) {
+  return (await backend(storage).footprint()).filter((f) => f.name.startsWith(PREFIX) || f.name.includes('crispllvm') || f.name.includes('llvm'));
 }
 
-export async function removePackage(cacheName) {
-  await caches.delete(`${cacheName}.staging`);
-  return caches.delete(cacheName);
+// Offline check of an installation without loading the compiler: which members
+// are missing or altered. { installed, complete, record, missing[], invalid[], bytes }.
+export async function inspectPackage(cacheName, { storage } = {}) {
+  const opened = await backend(storage).open(cacheName);
+  if (!opened) return { installed: false, complete: false, record: null, missing: [], invalid: [], bytes: 0 };
+  try {
+    const { record } = opened;
+    const manifestBytes = await opened.read('manifest.json');
+    if (!manifestBytes || await sha256Hex(manifestBytes) !== record.manifestSha256) {
+      return { installed: true, complete: false, record, missing: manifestBytes ? [] : ['manifest.json'],
+        invalid: manifestBytes ? ['manifest.json'] : [], bytes: 0 };
+    }
+    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    const missing = [];
+    const invalid = [];
+    let bytes = 0;
+    for (const f of manifest.files) {
+      const b = await opened.read(f.path);
+      if (!b) { missing.push(f.path); continue; }
+      bytes += b.byteLength;
+      if (b.byteLength !== f.bytes || await sha256Hex(b) !== f.sha256) invalid.push(f.path);
+    }
+    return { installed: true, complete: !missing.length && !invalid.length, record, missing, invalid, bytes };
+  } finally {
+    opened.close();
+  }
+}
+
+export async function removePackage(cacheName, { storage } = {}) {
+  return backend(storage).remove(cacheName);
 }
 
 // readBytes for loadPackage, backed by an installation. With manifestSha256 the
 // installation must hold exactly that manifest (a consumer's pin).
-export async function cacheReader(cacheName, manifestSha256) {
-  const record = await installRecord(cacheName);
-  if (!record) throw new PackageError(`${cacheName} is not installed`);
-  if (manifestSha256 && record.manifestSha256 !== manifestSha256) {
-    throw new PackageError(`${cacheName} holds manifest ${record.manifestSha256}, not the pinned ${manifestSha256}`, 'manifest.json');
+export async function installationReader(cacheName, { manifestSha256, storage } = {}) {
+  const opened = await backend(storage).open(cacheName);
+  if (!opened) throw new PackageError(`${cacheName} is not installed`);
+  if (manifestSha256 && opened.record.manifestSha256 !== manifestSha256) {
+    opened.close();
+    throw new PackageError(`${cacheName} holds manifest ${opened.record.manifestSha256}, not the pinned ${manifestSha256}`, 'manifest.json');
   }
-  const cache = await caches.open(cacheName);
-  return async (path) => {
-    const res = await cache.match(keyFor(path));
-    if (!res) throw new Error('missing from the installed package (evicted or removed)');
-    return new Uint8Array(await res.arrayBuffer());
+  const read = async (path) => {
+    const bytes = await opened.read(path);
+    if (!bytes) throw new Error('missing from the installed package (evicted or removed)');
+    return bytes;
   };
+  // Callers close as soon as they have read what they need: an open IndexedDB
+  // connection in a terminated Worker can otherwise block removePackage().
+  read.close = () => opened.close();
+  return read;
 }
+
+// Adapter 0.3 name, kept for callers that pass a manifest digest positionally.
+export const cacheReader = (cacheName, manifestSha256, storage) => installationReader(cacheName, { manifestSha256, storage });

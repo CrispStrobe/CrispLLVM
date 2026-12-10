@@ -28,7 +28,9 @@ function resolveSource(where) {
     return { workerUrl: new URL('llvm-worker.mjs', base).href, source: { url: base } };
   }
   const workerUrl = where.workerUrl ? String(where.workerUrl) : defaultWorkerUrl(where.adapterUrl);
-  if (where.cacheName) return { workerUrl, source: { cacheName: where.cacheName, manifestSha256: where.manifestSha256 } };
+  if (where.cacheName) {
+    return { workerUrl, source: { cacheName: where.cacheName, manifestSha256: where.manifestSha256, storage: where.storage } };
+  }
   return { workerUrl, source: { url: new URL('.', where.packageUrl).href, manifestSha256: where.manifestSha256 } };
 }
 
