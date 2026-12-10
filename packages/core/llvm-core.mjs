@@ -288,6 +288,23 @@ export const TARGETS = {
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
 export const CXX_UNIT = /\.(cpp|cc)$/;
+// LLVM-13: 'check' (syntax and semantic diagnostics, no output) and 'complete'
+// (code completion at a position) use the build's own target flags and headers.
+export const OPERATIONS = ['build', 'check', 'complete'];
+export const MAX_COMPLETION_ITEMS = 500;
+
+// One "COMPLETION: name : [#ret#]name(<#a#>, <#b#>)" line from clang's
+// -code-completion-at into {name, signature, returnType, params, kind}.
+export function parseCompletion(line) {
+  const m = /^COMPLETION: (\S+)(?: : (.*))?$/.exec(line);
+  if (!m) return null;
+  const text = m[2] || '';
+  const returnType = /^\[#([^#]*)#\]/.exec(text)?.[1] ?? null;
+  const params = [...text.matchAll(/<#([^#]*)#>/g)].map((p) => p[1]);
+  const signature = text.replace(/\[#([^#]*)#\]/g, '$1 ').replace(/<#([^#]*)#>/g, '$1').replace(/\{#|#\}/g, '').trim() || m[1];
+  const kind = m[1] === 'Pattern' ? 'pattern' : /\(/.test(text) ? 'function' : returnType ? 'variable' : 'macro';
+  return { name: m[1] === 'Pattern' ? signature : m[1], signature, returnType, params, kind };
+}
 export const objectName = (unit) => unit.replace(/\.(c|cpp|cc)$/, '.o');
 // A debug build names its sources relative to one fixed directory, so the DWARF
 // is the same wherever it was compiled (and LabWired matches 'main.c' to it).
@@ -331,6 +348,14 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (req.includeDirs !== undefined) {
     if (!Array.isArray(req.includeDirs) || req.includeDirs.length > 16) errs.push('includeDirs must be an array of at most 16 directories');
     else for (const d of req.includeDirs) if (typeof d !== 'string' || !SAFE_PATH.test(d)) errs.push(`unsafe include directory ${d}`);
+  }
+  if (req.operation !== undefined && !OPERATIONS.includes(req.operation)) errs.push(`unknown operation ${req.operation}`);
+  if (req.operation === 'complete') {
+    const at = req.at || {};
+    if (!names.includes(at.file) || !(/\.c$/.test(at.file) || CXX_UNIT.test(at.file))) errs.push('complete needs at.file: a .c/.cpp/.cc file in files');
+    if (!Number.isInteger(at.line) || at.line < 1 || !Number.isInteger(at.column) || at.column < 1) {
+      errs.push('complete needs at.line and at.column (1-based integers)');
+    }
   }
   if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
   if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
@@ -391,6 +416,27 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   const logs = [];
   const diagnostics = [];
   const timings = { compile: [], link: null };
+  if (req.operation === 'check' || req.operation === 'complete') {
+    const complete = req.operation === 'complete';
+    const items = [];
+    for (const unit of complete ? [req.at.file] : req.units) {
+      const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource',
+        '-fno-color-diagnostics', ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, '-fsyntax-only',
+        ...(complete ? ['-Xclang', `-code-completion-at=${unit}:${req.at.line}:${req.at.column}`, '-Xclang', '-code-completion-macros'] : []),
+        unit];
+      const r = await invoke('clang', args, inputs, [], unit);
+      logs.push(`$ clang ${args.join(' ')}\n${r.stderr}[exit ${r.exitCode}]`);
+      timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
+      diagnostics.push(...parseDiagnostics('compile', r.stderr));
+      if (r.aborted) diagnostics.push({ stage: 'compile', severity: 'error', code: 'tool-abort', file: unit, message: 'clang aborted' });
+      if (complete) for (const line of r.stdout.split('\n')) { const item = parseCompletion(line); if (item) items.push(item); }
+    }
+    const truncated = items.length > MAX_COMPLETION_ITEMS;
+    return { ok: !diagnostics.some((d) => d.severity === 'error'), stage: req.operation, operation: req.operation, artifact: null,
+      sha256: null, ...(complete ? { items: items.slice(0, MAX_COMPLETION_ITEMS), truncated, at: req.at } : {}),
+      request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics, engineRetries,
+      timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION };
+  }
   const objects = {};
   const objectToSource = {};
   let compileFailed = false;

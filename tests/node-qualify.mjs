@@ -27,6 +27,10 @@ const tc = await loadPackage(manifest, {
 });
 const wasmHosted = await qualify({ fixture, compile: (r) => buildProject(tc, r), run: runExport });
 const report = { host: `node ${process.version}`, package: manifest.version, loadMs: tc.loadMs, wasmHosted };
+// LLVM-13: completion and checking through the same compiler and target headers.
+const { qualifyAnalyze } = await import('./analyze-cases.mjs');
+const analyze = await qualifyAnalyze({ compile: (r) => buildProject(tc, r), targets: Object.keys(manifest.targets || {}) });
+report.analyze = analyze;
 
 // LLVM-05: only for packs that declare the riscv32-console target.
 const hasRv32 = Boolean(manifest.targets && manifest.targets['riscv32-console']);
@@ -122,7 +126,7 @@ async function nativeBuild(req) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
+let pass = wasmHosted.pass && analyze.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
   (!stm32Result || stm32Result.pass) && (!cxxResult || cxxResult.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
@@ -227,6 +231,7 @@ if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`
 for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []), ...(wasiResult ? wasiResult.checks : []),
   ...(stm32Result ? stm32Result.checks : []),
   ...(cxxResult ? cxxResult.checks : []),
+  ...analyze.checks,
   ...(report.native ? report.native.checks : [])]) {
   console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);
   if (!c.pass && !c.informational) console.log(JSON.stringify(c, null, 2));
