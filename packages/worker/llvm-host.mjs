@@ -61,11 +61,21 @@ export function createCompiler(where, options = {}) {
     const worker = new Worker(workerUrl, { type: 'module' });
     stats.workersStarted++;
     let settleReady;
+    let initStage = 'start-worker';
     const ready = new Promise((resolve, reject) => { settleReady = { resolve, reject }; });
     ready.catch(() => {}); // observed through capabilities()/jobs
+    // A Worker that never finishes loading is stopped and named, not awaited forever.
+    const initTimer = setTimeout(() => {
+      if (!slot || slot.generation !== gen) return;
+      const e = new CompileStopped('init-timeout', `compiler did not load within ${limits.initTimeLimitMs} ms (stalled at ${initStage})`);
+      settleReady.reject(e);
+      replaceWorker();
+      failRunning('init-timeout', e.message);
+    }, limits.initTimeLimitMs);
+    ready.then(() => clearTimeout(initTimer), () => clearTimeout(initTimer));
     worker.onmessage = ({ data }) => {
       if (!slot || slot.generation !== gen) { stats.ignoredMessages++; return; }
-      if (data.type === 'ready') settleReady.resolve(data.capabilities);
+      if (data.type === 'stage') { initStage = data.stage; stats.lastInitStage = data.stage; } else if (data.type === 'ready') settleReady.resolve(data.capabilities);
       else if (data.type === 'init-error') {
         const e = Object.assign(new Error(data.error.message), data.error);
         settleReady.reject(e);

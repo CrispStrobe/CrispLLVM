@@ -8,7 +8,7 @@ export class PackageError extends Error {
 }
 
 // readBytes(path) -> Uint8Array; importFactory(path, verifiedBytes) -> module namespace
-export async function loadPackage(manifest, { readBytes, importFactory }) {
+export async function loadPackage(manifest, { readBytes, importFactory, onStage = () => {} }) {
   if (manifest.schema !== 'crispllvm-package/1') throw new PackageError(`unsupported manifest schema ${manifest.schema}`);
   const byPath = new Map(manifest.files.map((f) => [f.path, f]));
   const verified = async (path) => {
@@ -28,7 +28,9 @@ export async function loadPackage(manifest, { readBytes, importFactory }) {
   await Promise.all(manifest.files
     .filter((f) => f.path.startsWith('resource/'))
     .map(async (f) => { resourceFiles[f.path.slice('resource/'.length)] = await verified(f.path); }));
+  onStage('import-factories');
   const [clangNs, lldNs] = await Promise.all([
     importFactory(host.clang.js, clangJs), importFactory(host.lld.js, lldJs)]);
+  onStage('compile-modules');
   return Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles });
 }

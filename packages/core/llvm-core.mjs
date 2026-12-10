@@ -18,6 +18,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxOutputBytes: 16 << 20,
   maxLogBytes: 1 << 20,
   timeLimitMs: 60000,
+  // Loading and compiling the compiler modules in a new Worker.
+  initTimeLimitMs: 180000,
 });
 
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_.\/-]+$/;

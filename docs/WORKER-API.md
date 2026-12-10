@@ -45,7 +45,7 @@ compiler.dispose();
 `capabilities()` → `{ adapter, package: { name, version, manifestSha256 }, targets,
 optLevels, limits, maxMemoryBytes, loadMs }`.
 
-A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`,
+A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-timeout`,
 `disposed`, `worker-crashed`, `init-error`) only when it was stopped; a build that
 *ran* and failed resolves with `ok: false`.
 
@@ -81,7 +81,9 @@ timings, memory: { peakBytes }, adapter }`.
 ## Limits
 
 `DEFAULT_LIMITS`: 64 files, 1 MiB per file, 4 MiB input, 16 MiB artifact, 1 MiB
-log (truncated, marked), 60 s wall clock per job. Request bounds are checked before
+log (truncated, marked), 60 s wall clock per job, 180 s to load the compiler in a
+new Worker (`initTimeLimitMs`; a stall rejects with `init-timeout` naming the last
+reported stage, e.g. `compile-modules`). Request bounds are checked before
 any tool runs. Wall clock is enforced by the handle, which terminates the Worker.
 Linear memory per tool instance is capped at build time (`-sMAXIMUM_MEMORY`,
 512 MiB, recorded in the manifest as `host.maxMemoryBytes`); exceeding it aborts

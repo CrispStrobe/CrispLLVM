@@ -3,6 +3,7 @@
 // a running job. Protocol:
 //   -> {type:'init', source, limits}     source: {url} package base URL, or
 //                                         {cacheName, manifestSha256?} an installation (llvm-install.mjs)
+//   <- {type:'stage', stage}             init progress, so a stall can be named
 //   <- {type:'ready', capabilities} | {type:'init-error', error}
 //   -> {type:'compile', jobId, request}
 //   <- {type:'result', jobId, result}     artifact transferred, never retained here
@@ -16,14 +17,18 @@ let toolchain = null;
 let capabilities = null;
 let limits = DEFAULT_LIMITS;
 
+const stage = (name) => self.postMessage({ type: 'stage', stage: name });
+
 async function init(source, requestedLimits) {
   limits = { ...DEFAULT_LIMITS, ...(requestedLimits || {}) };
+  stage(source.cacheName ? 'open-installation' : 'fetch-manifest');
   const fetchBytes = source.cacheName ? await cacheReader(source.cacheName, source.manifestSha256) : async (path) => {
     const res = await fetch(new URL(path, source.url), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
   };
   const manifestBytes = await fetchBytes('manifest.json');
+  stage('verify-members');
   const manifestSha256 = await sha256Hex(manifestBytes);
   if (source.manifestSha256 && manifestSha256 !== source.manifestSha256) {
     throw Object.assign(new Error(`manifest.json: sha256 ${manifestSha256} is not the pinned ${source.manifestSha256}`),
@@ -35,7 +40,7 @@ async function init(source, requestedLimits) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
     try { return await import(url); } finally { URL.revokeObjectURL(url); }
   };
-  toolchain = await loadPackage(manifest, { readBytes: fetchBytes, importFactory });
+  toolchain = await loadPackage(manifest, { readBytes: fetchBytes, importFactory, onStage: stage });
   capabilities = {
     adapter: ADAPTER_VERSION,
     package: { name: manifest.name, version: manifest.version, manifestSha256 },

@@ -32,7 +32,11 @@ async function crispCaches() {
 
 export async function offlinePhase(phase, ctx) {
   const checks = [];
-  const check = (name, pass, detail = {}) => checks.push({ name, pass: !!pass, ...detail });
+  const check = (name, pass, detail = {}) => {
+    console.log(`[offline:${phase}] ${pass ? 'ok' : 'FAILED'}: ${name}`);
+    checks.push({ name, pass: !!pass, ...detail });
+  };
+  const step = (what) => console.log(`[offline:${phase}] ${what}`);
   const out = { phase, checks };
 
   if (phase === 'install') {
@@ -40,6 +44,7 @@ export async function offlinePhase(phase, ctx) {
     const before = await estimate();
 
     // An install whose download fails part-way leaves nothing installed or staged.
+    step('interrupted install');
     await ctx.harness('failPath', 'lld.wasm');
     const broken = await outcome(ctx.installPackage(ctx.packageUrl));
     await ctx.harness('failPath', null);
@@ -48,8 +53,9 @@ export async function offlinePhase(phase, ctx) {
       && (await ctx.listInstalled()).length === 0 && (await crispCaches()).filter((n) => n !== 'crispllvm-registry').length === 0,
       { error: broken.error?.message, caches: await crispCaches() });
 
+    step('clean install');
     const t0 = performance.now();
-    const record = await ctx.installPackage(ctx.packageUrl);
+    const record = await ctx.installPackage(ctx.packageUrl, { onProgress: ({ done, total }) => { if (done % 50 === 0 || done === total) step(`installed ${done}/${total}`); } });
     const after = await estimate();
     out.install = { ...record, wallMs: performance.now() - t0,
       storageEstimateDelta: before && after ? after.usage - before.usage : null };
@@ -81,6 +87,7 @@ export async function offlinePhase(phase, ctx) {
       const t2 = performance.now();
       coldOk = coldOk && res.ok && await ctx.runExport(res.artifact, 'answer') === 42;
       cold.readyMs.push(t1 - t0); cold.firstBuildMs.push(t2 - t1); cold.totalMs.push(t2 - t0); cold.loadMs.push(caps.loadMs);
+      step(`cold ${i + 1}/${SAMPLES}: ready ${Math.round(t1 - t0)} ms (module compile ${Math.round(caps.loadMs)} ms), build ${Math.round(t2 - t1)} ms`);
       c.dispose();
     }
     check(`${SAMPLES} cold starts from the cache return 42 offline`, coldOk);
