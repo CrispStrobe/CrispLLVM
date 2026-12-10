@@ -96,6 +96,15 @@ export async function offlinePhase(phase, ctx) {
       && (await ctx.listInstalled(opts)).length === 0 && left.length === 0,
       { error: broken.error?.message, leftovers: left });
 
+    step('stopped install');
+    const stopper = new AbortController();
+    const stopped = await outcome(ctx.installPackage(ctx.packageUrl, { ...opts, signal: stopper.signal,
+      onProgress: ({ done }) => { if (done === 3) stopper.abort(); } }));
+    const leftAfterStop = await leftovers();
+    check('a stopped install is abandoned and leaves nothing behind',
+      stopped.error?.name === 'AbortError' && (await ctx.listInstalled(opts)).length === 0 && leftAfterStop.length === 0,
+      { error: stopped.error?.message, leftovers: leftAfterStop });
+
     step('clean install');
     const t0 = performance.now();
     const record = await ctx.installPackage(ctx.packageUrl, { ...opts, onProgress: ({ done, total }) => { if (done % 50 === 0 || done === total) step(`installed ${done}/${total}`); } });

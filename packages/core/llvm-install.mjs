@@ -203,7 +203,9 @@ function backend(storage = DEFAULT_STORAGE) {
 // options.cacheName: install under this name (one installation per name).
 // options.manifestSha256: refuse a manifest with any other digest (a consumer's pin).
 // options.storage: 'indexeddb' (default) or 'cache'.
-export async function installPackage(sourceUrl, { cacheName: requestedName, manifestSha256: pinned, onProgress, storage } = {}) {
+// options.signal: an AbortSignal; aborting discards the staged members and leaves
+//   any existing installation untouched. onProgress gets {file, done, total, bytes, totalBytes}.
+export async function installPackage(sourceUrl, { cacheName: requestedName, manifestSha256: pinned, onProgress, storage, signal } = {}) {
   const store = backend(storage);
   const t0 = performance.now();
   const base = new URL('.', sourceUrl).href;
@@ -211,7 +213,10 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
   const get = async (path) => {
     const url = new URL(path, base).href;
     let res;
-    try { res = await fetch(url, { cache: 'no-store' }); } catch (e) { throw new PackageError(`${path}: download failed: ${e.message}`, path); }
+    try { res = await fetch(url, { cache: 'no-store', signal }); } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      throw new PackageError(`${path}: download failed: ${e.message}`, path);
+    }
     if (!res.ok) throw new PackageError(`${path}: download failed: HTTP ${res.status}`, path);
     return new Uint8Array(await res.arrayBuffer());
   };
@@ -226,16 +231,18 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
   if (manifest.schema !== 'crispllvm-package/1') { transfer.stop(); throw new PackageError(`unsupported manifest schema ${manifest.schema}`); }
   const cacheName = requestedName || cacheNameFor(manifestSha256);
   const staged = await store.begin(cacheName);
+  const totalBytes = manifest.files.reduce((n, f) => n + f.bytes, 0);
   let installedBytes = 0;
   try {
     let done = 0;
     for (const f of manifest.files) {
+      signal?.throwIfAborted();
       const bytes = await get(f.path);
       if (bytes.byteLength !== f.bytes) throw new PackageError(`${f.path}: ${bytes.byteLength} bytes, manifest says ${f.bytes}`, f.path);
       if (await sha256Hex(bytes) !== f.sha256) throw new PackageError(`${f.path}: sha256 mismatch`, f.path);
       await staged.put(f.path, bytes);
       installedBytes += bytes.byteLength;
-      onProgress?.({ file: f.path, done: ++done, total: manifest.files.length, bytes: installedBytes });
+      onProgress?.({ file: f.path, done: ++done, total: manifest.files.length, bytes: installedBytes, totalBytes });
     }
     await staged.put('manifest.json', manifestBytes);
   } catch (e) {

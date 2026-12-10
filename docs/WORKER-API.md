@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.3.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.4.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -21,9 +21,11 @@ are mirrored with CORS at `https://crispstrobe.github.io/CrispLLVM/packs/<versio
 
 ## Installation
 
-`installPackage(url, { cacheName?, manifestSha256?, storage?, onProgress? })`
+`installPackage(url, { cacheName?, manifestSha256?, storage?, signal?, onProgress? })`
 stages and verifies every member, then activates; `inspectPackage(name, { storage })`
 re-verifies offline (`{ installed, complete, missing, invalid }`);
+`onProgress` receives `{ file, done, total, bytes, totalBytes }`; aborting `signal`
+discards the staged members and leaves any existing installation untouched;
 `removePackage(name, { storage })`. Pass the same `storage` to `createCompiler`.
 
 | `storage` | Layout | Notes |
