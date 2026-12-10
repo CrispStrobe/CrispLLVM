@@ -31,7 +31,7 @@ jobs:
       - name: Lint lock and pinning rules
         run: node scripts/inputs.mjs lint
       - name: Adapter unit checks
-        run: node tests/unit.mjs
+        run: npm ci --ignore-scripts --no-audit --no-fund && node tests/unit.mjs
       - name: Resolve every input from an empty cache
         run: node scripts/inputs.mjs fetch "$RUNNER_TEMP/inputs"
       - name: Altered inputs are rejected
