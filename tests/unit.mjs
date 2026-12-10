@@ -43,6 +43,13 @@ assert.ok(validateRequest({ ...ok, includeDirs: ['../etc'] }).some((e) => /unsaf
 assert.ok(validateRequest({ ...ok, includeDirs: ['/usr/include'] }).some((e) => /unsafe include/.test(e)));
 assert.equal(await requestDigest({ ...ok, includeDirs: [] }), await requestDigest(ok));
 assert.notEqual(await requestDigest({ ...ok, includeDirs: ['include'] }), await requestDigest(ok));
+// LLVM-12 C++: .cpp/.cc units only where the target has a C++ profile; object names must not collide.
+const wasi = { target: 'wasm32-wasi-console', opt: '-O0', units: ['a.cpp', 'b.cc', 'c.c'], exports: [],
+  files: { 'a.cpp': '', 'b.cc': '', 'c.c': '' } };
+assert.deepEqual(validateRequest(wasi), []);
+assert.ok(validateRequest({ ...ok, files: { 'a.cpp': '' }, units: ['a.cpp'] }).some((e) => /not a \.c file/.test(e)));
+assert.ok(validateRequest({ ...wasi, files: { 'a.cpp': '', 'a.c': '' }, units: ['a.cpp', 'a.c'] })
+  .some((e) => /same object file/.test(e)));
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
 assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
 assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);

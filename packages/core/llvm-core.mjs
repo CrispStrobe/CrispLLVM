@@ -247,6 +247,12 @@ export const TARGETS = {
     lld: ['-m', 'wasm32', '-L/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1',
       '/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o'],
     lldAfter: ['-lsetjmp', '-lc', '/runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a'],
+    // LLVM-12 C++: the language without exceptions, RTTI or a C++ standard library;
+    // CrispLLVM's cxxrt supplies allocation and the virtual-call traps.
+    cxx: {
+      flags: ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'],
+      lldBefore: ['/runtime/wasm32-wasi-console/lib/libcxxrt-lite.a'],
+    },
     output: 'out.wasm',
     exports: false,
     runtime: 'wasm32-wasi-console',
@@ -281,6 +287,8 @@ export const TARGETS = {
 };
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
+export const CXX_UNIT = /\.(cpp|cc)$/;
+export const objectName = (unit) => unit.replace(/\.(c|cpp|cc)$/, '.o');
 // A debug build names its sources relative to one fixed directory, so the DWARF
 // is the same wherever it was compiled (and LabWired matches 'main.c' to it).
 export const DEBUG_FLAGS = ['-g', '-fdebug-compilation-dir=/src'];
@@ -311,12 +319,15 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (!Array.isArray(req.units) || req.units.length === 0) errs.push('units must name at least one source');
   for (const u of req.units || []) {
     if (!names.includes(u)) errs.push(`unit ${u} is not in files`);
-    if (!/\.c$/.test(u)) errs.push(`unit ${u} is not a .c file`);
+    const cxx = TARGETS[req.target]?.cxx;
+    if (!(/\.c$/.test(u) || (cxx && CXX_UNIT.test(u)))) errs.push(cxx ? `unit ${u} is not a .c, .cpp or .cc file` : `unit ${u} is not a .c file`);
   }
   for (const e of req.exports || []) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(e)) errs.push(`bad export ${e}`);
   if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
     errs.push(`${req.target} runs main(); it takes no exports`);
   }
+  const objectNames = (req.units || []).map(objectName);
+  if (new Set(objectNames).size !== objectNames.length) errs.push('two units would compile to the same object file');
   if (req.includeDirs !== undefined) {
     if (!Array.isArray(req.includeDirs) || req.includeDirs.length > 16) errs.push('includeDirs must be an array of at most 16 directories');
     else for (const d of req.includeDirs) if (typeof d !== 'string' || !SAFE_PATH.test(d)) errs.push(`unsafe include directory ${d}`);
@@ -385,8 +396,8 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   let compileFailed = false;
 
   for (const unit of req.units) {
-    const obj = unit.replace(/\.c$/, '.o');
-    const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
+    const obj = objectName(unit);
+    const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource', '-fno-color-diagnostics',
       ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
@@ -410,7 +421,8 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
-    ...Object.keys(objects), ...target.lldAfter, '-o', target.output];
+    ...Object.keys(objects), ...(req.units.some((u) => CXX_UNIT.test(u)) ? target.cxx.lldBefore : []), ...target.lldAfter,
+    '-o', target.output];
   const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
   logs.push(`$ ${target.linker} ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
   timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };

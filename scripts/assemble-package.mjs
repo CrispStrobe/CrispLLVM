@@ -128,6 +128,7 @@ const manifest = {
       profile: 'hosted-c (WASI preview1 console)',
       runtime: 'runtime/wasm32-wasi-console: wasi-libc (dlmalloc, static) + compiler-rt builtins; run with wasi-console.mjs',
       imports: 'wasi_snapshot_preview1: args/environ, fd_write (stdout/stderr), fd_read (empty stdin), proc_exit, clocks, random; no filesystem',
+      cxx: 'units .cpp/.cc: C++20 without exceptions, RTTI or a C++ standard library (-fno-exceptions -fno-rtti -fno-threadsafe-statics); global constructors/destructors run; operator new/delete over malloc (exhaustion aborts); a pure virtual call traps',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
   },

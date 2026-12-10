@@ -53,6 +53,11 @@
       "license": "Apache-2.0",
       "notice": "notices/CrispLLVM-LICENSE.txt",
       "comment": "crt0.o, link.ld, bw_console.h, libbwconsole.a: original CrispLLVM code (runtime/stm32f103-console)"
+    },
+    "crispllvm-wasi-cxxrt": {
+      "license": "Apache-2.0",
+      "notice": "notices/CrispLLVM-LICENSE.txt",
+      "comment": "libcxxrt-lite.a: operator new/delete over wasi-libc malloc and the pure/deleted virtual traps for the C++ profile (runtime/wasm32-wasi-console/cxxrt.cpp, original CrispLLVM code)"
     }
   },
   "files": [
@@ -501,6 +506,13 @@
       "inventory": "target-runtime",
       "component": "compiler-rt-builtins",
       "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/lib/libcxxrt-lite.a",
+      "from": "native:runtime/wasm32-wasi-console/lib/libcxxrt-lite.a",
+      "inventory": "target-runtime",
+      "component": "crispllvm-wasi-cxxrt",
+      "license": "Apache-2.0"
     },
     {
       "path": "runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE",
