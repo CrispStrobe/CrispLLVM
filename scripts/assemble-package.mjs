@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// Assemble the minimal browser pack from build-wasm.sh output and this repository,
+// using lock/package-allowlist.json as the exact file list, and write manifest.json.
+//   node scripts/assemble-package.mjs <wasmOut> <pkgDir> [--version <v>]
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
+const vi = process.argv.indexOf('--version');
+const version = vi > 0 ? process.argv[vi + 1] : '0.0.0-dev';
+
+const allow = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
+const lock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
+const problems = [];
+
+rmSync(pkgDir, { recursive: true, force: true });
+mkdirSync(pkgDir, { recursive: true });
+for (const f of allow.files) {
+  const [kind, rel] = f.from.split(/:(.*)/s);
+  const src = kind === 'wasm' ? join(wasmOut, rel) : join(ROOT, rel);
+  if (!existsSync(src)) { problems.push(`missing ${f.path} (from ${f.from})`); continue; }
+  mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });
+  cpSync(src, join(pkgDir, f.path));
+}
+
+// Report what the build produced that the allowlist leaves out, so a header set
+// change in a new LLVM release is a reviewed decision rather than silent drift.
+const shippedHeaders = new Set(allow.files.filter((f) => f.path.startsWith('resource/include/')).map((f) => f.path));
+const builtHeaders = existsSync(join(wasmOut, 'resource/include'))
+  ? readdirSync(join(wasmOut, 'resource/include'), { recursive: true })
+    .filter((p) => statSync(join(wasmOut, 'resource/include', p)).isFile())
+  : [];
+const omittedHeaders = builtHeaders.filter((p) => !shippedHeaders.has(`resource/include/${p}`)).length;
+
+const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
+const walk = (d) => readdirSync(d, { recursive: true }).map((p) => join(d, p)).filter((p) => statSync(p).isFile());
+const actual = walk(pkgDir).map((p) => relative(pkgDir, p)).sort();
+const expected = allow.files.map((f) => f.path).sort();
+for (const p of actual) if (!expected.includes(p)) problems.push(`unexpected file ${p}`);
+for (const p of expected) if (!actual.includes(p)) problems.push(`allowlisted file absent ${p}`);
+for (const f of allow.files) if (!f.license) problems.push(`no license for ${f.path}`);
+if (problems.length) {
+  for (const p of problems) console.error(`PACKAGE ${p}`);
+  process.exit(1);
+}
+
+const readText = (p) => (existsSync(join(wasmOut, p)) ? readFileSync(join(wasmOut, p), 'utf8').trim() : null);
+const manifest = {
+  schema: 'crispllvm-package/1',
+  name: 'crispllvm-wasm-minimal',
+  version,
+  adapter: readFileSync(join(ROOT, 'packages/core/llvm-core.mjs'), 'utf8').match(/ADAPTER_VERSION = '([^']+)'/)[1],
+  host: {
+    triple: 'wasm32-unknown-emscripten',
+    requirements: ['WebAssembly MVP + bulk-memory', 'module Worker', 'no SharedArrayBuffer', 'no pthreads'],
+    clang: { js: 'clang.mjs', wasm: 'clang.wasm' },
+    lld: { js: 'lld.mjs', wasm: 'lld.wasm', flavor: 'wasm-ld' },
+    emscripten: readText('EMCC_VERSION.txt'),
+    linkFlags: (readText('EMSCRIPTEN_LINK_FLAGS.txt') || '').split('\n').filter(Boolean),
+  },
+  inputs: {
+    llvm: { release: lock.sources['llvm-project'].release, commit: lock.sources['llvm-project'].commit,
+      sha256: lock.sources['llvm-project'].sha256, major: readText('LLVM_MAJOR.txt') },
+    buildContainer: `${lock.containers.build.image}@${lock.containers.build.digest}`,
+    ninja: lock.tools.ninja.version,
+    sourceRevision: process.env.GITHUB_SHA || null,
+  },
+  targets: {
+    'wasm32-unknown-unknown': {
+      profile: 'freestanding-c',
+      runtime: 'none (explicitly declared exports, no imports)',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
+  },
+  licenses: {
+    inventories: allow.inventories,
+    compilerHostComponents: allow.compilerHostComponents,
+    targetRuntimeComponents: allow.targetRuntimeComponents,
+  },
+  omittedResourceHeaders: omittedHeaders,
+  files: allow.files.map((f) => ({ path: f.path, bytes: statSync(join(pkgDir, f.path)).size,
+    sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}) })),
+};
+writeFileSync(join(pkgDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+const total = manifest.files.reduce((n, f) => n + f.bytes, 0);
+console.log(`assembled ${manifest.files.length} files, ${total} bytes, ${omittedHeaders} built headers omitted by the allowlist`);

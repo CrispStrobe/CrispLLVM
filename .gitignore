@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+native-out/
+wasm-out/
+pkg/
+*.tar
+*.part

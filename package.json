@@ -1,0 +1,13 @@
+{
+  "name": "crispllvm",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "lint": "node scripts/inputs.mjs lint"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
+  }
+}

@@ -1,0 +1,34 @@
+// Load a CrispLLVM package through its manifest. Every byte used is checked
+// against the manifest's length and SHA-256 before it reaches the compiler;
+// a missing, truncated or changed member is a PackageError, never a fallback.
+import { Toolchain, sha256Hex } from './llvm-core.mjs';
+
+export class PackageError extends Error {
+  constructor(message, file) { super(message); this.name = 'PackageError'; this.file = file; }
+}
+
+// readBytes(path) -> Uint8Array; importFactory(path, verifiedBytes) -> module namespace
+export async function loadPackage(manifest, { readBytes, importFactory }) {
+  if (manifest.schema !== 'crispllvm-package/1') throw new PackageError(`unsupported manifest schema ${manifest.schema}`);
+  const byPath = new Map(manifest.files.map((f) => [f.path, f]));
+  const verified = async (path) => {
+    const entry = byPath.get(path);
+    if (!entry) throw new PackageError(`${path} is not a manifest member`, path);
+    let bytes;
+    try { bytes = await readBytes(path); } catch (e) { throw new PackageError(`${path}: unreadable: ${e.message}`, path); }
+    if (bytes.byteLength !== entry.bytes) throw new PackageError(`${path}: ${bytes.byteLength} bytes, manifest says ${entry.bytes}`, path);
+    const digest = await sha256Hex(bytes);
+    if (digest !== entry.sha256) throw new PackageError(`${path}: sha256 mismatch`, path);
+    return bytes;
+  };
+  const host = manifest.host;
+  const [clangJs, lldJs, clangWasm, lldWasm] = await Promise.all(
+    [host.clang.js, host.lld.js, host.clang.wasm, host.lld.wasm].map(verified));
+  const resourceFiles = {};
+  await Promise.all(manifest.files
+    .filter((f) => f.path.startsWith('resource/'))
+    .map(async (f) => { resourceFiles[f.path.slice('resource/'.length)] = await verified(f.path); }));
+  const [clangNs, lldNs] = await Promise.all([
+    importFactory(host.clang.js, clangJs), importFactory(host.lld.js, lldJs)]);
+  return Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles });
+}

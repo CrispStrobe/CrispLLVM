@@ -1,0 +1,49 @@
+{
+  "schema": "crispllvm-inputs/1",
+  "comment": "Every build input with an immutable identity. scripts/inputs.mjs fetches and verifies these; nothing else may be downloaded by a build.",
+  "sources": {
+    "llvm-project": {
+      "release": "llvmorg-23.1.7",
+      "commit": "6532c21545b74e8dbc62183785d397da73e2442e",
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz",
+      "file": "llvm-project-23.1.7.src.tar.xz",
+      "sha256": "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c",
+      "bytes": 179158188,
+      "topdir": "llvm-project-23.1.7.src",
+      "extract": ["llvm", "clang", "lld", "cmake", "third-party", "libunwind/include"],
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "fallback": "If 23.1.7 does not build for the Emscripten host, the documented fallback is llvmorg-20.1.2 (the release BertalanD/browsercc builds); record the blocker in HISTORY.md before switching."
+    }
+  },
+  "tools": {
+    "ninja": {
+      "version": "1.12.1",
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-linux.zip",
+      "file": "ninja-linux.zip",
+      "sha256": "6f98805688d19672bd699fbbfa2c2cf0fc054ac3df1f0e6a47664d963d530255",
+      "bytes": 123084,
+      "license": "Apache-2.0"
+    }
+  },
+  "containers": {
+    "build": {
+      "comment": "Build host for both the native reference/generator build and the Emscripten build. Pinned by linux/amd64 manifest digest; the tag is informational. Provides gcc/g++ (Ubuntu noble), cmake, python3 and Emscripten.",
+      "image": "emscripten/emsdk",
+      "tag": "7.0.1-x64",
+      "digest": "sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c",
+      "emscripten": "7.0.1"
+    }
+  },
+  "harness": {
+    "comment": "Test-only dependencies. They are never shipped in a package.",
+    "node": { "version": "22.12.0", "sha256-linux-x64-tar-xz": "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f" },
+    "playwright": { "version": "1.49.1", "lockfile": "package-lock.json" }
+  },
+  "actions": {
+    "actions/checkout": "11bd71901bbe5b1630ceea73d27597364c9af683",
+    "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093",
+    "actions/cache": "5a3ec84eff668545956fd18022155c47e93e2684",
+    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+  }
+}

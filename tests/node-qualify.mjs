@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// Run the LLVM-01 cases against a package under Node, and against the native
+// reference toolchain built from the same source revision.
+//   node tests/node-qualify.mjs <pkgDir> [--native <nativeDir>] [--report <file>]
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { loadPackage } from '../packages/core/package-loader.mjs';
+import { buildProject, sha256Hex, TARGETS } from '../packages/core/llvm-core.mjs';
+import { runExport } from '../packages/runner/freestanding-runner.mjs';
+import { qualify, FIXTURE_FILES } from './cases.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const pkg = resolve(args[0]);
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const nativeDir = opt('--native');
+const reportPath = opt('--report');
+
+const fixture = Object.fromEntries(FIXTURE_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/two-file', f), 'utf8')]));
+const manifest = JSON.parse(readFileSync(join(pkg, 'manifest.json'), 'utf8'));
+const tc = await loadPackage(manifest, {
+  readBytes: async (p) => new Uint8Array(readFileSync(join(pkg, p))),
+  importFactory: async (p) => import(pathToFileURL(join(pkg, p)).href),
+});
+const wasmHosted = await qualify({ fixture, compile: (r) => buildProject(tc, r), run: runExport });
+const report = { host: `node ${process.version}`, package: manifest.version, loadMs: tc.loadMs, wasmHosted };
+
+// Native reference: identical driver arguments, real subprocesses.
+async function nativeBuild(req) {
+  const dir = mkdtempSync(join(tmpdir(), 'crispllvm-native-'));
+  try {
+    for (const [p, t] of Object.entries(req.files)) writeFileSync(join(dir, p), t);
+    const target = TARGETS[req.target];
+    const objs = [];
+    for (const u of req.units) {
+      const o = u.replace(/\.c$/, '.o');
+      execFileSync(join(nativeDir, 'bin/clang'), [...target.clang, '-fno-color-diagnostics', req.opt, '-c', u, '-o', o],
+        { cwd: dir, stdio: 'pipe' });
+      objs.push(o);
+    }
+    execFileSync(join(nativeDir, 'bin/wasm-ld'), [...target.lld, ...req.exports.map((e) => `--export=${e}`), ...objs, '-o', target.output],
+      { cwd: dir, stdio: 'pipe' });
+    const artifact = new Uint8Array(readFileSync(join(dir, target.output)));
+    return { ok: true, artifact, sha256: await sha256Hex(artifact), diagnostics: [] };
+  } catch (e) {
+    return { ok: false, artifact: null, sha256: null, stage: 'native', log: String(e.stderr || e.message),
+      diagnostics: [] };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+let pass = wasmHosted.pass;
+if (nativeDir) {
+  if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
+  const native = { checks: [], artifacts: {} };
+  const edited = { ...fixture, 'scale.h': fixture['scale.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
+  for (const optLevel of ['-O0', '-O2']) {
+    for (const [label, files, want] of [['original', fixture, 42], ['header-edited', edited, 48]]) {
+      const key = `${label}${optLevel}`;
+      const r = await nativeBuild({ target: 'wasm32-unknown-unknown', opt: optLevel, units: ['main.c', 'scale.c'], exports: ['answer'], files });
+      const got = r.ok ? await runExport(r.artifact, 'answer') : null;
+      native.artifacts[key] = r.sha256;
+      native.checks.push({ name: `native ${key} returns ${want}`, pass: got === want, got, log: r.log });
+      native.checks.push({ name: `native ${key} result agrees with browser-hosted`, pass: got === want && wasmHosted.checks.some((c) => c.name === `${label} ${optLevel} returns ${want}` && c.got === got) });
+      // Recorded, not yet gated: whether the hosted and native compilers emit identical bytes.
+      native.checks.push({ name: `native ${key} bytes identical to wasm-hosted`, informational: true,
+        pass: r.sha256 === wasmHosted.artifacts[key], native: r.sha256, wasmHosted: wasmHosted.artifacts[key] });
+    }
+  }
+  native.version = readFileSync(join(nativeDir, 'VERSION.txt'), 'utf8').trim();
+  report.native = native;
+  pass = pass && native.checks.every((c) => c.pass || c.informational);
+}
+
+report.pass = pass;
+if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+for (const c of [...wasmHosted.checks, ...(report.native ? report.native.checks : [])]) {
+  console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);
+  if (!c.pass && !c.informational) console.log(JSON.stringify(c, null, 2));
+}
+console.log(pass ? 'node qualification: PASS' : 'node qualification: FAIL');
+process.exit(pass ? 0 : 1);

@@ -1,0 +1,340 @@
+{
+  "schema": "crispllvm-package-allowlist/1",
+  "comment": "The exact file set of the minimal browser pack. assemble-package.mjs refuses a missing or extra file. 'from' is wasm:<path in build-wasm output> or repo:<path in this repository>.",
+  "inventories": {
+    "compiler": "Clang/LLD code and the Clang resource headers shipped with them.",
+    "compiler-host": "Code compiled INTO clang.wasm/lld.wasm by Emscripten; it runs only inside the compiler host.",
+    "target-runtime": "Libraries linked into GENERATED programs. Empty for wasm32-unknown-unknown freestanding: the fixture links no library.",
+    "crispllvm": "This repository's worker, loader and runner code.",
+    "notice": "License texts shipped with the pack."
+  },
+  "compilerHostComponents": {
+    "emscripten-runtime": {
+      "license": "MIT OR NCSA",
+      "notice": "notices/EMSCRIPTEN-LICENSE.txt"
+    },
+    "musl": {
+      "license": "MIT",
+      "notice": "notices/MUSL-COPYRIGHT.txt"
+    },
+    "llvm-runtimes": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "notice": "notices/LLVM-LICENSE.TXT",
+      "comment": "libc++, libc++abi and compiler-rt as built by Emscripten 7.0.1"
+    },
+    "dlmalloc": {
+      "license": "CC0-1.0",
+      "notice": "notices/EMSCRIPTEN-LICENSE.txt",
+      "comment": "public-domain allocator selected by -sMALLOC=dlmalloc"
+    }
+  },
+  "targetRuntimeComponents": {},
+  "files": [
+    {
+      "path": "clang.mjs",
+      "from": "wasm:clang.mjs",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "embeds": [
+        "emscripten-runtime",
+        "musl",
+        "llvm-runtimes",
+        "dlmalloc"
+      ]
+    },
+    {
+      "path": "clang.wasm",
+      "from": "wasm:clang.wasm",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "embeds": [
+        "emscripten-runtime",
+        "musl",
+        "llvm-runtimes",
+        "dlmalloc"
+      ]
+    },
+    {
+      "path": "lld.mjs",
+      "from": "wasm:lld.mjs",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "embeds": [
+        "emscripten-runtime",
+        "musl",
+        "llvm-runtimes",
+        "dlmalloc"
+      ]
+    },
+    {
+      "path": "lld.wasm",
+      "from": "wasm:lld.wasm",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "embeds": [
+        "emscripten-runtime",
+        "musl",
+        "llvm-runtimes",
+        "dlmalloc"
+      ]
+    },
+    {
+      "path": "llvm-core.mjs",
+      "from": "repo:packages/core/llvm-core.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "package-loader.mjs",
+      "from": "repo:packages/core/package-loader.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "llvm-worker.mjs",
+      "from": "repo:packages/worker/llvm-worker.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "llvm-host.mjs",
+      "from": "repo:packages/worker/llvm-host.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "freestanding-runner.mjs",
+      "from": "repo:packages/runner/freestanding-runner.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "resource/include/__float_float.h",
+      "from": "wasm:resource/include/__float_float.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__float_header_macro.h",
+      "from": "wasm:resource/include/__float_header_macro.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__float_infinity_nan.h",
+      "from": "wasm:resource/include/__float_infinity_nan.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg___gnuc_va_list.h",
+      "from": "wasm:resource/include/__stdarg___gnuc_va_list.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg___va_copy.h",
+      "from": "wasm:resource/include/__stdarg___va_copy.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg_header_macro.h",
+      "from": "wasm:resource/include/__stdarg_header_macro.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg_va_arg.h",
+      "from": "wasm:resource/include/__stdarg_va_arg.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg_va_copy.h",
+      "from": "wasm:resource/include/__stdarg_va_copy.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stdarg_va_list.h",
+      "from": "wasm:resource/include/__stdarg_va_list.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_header_macro.h",
+      "from": "wasm:resource/include/__stddef_header_macro.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_max_align_t.h",
+      "from": "wasm:resource/include/__stddef_max_align_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_null.h",
+      "from": "wasm:resource/include/__stddef_null.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_nullptr_t.h",
+      "from": "wasm:resource/include/__stddef_nullptr_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_offsetof.h",
+      "from": "wasm:resource/include/__stddef_offsetof.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_ptrdiff_t.h",
+      "from": "wasm:resource/include/__stddef_ptrdiff_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_rsize_t.h",
+      "from": "wasm:resource/include/__stddef_rsize_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_size_t.h",
+      "from": "wasm:resource/include/__stddef_size_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_unreachable.h",
+      "from": "wasm:resource/include/__stddef_unreachable.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_wchar_t.h",
+      "from": "wasm:resource/include/__stddef_wchar_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/__stddef_wint_t.h",
+      "from": "wasm:resource/include/__stddef_wint_t.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/float.h",
+      "from": "wasm:resource/include/float.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/iso646.h",
+      "from": "wasm:resource/include/iso646.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/limits.h",
+      "from": "wasm:resource/include/limits.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdalign.h",
+      "from": "wasm:resource/include/stdalign.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdarg.h",
+      "from": "wasm:resource/include/stdarg.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdatomic.h",
+      "from": "wasm:resource/include/stdatomic.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdbool.h",
+      "from": "wasm:resource/include/stdbool.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdckdint.h",
+      "from": "wasm:resource/include/stdckdint.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdcountof.h",
+      "from": "wasm:resource/include/stdcountof.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stddef.h",
+      "from": "wasm:resource/include/stddef.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdint.h",
+      "from": "wasm:resource/include/stdint.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/stdnoreturn.h",
+      "from": "wasm:resource/include/stdnoreturn.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/varargs.h",
+      "from": "wasm:resource/include/varargs.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "resource/include/wasm_simd128.h",
+      "from": "wasm:resource/include/wasm_simd128.h",
+      "inventory": "compiler",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "notices/CrispLLVM-LICENSE.txt",
+      "from": "repo:LICENSE",
+      "inventory": "notice",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "notices/LLVM-LICENSE.TXT",
+      "from": "wasm:notices/LLVM-LICENSE.TXT",
+      "inventory": "notice",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "notices/EMSCRIPTEN-LICENSE.txt",
+      "from": "wasm:notices/EMSCRIPTEN-LICENSE.txt",
+      "inventory": "notice",
+      "license": "MIT OR NCSA"
+    },
+    {
+      "path": "notices/MUSL-COPYRIGHT.txt",
+      "from": "wasm:notices/MUSL-COPYRIGHT.txt",
+      "inventory": "notice",
+      "license": "MIT"
+    }
+  ]
+}

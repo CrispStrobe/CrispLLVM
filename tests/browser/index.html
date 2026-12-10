@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CrispLLVM qualification</title>
+<pre id="log">running…</pre>
+<script type="module">
+  import { createCompiler } from '/pkg/llvm-host.mjs';
+  import { runExport } from '/pkg/freestanding-runner.mjs';
+  import { qualify, FIXTURE_FILES } from '/tests/cases.mjs';
+
+  const log = document.getElementById('log');
+  try {
+    const fixture = {};
+    for (const f of FIXTURE_FILES) fixture[f] = await (await fetch(`/fixtures/two-file/${f}`)).text();
+    const t0 = performance.now();
+    const compiler = createCompiler(new URL('/pkg/', location.href));
+    const ready = await compiler.ready;
+    const readyMs = performance.now() - t0;
+    // The runner executes on the main thread, outside the compiler Worker.
+    const result = await qualify({ fixture, compile: (r) => compiler.compile(r), run: runExport });
+    compiler.terminate();
+    window.__report = { userAgent: navigator.userAgent, readyMs, workerLoadMs: ready.loadMs,
+      package: ready.manifest.version, ...result };
+  } catch (e) {
+    window.__report = { pass: false, error: `${e.name}: ${e.message}`, file: e.file };
+  }
+  log.textContent = JSON.stringify(window.__report, null, 2);
+</script>
