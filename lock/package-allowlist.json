@@ -148,6 +148,12 @@
       "license": "Apache-2.0"
     },
     {
+      "path": "wasi-worker.mjs",
+      "from": "repo:packages/runner/wasi-worker.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
       "path": "resource/include/__float_float.h",
       "from": "wasm:resource/include/__float_float.h",
       "inventory": "compiler",

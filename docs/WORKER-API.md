@@ -19,6 +19,17 @@ with no imports and the Worker source embedded. An application pins the
 `tests/bundle.mjs` is that bootstrap, run in every browser in CI. Release packs
 are mirrored with CORS at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
 
+## Running WASI console programs
+
+`runWasiInWorker(bytes, { onOutput(fd, text), timeoutMs, args, env, stdoutEncoding })`
+(single-file adapter) runs a `wasm32-wasi-console` artifact in its own Worker:
+output streams as it is written, `stop()` and the time limit terminate the
+Worker, and `result` resolves `{ exitCode, stdout, stderr, truncated }` or rejects
+with code `stopped` | `timeout` | `failed`. The host offers argv/environ,
+stdout/stderr, an empty stdin, clocks and random — no filesystem — and refuses a
+module that needs any other import. `runWasiConsole` is the same host in the
+calling thread (tests, Node).
+
 ## Installation
 
 `installPackage(url, { cacheName?, manifestSha256?, storage?, signal?, onProgress? })`

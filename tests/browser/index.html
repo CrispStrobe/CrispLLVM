@@ -33,7 +33,9 @@
       report = await lifecycle({ ...host, runExport, requestDigest, pkgUrl, fixture });
     } else if (suite === 'bundle') {
       const { bundleSuite } = await import('/tests/bundle.mjs');
-      report = await bundleSuite({ packageUrl, manifestSha256: params.get('pin'), fixture });
+      const wasiFixture = {};
+      for (const f of ['main.c', 'stats.c', 'stats.h']) wasiFixture[f] = await (await fetch(`/fixtures/wasi/${f}`)).text();
+      report = await bundleSuite({ packageUrl, manifestSha256: params.get('pin'), fixture, wasiFixture });
     } else if (suite === 'offline') {
       const { offlinePhase } = await import('/tests/offline.mjs');
       report = await offlinePhase(params.get('phase'), { ...host, ...install, runExport, adapterUrl, packageUrl,

@@ -19,7 +19,7 @@ async function bootstrap(packageUrl, manifestSha256) {
   try { return await import(/* webpackIgnore: true */ url); } finally { URL.revokeObjectURL(url); }
 }
 
-export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
+export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFixture = null }) {
   const checks = [];
   const check = (name, pass, detail = {}) => checks.push({ name, pass: !!pass, ...detail });
   const cacheName = 'consumer-llvm-pack-v1';
@@ -49,6 +49,29 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture }) {
   const staleErr = await stale.capabilities().catch((e) => e);
   stale.dispose();
   check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
+
+  // LLVM-12: hosted C on the WASI console, run in its own Worker (packs that declare it).
+  if (wasiFixture && (await (await fetch(new URL('manifest.json', packageUrl))).json()).targets?.['wasm32-wasi-console']) {
+    const wasiCompiler = adapter.createCompiler({ cacheName, manifestSha256 });
+    const built = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O2', units: ['main.c', 'stats.c'],
+      exports: [], files: wasiFixture });
+    const streamed = [];
+    const run = built.ok ? adapter.runWasiInWorker(built.artifact, { onOutput: (fd, text) => streamed.push([fd, text]) }) : null;
+    const r = run ? await run.result.catch((e) => ({ error: e.message })) : null;
+    check('WASI console C runs in its own Worker with streamed output and exit 42',
+      built.ok && r?.exitCode === 42 && r.stdout.startsWith('sorted: -7 3 3 19 42 100\n') &&
+      streamed.filter(([fd]) => fd === 1).map(([, t]) => t).join('') === r.stdout && r.stderr === 'done\n',
+      { exitCode: r?.exitCode, error: r?.error, log: built.ok ? undefined : built.log });
+    const loop = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O0', units: ['loop.c'], exports: [],
+      files: { 'loop.c': '#include <stdio.h>\nint main(void){ puts(\"started\"); fflush(stdout); for(volatile int i=1;i;) {} return 0; }\n' } });
+    const seen = [];
+    const t0 = performance.now();
+    const stuck = loop.ok ? adapter.runWasiInWorker(loop.artifact, { timeoutMs: 1500, onOutput: (fd, t) => seen.push(t) }) : null;
+    const err = stuck ? await stuck.result.then(() => null, (e) => e) : null;
+    check('a program that never returns is stopped by the time limit, with its output kept',
+      err?.code === 'timeout' && seen.join('').includes('started') && performance.now() - t0 < 5000, { code: err?.code, seen });
+    wasiCompiler.dispose();
+  }
 
   await adapter.removePackage(cacheName);
   check('remove deletes it', !(await adapter.inspectPackage(cacheName)).installed);

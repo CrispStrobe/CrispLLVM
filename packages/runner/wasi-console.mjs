@@ -13,7 +13,8 @@ class ProcExit extends Error {
 
 // stdoutEncoding: 'utf-8' (default) or 'latin1' (one character per byte, for
 // programs that write binary bytes).
-export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxOutputBytes = 1 << 20, stdoutEncoding = 'utf-8',
+// onOutput(fd, text): called for every write as it happens (fd 1 or 2).
+export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxOutputBytes = 1 << 20, stdoutEncoding = 'utf-8', onOutput,
   now = () => Date.now(), random = (buf) => crypto.getRandomValues(buf) } = {}) {
   if (!bytes || !bytes.byteLength) throw new Error('no artifact: refusing to run');
   const module = await WebAssembly.compile(bytes);
@@ -49,7 +50,10 @@ export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxO
         const len = view().getUint32(iovs + 8 * i + 4, true);
         const text = decoders[fd - 1].decode(u8().subarray(ptr, ptr + len), { stream: true });
         if (stdout.length + stderr.length + text.length > maxOutputBytes) truncated = true;
-        else if (fd === 1) stdout += text; else stderr += text;
+        else {
+          if (fd === 1) stdout += text; else stderr += text;
+          if (text) onOutput?.(fd, text);
+        }
         n += len;
       }
       view().setUint32(nwritten, n, true);
