@@ -3,7 +3,7 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
-## 2026-12-10 — LLVM-00…03 qualified (CI run 48534236180, commit 3b2f… on main)
+## 2026-12-10 — LLVM-00…03 qualified (CI run 48534236180, evidence recorded in 83f58ff)
 
 Evidence: [run 48534236180](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48534236180),
 artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
