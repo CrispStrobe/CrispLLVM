@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # LLVM-12: the wasm32-wasi-console runtime, built from source by the NATIVE
 # reference Clang: compiler-rt builtins for wasm32 (GENERIC + GENERIC_TF) and
-# wasi-libc (locked commit) with dlmalloc, static only, no setjmp. Nothing is
+# wasi-libc (locked commit) with dlmalloc, static only, with libsetjmp (setjmp/
+# longjmp over WebAssembly exception handling — CrispBASIC's error trapping
+# needs it). Nothing is
 # downloaded: wasi-libc is given our builtins instead of fetching its own.
 #   scripts/build-wasi-runtime.sh <native-bin> <compiler-rt/lib/builtins> <wasi-libc src> <outDir>
 set -euo pipefail
@@ -17,14 +19,14 @@ rm -rf "$out"; mkdir -p "$out/lib" "$out/sysroot/lib/wasm32-wasip1" "$out/sysroo
 cmake -S "$wasi" -B "$work/build" -G Ninja \
   -DCMAKE_C_COMPILER="$bin/clang" -DCMAKE_AR="$bin/llvm-ar" -DCMAKE_NM="$bin/llvm-nm" -DCMAKE_RANLIB="$bin/llvm-ranlib" \
   -DCMAKE_C_FLAGS="-ffile-prefix-map=$wasi=/wasi-libc" \
-  -DTARGET_TRIPLE=wasm32-wasip1 -DMALLOC=dlmalloc -DBUILD_SHARED=OFF -DSETJMP=OFF -DBUILD_TESTS=OFF \
+  -DTARGET_TRIPLE=wasm32-wasip1 -DMALLOC=dlmalloc -DBUILD_SHARED=OFF -DSETJMP=ON -DBUILD_TESTS=OFF \
   -DBUILTINS_LIB="$out/lib/libclang_rt.builtins-wasm32.a" -DCMAKE_INSTALL_PREFIX="$work/sysroot"
 ninja -C "$work/build"
 ninja -C "$work/build" install
 
 # Only what the profile links, and every header.
 cp -r "$work/sysroot/include/wasm32-wasip1" "$out/sysroot/include/wasm32-wasip1"
-for f in crt1-command.o libc.a libm.a; do cp "$work/sysroot/lib/wasm32-wasip1/$f" "$out/sysroot/lib/wasm32-wasip1/$f"; done
+for f in crt1-command.o libc.a libm.a libsetjmp.a; do cp "$work/sysroot/lib/wasm32-wasip1/$f" "$out/sysroot/lib/wasm32-wasip1/$f"; done
 cp "$wasi/LICENSE" "$out/notices/WASI-LIBC-LICENSE"
 cp "$wasi/LICENSE-MIT" "$out/notices/WASI-LIBC-LICENSE-MIT"
 cp "$wasi/libc-top-half/musl/COPYRIGHT" "$out/notices/MUSL-COPYRIGHT"

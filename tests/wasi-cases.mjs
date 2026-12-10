@@ -3,7 +3,7 @@
 import { runWasiConsole } from '../packages/runner/wasi-console.mjs';
 
 export const WASI_FILES = ['main.c', 'stats.c', 'stats.h'];
-export const WASI_STDOUT = 'sorted: -7 3 3 19 42 100\nmean=26.667 sd=36.344\nwasi/-9000000000/ff len=19 sqrt2=1.414214\n';
+export const WASI_STDOUT = 'sorted: -7 3 3 19 42 100\nmean=26.667 sd=36.344\nwasi/-9000000000/ff len=19 sqrt2=1.414214\nratio=42 err=18 \n';
 const request = (files, opt, units = ['main.c', 'stats.c']) => ({ target: 'wasm32-wasi-console', opt, units, exports: [], files });
 
 export async function qualifyWasi({ fixture, compile }) {

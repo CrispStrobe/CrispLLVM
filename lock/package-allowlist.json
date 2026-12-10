@@ -443,6 +443,13 @@
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
     },
     {
+      "path": "runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libsetjmp.a",
+      "from": "native:runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/libsetjmp.a",
+      "inventory": "target-runtime",
+      "component": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    },
+    {
       "path": "runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a",
       "from": "native:runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a",
       "inventory": "target-runtime",

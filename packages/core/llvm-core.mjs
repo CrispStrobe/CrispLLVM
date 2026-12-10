@@ -234,14 +234,17 @@ export const TARGETS = {
     exports: false,
     runtime: 'riscv32-console',
   },
-  // LLVM-12: hosted C on WASI preview1 (wasi-libc): stdio, malloc, string, math.
-  // Linked as the Clang driver links wasm32-wasip1; run with wasi-console.mjs.
+  // LLVM-12: hosted C on WASI preview1 (wasi-libc): stdio, malloc, string, math,
+  // setjmp/longjmp. Linked as the Clang driver links wasm32-wasip1; run with
+  // wasi-console.mjs. setjmp/longjmp use WebAssembly exception handling (the
+  // engine must implement it); a program without setjmp emits no EH code.
   'wasm32-wasi-console': {
-    clang: ['--target=wasm32-wasip1', '--sysroot=/runtime/wasm32-wasi-console/sysroot'],
+    clang: ['--target=wasm32-wasip1', '--sysroot=/runtime/wasm32-wasi-console/sysroot',
+      '-mllvm', '-wasm-enable-sjlj', '-mexception-handling'],
     linker: 'wasm-ld',
     lld: ['-m', 'wasm32', '-L/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1',
       '/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o'],
-    lldAfter: ['-lc', '/runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a'],
+    lldAfter: ['-lsetjmp', '-lc', '/runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a'],
     output: 'out.wasm',
     exports: false,
     runtime: 'wasm32-wasi-console',

@@ -11,7 +11,9 @@ class ProcExit extends Error {
   constructor(code) { super(`exit ${code}`); this.code = code; }
 }
 
-export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxOutputBytes = 1 << 20,
+// stdoutEncoding: 'utf-8' (default) or 'latin1' (one character per byte, for
+// programs that write binary bytes).
+export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxOutputBytes = 1 << 20, stdoutEncoding = 'utf-8',
   now = () => Date.now(), random = (buf) => crypto.getRandomValues(buf) } = {}) {
   if (!bytes || !bytes.byteLength) throw new Error('no artifact: refusing to run');
   const module = await WebAssembly.compile(bytes);
@@ -19,7 +21,10 @@ export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxO
   let stdout = '';
   let stderr = '';
   let truncated = false;
-  const decoders = [new TextDecoder(), new TextDecoder()];
+  // 'latin1' is ISO-8859-1, one code point per byte. (The WHATWG 'latin1' label
+  // means windows-1252, which would remap 0x80-0x9F.)
+  const byteDecoder = { decode: (b = new Uint8Array(0)) => { let t = ''; for (const x of b) t += String.fromCharCode(x); return t; } };
+  const decoders = stdoutEncoding === 'latin1' ? [byteDecoder, byteDecoder] : [new TextDecoder(stdoutEncoding), new TextDecoder(stdoutEncoding)];
   const view = () => new DataView(memory.buffer);
   const u8 = () => new Uint8Array(memory.buffer);
   const enc = new TextEncoder();
