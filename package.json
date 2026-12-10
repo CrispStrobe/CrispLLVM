@@ -8,6 +8,7 @@
     "lint": "node scripts/inputs.mjs lint"
   },
   "devDependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.1",
+    "bw-board": "github:CrispStrobe/bw-board#d3143a8a27cbf2606a4c65054c5c3a529ac72321"
   }
 }

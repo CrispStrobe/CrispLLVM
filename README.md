@@ -8,7 +8,11 @@ consumer; the programme roadmap lives in
 The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
 [HISTORY.md](HISTORY.md).
 
-**Status:** LLVM-00/01 in progress. No package is qualified yet.
+**Status:** v0.1.0 (wasm32 freestanding C) is released and mirrored at
+`https://crispstrobe.github.io/CrispLLVM/packs/<version>/`. v0.2.0 adds
+`riscv32-console`, `atmega328p-console` and `wasm32-wasi-console` (hosted C:
+wasi-libc, stdio, malloc, setjmp); `stm32f103-console` (LabWired) follows.
+Each release's notes and `reports/` carry its qualification evidence.
 
 ## Layout
 

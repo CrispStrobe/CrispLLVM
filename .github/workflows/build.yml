@@ -31,7 +31,7 @@ jobs:
       - name: Lint lock and pinning rules
         run: node scripts/inputs.mjs lint
       - name: Adapter unit checks
-        run: node tests/unit.mjs
+        run: npm ci --ignore-scripts --no-audit --no-fund && node tests/unit.mjs
       - name: Resolve every input from an empty cache
         run: node scripts/inputs.mjs fetch "$RUNNER_TEMP/inputs"
       - name: Altered inputs are rejected
@@ -112,7 +112,7 @@ jobs:
         shell: bash
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.${GITHUB_SHA::12}"; fi
-          node scripts/assemble-package.mjs wasm-out pkg --version "$version"
+          node scripts/assemble-package.mjs wasm-out pkg --native native-out --version "$version"
       - run: tar -cf pkg-${{ matrix.slot }}.tar pkg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -140,6 +140,8 @@ jobs:
           mkdir -p out/reports
       - name: Two clean builds compared
         run: node scripts/compare-packages.mjs a/pkg b/pkg --report out/reports/reproducibility.json
+      - name: Test dependencies (bw-board's RV32 machine, avr8js)
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Node host + native reference
         run: node tests/node-qualify.mjs a/pkg --native native-out --report out/reports/node.json
       - if: always()

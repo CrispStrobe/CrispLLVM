@@ -19,7 +19,7 @@ cmake -S "$work/src/llvm" -B "$work/build" -G Ninja \
   -DCMAKE_C_FLAGS="-ffile-prefix-map=$work=/crispllvm" \
   -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$work=/crispllvm" \
   -DLLVM_ENABLE_PROJECTS="clang;lld" \
-  -DLLVM_TARGETS_TO_BUILD=WebAssembly \
+  -DLLVM_TARGETS_TO_BUILD="WebAssembly;RISCV;AVR" \
   -DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-unknown-unknown \
   -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
   -DLLVM_INCLUDE_DOCS=OFF -DLLVM_ENABLE_BINDINGS=OFF \
@@ -27,9 +27,9 @@ cmake -S "$work/src/llvm" -B "$work/build" -G Ninja \
   -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_PARALLEL_LINK_JOBS=1 \
   -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_ENABLE_ARCMT=OFF
 
-ninja -C "$work/build" -j "$jobs" llvm-tblgen llvm-min-tblgen clang-tblgen clang lld
+ninja -C "$work/build" -j "$jobs" llvm-tblgen llvm-min-tblgen clang-tblgen clang lld llvm-ar llvm-nm llvm-ranlib
 
-for t in llvm-tblgen llvm-min-tblgen clang-tblgen lld; do
+for t in llvm-tblgen llvm-min-tblgen clang-tblgen lld llvm-ar llvm-nm; do
   cp "$work/build/bin/$t" "$out/bin/$t"
 done
 # clang is a symlink to clang-<major>; ship the real file under its plain name.
@@ -38,5 +38,15 @@ ln -sf lld "$out/bin/wasm-ld"
 major="$(sed -n 's/^ *set(LLVM_VERSION_MAJOR \([0-9]*\)).*/\1/p' "$work/src/cmake/Modules/LLVMVersion.cmake")"
 mkdir -p "$out/lib/clang"
 cp -r "$work/build/lib/clang/$major" "$out/lib/clang/$major"
+# LLVM-05: the riscv32-console target runtime, built by this reference Clang.
+"$here/build-rv32-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
+  "$out/runtime/riscv32-console"
+ln -sf llvm-ar "$out/bin/llvm-ranlib"
+# LLVM-12: the wasm32-wasi-console runtime (wasi-libc from its locked commit).
+"$here/build-wasi-runtime.sh" "$out/bin" "$work/src/compiler-rt/lib/builtins" "$cache/wasi-libc" \
+  "$out/runtime/wasm32-wasi-console"
+# LLVM-07: the atmega328p-console target runtime.
+"$here/build-avr-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
+  "$out/runtime/atmega328p-console"
 "$out/bin/clang" --version | tee "$out/VERSION.txt"
 (cd "$out" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$out/SHA256SUMS"

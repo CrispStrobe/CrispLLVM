@@ -13,6 +13,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSyn
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { execFileSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,10 +23,41 @@ export function loadLock(path = LOCK_PATH) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-// Every downloadable input, flattened: sources first, then tools.
+// Every downloadable (archive) input, flattened: sources first, then tools.
 export function downloadables(lock) {
   return [...Object.entries(lock.sources), ...Object.entries(lock.tools)]
+    .filter(([, e]) => e.kind !== 'git')
     .map(([name, e]) => ({ name, ...e }));
+}
+
+// Git inputs: one commit, fetched alone and checked by commit AND tree hash
+// (both content addresses), with no local changes.
+export function gitInputs(lock) {
+  return Object.entries(lock.sources).filter(([, e]) => e.kind === 'git').map(([name, e]) => ({ name, ...e }));
+}
+
+const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+export function verifyGit(entry, dir) {
+  if (!existsSync(join(dir, '.git'))) return { ok: false, why: 'missing' };
+  try {
+    const commit = git(['rev-parse', 'HEAD'], dir);
+    const tree = git(['rev-parse', 'HEAD^{tree}'], dir);
+    if (commit !== entry.commit) return { ok: false, why: `commit ${commit} != locked ${entry.commit}` };
+    if (tree !== entry.tree) return { ok: false, why: `tree ${tree} != locked ${entry.tree}` };
+    if (git(['status', '--porcelain', '--untracked-files=all'], dir)) return { ok: false, why: 'working tree differs from the commit' };
+    return { ok: true, digest: `${commit} tree ${tree}` };
+  } catch (e) {
+    return { ok: false, why: e.message.split('\n')[0] };
+  }
+}
+
+function fetchGit(entry, dir) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  git(['init', '-q'], dir);
+  git(['fetch', '-q', '--depth', '1', entry.repository, entry.commit], dir);
+  git(['-c', 'advice.detachedHead=false', 'checkout', '-q', '--detach', 'FETCH_HEAD'], dir);
 }
 
 export async function sha256File(path) {
@@ -77,6 +109,17 @@ async function cmdFetchOrVerify(cacheDir, allowDownload) {
     if (v.ok) console.log(`OK     ${e.name} ${e.file} sha256:${v.digest}`);
     else { console.error(`REJECT ${e.name} ${e.file}: ${v.why}`); bad++; }
   }
+  for (const e of gitInputs(lock)) {
+    const dir = join(cacheDir, e.dir);
+    let v = verifyGit(e, dir);
+    if (!v.ok && allowDownload) {
+      if (v.why !== 'missing') console.error(`REJECT ${e.name}: cached ${e.dir}: ${v.why}; refetching`);
+      fetchGit(e, dir);
+      v = verifyGit(e, dir);
+    }
+    if (v.ok) console.log(`OK     ${e.name} ${e.dir} ${v.digest}`);
+    else { console.error(`REJECT ${e.name} ${e.dir}: ${v.why}`); bad++; }
+  }
   if (bad) process.exit(1);
 }
 
@@ -126,6 +169,11 @@ function cmdLint() {
   }
   for (const [name, s] of Object.entries(lock.sources)) {
     if (!/^[0-9a-f]{40}$/.test(s.commit || '')) problems.push(`${name}: full commit required`);
+    if (s.kind === 'git') {
+      if (!/^[0-9a-f]{40}$/.test(s.tree || '')) problems.push(`${name}: git input needs its tree hash`);
+      if (!/^https:\/\//.test(s.repository || '')) problems.push(`${name}: git repository must be https`);
+      if (!/^[A-Za-z0-9._-]+$/.test(s.dir || '')) problems.push(`${name}: git input needs a plain dir name`);
+    }
   }
   for (const [name, c] of Object.entries(lock.containers)) {
     if (!/^sha256:[0-9a-f]{64}$/.test(c.digest || '')) problems.push(`container ${name}: digest required`);

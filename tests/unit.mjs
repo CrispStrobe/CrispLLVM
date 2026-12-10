@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { parseDiagnostics, validateRequest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
-import { sha256Hex, buildProject, DEFAULT_LIMITS } from '../packages/core/llvm-core.mjs';
+import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
 assert.deepEqual(d, [{ stage: 'compile', severity: 'error', code: 'missing-include', file: 'main.c', line: 1, column: 10,
@@ -17,6 +17,13 @@ d = parseDiagnostics('link', 'wasm-ld: error: main.o: undefined symbol: missing_
 assert.deepEqual(d, [{ stage: 'link', severity: 'error', code: 'undefined-symbol', symbol: 'missing_helper', file: 'main.c',
   message: 'main.o: undefined symbol: missing_helper' }]);
 
+// ELF ld.lld names the referencing object on continuation lines.
+d = parseDiagnostics('link', 'ld.lld: error: undefined symbol: missing_helper\n>>> referenced by main.c\n>>>               main.o:(main)\n', { 'main.o': 'main.c' });
+assert.deepEqual(d, [{ stage: 'link', severity: 'error', code: 'undefined-symbol', symbol: 'missing_helper', file: 'main.c',
+  message: 'undefined symbol: missing_helper' }]);
+d = parseDiagnostics('link', 'ld.lld: error: undefined symbol: f\n>>>               calc.o:(g)\n', { 'calc.o': 'calc.c' });
+assert.equal(d[0].file, 'calc.c');
+
 const ok = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], exports: ['f'], files: { 'a.c': '' } };
 assert.deepEqual(validateRequest(ok), []);
 assert.ok(validateRequest({ ...ok, files: { '../a.c': '' }, units: ['../a.c'] }).some((e) => /unsafe/.test(e)));
@@ -24,6 +31,8 @@ assert.ok(validateRequest({ ...ok, files: { '/abs.c': '' }, units: ['/abs.c'] })
 assert.ok(validateRequest({ ...ok, opt: '-O9' }).length);
 assert.ok(validateRequest({ ...ok, units: ['b.c'] }).length);
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
+assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
+assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);
 
 await assert.rejects(runExport(null, 'f'), /no artifact/);
 // (module (func (export "f") (result i32) i32.const 42))
@@ -73,4 +82,21 @@ r = await buildProject(tc, req1);
 assert.equal(r.engineRetries.length, 0, 'an Emscripten abort is not retried');
 r = await buildProject(fakeToolchain((tool, n) => (n === 0 ? 'trap' : 'ok')), req1, { ...DEFAULT_LIMITS, engineTrapRetries: 0 });
 assert.equal(r.ok, false, 'retries can be disabled');
+// elfToIntelHex: flash PT_LOADs only (data loaded from flash by crt0), checksummed records, EOF.
+{
+  const elf = new Uint8Array(52 + 2 * 32 + 40);
+  const v = new DataView(elf.buffer);
+  v.setUint32(0, 0x7f454c46); elf[4] = 1; elf[5] = 1;
+  v.setUint32(28, 52, true); v.setUint16(42, 32, true); v.setUint16(44, 2, true);
+  const ph = (i, paddr, off, size) => { const p = 52 + 32 * i; v.setUint32(p, 1, true); v.setUint32(p + 4, off, true);
+    v.setUint32(p + 8, paddr, true); v.setUint32(p + 12, paddr, true); v.setUint32(p + 16, size, true); v.setUint32(p + 20, size, true); };
+  ph(0, 0, 116, 20); ph(1, 0x800100, 116, 4);            // flash text; an SRAM-only segment is skipped
+  for (let i = 0; i < 20; i++) elf[116 + i] = i + 1;
+  const hex = elfToIntelHex(elf);
+  assert.equal(hex, ':100000000102030405060708090A0B0C0D0E0F1068\n:0400100011121314A2\n:00000001FF\n');
+  const { parseIntelHex } = await import(new URL('../node_modules/bw-board/src/intel-hex.js', import.meta.url).href);
+  const words = parseIntelHex(hex, 0x8000);
+  assert.equal(words[0], 0x0201);
+  assert.equal(words[9], 0x1413);
+}
 console.log('unit: ok');

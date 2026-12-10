@@ -12,10 +12,27 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
 const vi = process.argv.indexOf('--version');
 const version = vi > 0 ? process.argv[vi + 1] : '0.0.0-dev';
+const ni = process.argv.indexOf('--native');
+const nativeOut = ni > 0 ? resolve(process.argv[ni + 1]) : null;
 
-const allow = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
+const allowRaw = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
 const problems = [];
+
+// A tree is declared once (prefix, source, license) and expanded here into one
+// entry per file, so the manifest still inventories every member individually.
+const treeFiles = [];
+for (const t of allowRaw.trees || []) {
+  const [kind, rel] = t.from.split(/:(.*)/s);
+  if (kind !== 'native' || !nativeOut) { problems.push(`tree ${t.prefix} needs --native <native-out>`); continue; }
+  const root = join(nativeOut, rel);
+  const files = existsSync(root) ? readdirSync(root, { recursive: true }).filter((p) => statSync(join(root, p)).isFile()).sort() : [];
+  if (files.length < (t.minFiles || 1)) problems.push(`tree ${t.prefix} has ${files.length} files, expected at least ${t.minFiles || 1}`);
+  for (const p of files) {
+    treeFiles.push({ path: `${t.prefix}${p}`, from: `native:${rel}${p}`, inventory: t.inventory, component: t.component, license: t.license });
+  }
+}
+const allow = { ...allowRaw, files: [...allowRaw.files, ...treeFiles] };
 
 rmSync(pkgDir, { recursive: true, force: true });
 mkdirSync(pkgDir, { recursive: true });
@@ -25,7 +42,8 @@ for (const f of allow.files) {
     writeFileSync(join(pkgDir, f.path), bundleAdapter());
     continue;
   }
-  const src = kind === 'wasm' ? join(wasmOut, rel) : join(ROOT, rel);
+  if (kind === 'native' && !nativeOut) { problems.push(`${f.path} needs --native <native-out>`); continue; }
+  const src = kind === 'wasm' ? join(wasmOut, rel) : kind === 'native' ? join(nativeOut, rel) : join(ROOT, rel);
   if (!existsSync(src)) { problems.push(`missing ${f.path} (from ${f.from})`); continue; }
   mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });
   cpSync(src, join(pkgDir, f.path));
@@ -84,6 +102,27 @@ const manifest = {
       runtime: 'none (explicitly declared exports, no imports)',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
+    'riscv32-console': {
+      profile: 'freestanding-c',
+      cpu: 'rv32imac', abi: 'ilp32 (soft-float)', image: 'ELF32 executable, .text at 0x1000, stack top 0x80000',
+      machine: 'Brickwright RV32 console (bw-board RiscV32Machine): Linux-style ecall write (64) / exit (93)',
+      runtime: 'runtime/riscv32-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
+    'atmega328p-console': {
+      profile: 'freestanding-c (integer)',
+      cpu: 'atmega328p (avr5)', image: 'ELF + Intel HEX (result.hex); flash from 0 with vectors, SRAM 0x100-0x8FF',
+      machine: 'Arduino Uno console (avr8js): USART0 9600 baud at 16 MHz; exit code = GPIOR0 at bw_halt',
+      runtime: 'runtime/atmega328p-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, CrispLLVM 32-bit helpers + compiler-rt builtins',
+      limits: 'integer C only: floating point is not qualified on this target',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
+    'wasm32-wasi-console': {
+      profile: 'hosted-c (WASI preview1 console)',
+      runtime: 'runtime/wasm32-wasi-console: wasi-libc (dlmalloc, static) + compiler-rt builtins; run with wasi-console.mjs',
+      imports: 'wasi_snapshot_preview1: args/environ, fd_write (stdout/stderr), fd_read (empty stdin), proc_exit, clocks, random; no filesystem',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
   },
   licenses: {
     inventories: allow.inventories,
@@ -92,7 +131,8 @@ const manifest = {
   },
   omittedResourceHeaders: omittedHeaders,
   files: allow.files.map((f) => ({ path: f.path, bytes: statSync(join(pkgDir, f.path)).size,
-    sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}) })),
+    sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}),
+    ...(f.component ? { component: f.component } : {}) })),
 };
 writeFileSync(join(pkgDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 const total = manifest.files.reduce((n, f) => n + f.bytes, 0);

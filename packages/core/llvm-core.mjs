@@ -40,7 +40,8 @@ export class Toolchain {
   // clangFactory/lldFactory: Emscripten MODULARIZE factories.
   // clangWasm/lldWasm: WebAssembly.Module or bytes.
   // resourceFiles: { 'include/stdint.h': Uint8Array|string, ... } placed under /resource.
-  static async load({ clangFactory, lldFactory, clangWasm, lldWasm, resourceFiles }) {
+  // runtimeFiles: { 'riscv32-console/crt0.o': bytes, ... } placed under /runtime.
+  static async load({ clangFactory, lldFactory, clangWasm, lldWasm, resourceFiles, runtimeFiles = {} }) {
     const t0 = now();
     const toModule = (w) => (w instanceof WebAssembly.Module ? w : WebAssembly.compile(w));
     const [clangModule, lldModule] = await Promise.all([toModule(clangWasm), toModule(lldWasm)]);
@@ -50,13 +51,14 @@ export class Toolchain {
       lld: { factory: lldFactory, module: lldModule, argv0: 'wasm-ld' },
     };
     tc.resourceFiles = resourceFiles;
+    tc.runtimeFiles = runtimeFiles;
     tc.loadMs = now() - t0;
     return tc;
   }
 
   // Run one tool invocation in a new instance. Returns exit code, logs and the
   // requested output files (absent outputs are simply missing from the map).
-  async run(toolName, args, inputs, outputs, { onStage } = {}) {
+  async run(toolName, args, inputs, outputs, { argv0, runtime = null, onStage } = {}) {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
@@ -64,7 +66,7 @@ export class Toolchain {
     const t0 = now();
     onStage?.('instantiate');
     const mod = await tool.factory({
-      thisProgram: tool.argv0,
+      thisProgram: argv0 || tool.argv0,
       noInitialRun: true,
       print: (s) => { stdout += `${s}\n`; },
       printErr: (s) => { stderr += `${s}\n`; },
@@ -84,6 +86,9 @@ export class Toolchain {
     };
     if (toolName === 'clang') {
       for (const [p, data] of Object.entries(this.resourceFiles)) write(`/resource/${p}`, data);
+    }
+    if (runtime) {
+      for (const [p, data] of Object.entries(this.runtimeFiles)) if (p.startsWith(`${runtime}/`)) write(`/runtime/${p}`, data);
     }
     mod.FS.mkdirTree('/work');
     mod.FS.chdir('/work');
@@ -147,19 +152,117 @@ export function parseDiagnostics(stage, text, objectToSource = {}) {
         if (u[1] && objectToSource[u[1]]) d.file = objectToSource[u[1]];
       }
       out.push(d);
+      continue;
+    }
+    // ELF ld.lld names the referencing object on continuation lines:
+    //   >>> referenced by main.c   or   >>>               main.o:(main)
+    const ref = /^>>>\s+(?:referenced by\s+)?(\S+?\.(?:o|c))(?::|\s|$)/.exec(line);
+    const last = out[out.length - 1];
+    if (ref && last && last.code === 'undefined-symbol' && !last.file) {
+      const name = ref[1];
+      const source = name.endsWith('.o') ? objectToSource[name] : name;
+      if (source && Object.values(objectToSource).includes(source)) last.file = source;
     }
   }
   return out;
 }
 
+// --- images -----------------------------------------------------------------
+
+// Intel HEX of an ELF32's flash: every PT_LOAD whose physical (load) address is
+// below 0x800000 — AVR's flash space; SRAM data is loaded from flash by crt0.
+// 16-byte data records, extended linear address records above 64 KiB, EOF.
+export function elfToIntelHex(elf, { flashLimit = 0x800000 } = {}) {
+  const dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
+  if (dv.getUint32(0, false) !== 0x7f454c46 || elf[4] !== 1) throw new Error('not an ELF32 file');
+  const phoff = dv.getUint32(28, true);
+  const phentsize = dv.getUint16(42, true);
+  const phnum = dv.getUint16(44, true);
+  const chunks = [];
+  for (let i = 0; i < phnum; i++) {
+    const p = phoff + i * phentsize;
+    if (dv.getUint32(p, true) !== 1) continue;
+    const off = dv.getUint32(p + 4, true);
+    const paddr = dv.getUint32(p + 12, true);
+    const filesz = dv.getUint32(p + 16, true);
+    if (filesz && paddr < flashLimit) chunks.push({ addr: paddr, bytes: elf.subarray(off, off + filesz) });
+  }
+  chunks.sort((a, b) => a.addr - b.addr);
+  const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, '0');
+  const record = (type, addr, data) => {
+    const bytes = [data.length, (addr >> 8) & 0xff, addr & 0xff, type, ...data];
+    const sum = (-bytes.reduce((s, b) => s + b, 0)) & 0xff;
+    return `:${bytes.map(hex2).join('')}${hex2(sum)}`;
+  };
+  const lines = [];
+  let upper = 0;
+  for (const { addr, bytes } of chunks) {
+    for (let o = 0; o < bytes.length; o += 16) {
+      const a = addr + o;
+      if ((a >>> 16) !== upper) { upper = a >>> 16; lines.push(record(4, 0, [(upper >> 8) & 0xff, upper & 0xff])); }
+      lines.push(record(0, a & 0xffff, [...bytes.subarray(o, Math.min(o + 16, bytes.length))]));
+    }
+  }
+  lines.push(':00000001FF');
+  return `${lines.join('\n')}\n`;
+}
+
 // --- build ----------------------------------------------------------------
 
+// A target profile: Clang arguments, the LLD flavor (argv0) and its arguments
+// around the objects, the output file, and the runtime files it needs
+// (package members under runtime/, mounted at /runtime for both tools).
 export const TARGETS = {
   'wasm32-unknown-unknown': {
     // Freestanding: no libc, no start file, explicitly declared exports only.
     clang: ['--target=wasm32-unknown-unknown', '-ffreestanding', '-nostdlib'],
+    linker: 'wasm-ld',
     lld: ['--no-entry'],
+    lldAfter: [],
     output: 'out.wasm',
+    exports: true,
+    runtime: null,
+  },
+  // LLVM-05: Brickwright's RV32 console (bw-board RiscV32Machine): RV32IMAC,
+  // ilp32 soft-float, flat RAM, Linux-style ecall write/exit. The program
+  // provides main(); crt0 calls it and exits with its return value.
+  'riscv32-console': {
+    clang: ['--target=riscv32-unknown-elf', '-march=rv32imac', '-mabi=ilp32', '-ffreestanding', '-nostdlib',
+      '-fno-pic', '-fno-common', '-isystem', '/runtime/riscv32-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/riscv32-console/link.ld', '/runtime/riscv32-console/crt0.o'],
+    lldAfter: ['/runtime/riscv32-console/libbwconsole.a', '/runtime/riscv32-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'riscv32-console',
+  },
+  // LLVM-12: hosted C on WASI preview1 (wasi-libc): stdio, malloc, string, math,
+  // setjmp/longjmp. Linked as the Clang driver links wasm32-wasip1; run with
+  // wasi-console.mjs. setjmp/longjmp use WebAssembly exception handling (the
+  // engine must implement it); a program without setjmp emits no EH code.
+  'wasm32-wasi-console': {
+    clang: ['--target=wasm32-wasip1', '--sysroot=/runtime/wasm32-wasi-console/sysroot',
+      '-mllvm', '-wasm-enable-sjlj', '-mexception-handling'],
+    linker: 'wasm-ld',
+    lld: ['-m', 'wasm32', '-L/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1',
+      '/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o'],
+    lldAfter: ['-lsetjmp', '-lc', '/runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a'],
+    output: 'out.wasm',
+    exports: false,
+    runtime: 'wasm32-wasi-console',
+  },
+  // LLVM-07: an ATmega328P (Arduino Uno) console on avr8js: integer freestanding
+  // C, vectors at 0, USART0 output; the result also carries Intel HEX.
+  'atmega328p-console': {
+    clang: ['--target=avr', '-mmcu=atmega328p', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/atmega328p-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/atmega328p-console/link.ld', '/runtime/atmega328p-console/crt0.o'],
+    lldAfter: ['/runtime/atmega328p-console/libbwconsole.a', '/runtime/atmega328p-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'atmega328p-console',
+    image: 'ihex',
   },
 };
 
@@ -194,6 +297,9 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
     if (!/\.c$/.test(u)) errs.push(`unit ${u} is not a .c file`);
   }
   for (const e of req.exports || []) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(e)) errs.push(`bad export ${e}`);
+  if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
+    errs.push(`${req.target} runs main(); it takes no exports`);
+  }
   return errs;
 }
 
@@ -230,12 +336,13 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   const track = (r) => { if (r.memoryBytes > peakBytes) peakBytes = r.memoryBytes; return r; };
   const engineRetries = [];
   // One tool invocation, re-run in a fresh instance after an engine trap.
+  const toolOptions = (tool) => ({ runtime: target.runtime, argv0: tool === 'lld' ? target.linker : undefined });
   const invoke = async (tool, args, inputs, outputs, label) => {
     const stage = (s) => onStage?.(`${tool} ${label} ${s}`);
-    let r = track(await tc.run(tool, args, inputs, outputs, { onStage: stage }));
+    let r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool), onStage: stage }));
     for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
-      r = track(await tc.run(tool, args, inputs, outputs, { onStage: stage }));
+      r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool), onStage: stage }));
     }
     return r;
   };
@@ -276,9 +383,9 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
-    ...Object.keys(objects), '-o', target.output];
+    ...Object.keys(objects), ...target.lldAfter, '-o', target.output];
   const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
-  logs.push(`$ wasm-ld ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
+  logs.push(`$ ${target.linker} ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
   timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };
   diagnostics.push(...parseDiagnostics('link', r.stderr, objectToSource));
   if (r.exitCode !== 0 || !r.files[target.output]) {
@@ -294,5 +401,6 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
       message: `artifact has ${artifact.byteLength} bytes, limit ${limits.maxOutputBytes}` });
     return fail('link');
   }
-  return finish({ ok: true, stage: null, artifact, sha256: await sha256Hex(artifact) });
+  return finish({ ok: true, stage: null, artifact, sha256: await sha256Hex(artifact),
+    ...(target.image === 'ihex' ? { hex: elfToIntelHex(artifact) } : {}) });
 }

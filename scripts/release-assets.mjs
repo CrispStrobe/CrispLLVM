@@ -40,7 +40,9 @@ const sums = readdirSync(out).sort().map((f) => `${createHash('sha256').update(r
 writeFileSync(join(out, 'SHA256SUMS'), `${sums.join('\n')}\n`);
 const manifestSha256 = createHash('sha256').update(readFileSync(join(out, 'manifest.json'))).digest('hex');
 writeFileSync(join(out, 'NOTES.md'), [
-  `Minimal browser pack: Clang + LLD ${manifest.inputs.llvm.release} (${manifest.inputs.llvm.commit.slice(0, 12)}) for wasm32-unknown-unknown freestanding C,`,
+  `Browser pack: Clang + LLD ${manifest.inputs.llvm.release} (${manifest.inputs.llvm.commit.slice(0, 12)}), targets:`,
+  ...Object.entries(manifest.targets || {}).map(([id, t]) => `- \`${id}\` (${t.profile}${t.machine ? `; ${t.machine}` : ''})`),
+  '',
   `built in ${manifest.inputs.buildContainer} from ${process.env.GITHUB_SHA || 'unknown commit'}.`,
   '',
   `Manifest SHA-256: \`${manifestSha256}\`. Install from https://crispstrobe.github.io/CrispLLVM/packs/${version}/ (CORS-enabled mirror of this release).`,

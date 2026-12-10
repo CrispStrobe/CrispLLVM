@@ -17,10 +17,21 @@
         "cmake",
         "third-party",
         "libunwind/include",
-        "libc"
+        "libc",
+        "compiler-rt/lib/builtins"
       ],
       "license": "Apache-2.0 WITH LLVM-exception",
       "fallback": "If 23.1.7 does not build for the Emscripten host, the documented fallback is llvmorg-20.1.2 (the release BertalanD/browsercc builds); record the blocker in HISTORY.md before switching."
+    },
+    "wasi-libc": {
+      "kind": "git",
+      "repository": "https://github.com/WebAssembly/wasi-libc",
+      "tag": "wasi-sdk-34",
+      "commit": "2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13",
+      "tree": "942952969dcc0188dfd28f342cb5176047c02a8c",
+      "dir": "wasi-libc",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; portions MIT (musl, emmalloc), BSD-2-Clause (cloudlibc), BSD-3-Clause (musl-fts), CC0-1.0 (dlmalloc)",
+      "use": "LLVM-12 wasm32-wasi-console sysroot, built from source by the native reference Clang (no prebuilt sysroot, no builtins download)"
     }
   },
   "tools": {
@@ -51,6 +62,12 @@
     "playwright": {
       "version": "1.65.1",
       "lockfile": "package-lock.json"
+    },
+    "bw-board": {
+      "repository": "https://github.com/CrispStrobe/bw-board",
+      "commit": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
+      "license": "MIT",
+      "use": "RV32 console machine for riscv32-console qualification (the commit Brickwright pins in vendor-pins.json)"
     }
   },
   "actions": {
