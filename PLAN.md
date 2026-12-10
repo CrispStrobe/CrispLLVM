@@ -7,10 +7,11 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
 | Task | Status | Notes |
 | --- | --- | --- |
-| **LLVM-00** inputs lock | in progress | Lock, allowlist, `inputs.mjs fetch/verify/selftest/lint` and pinned CI exist. Open: a CI run that resolves everything from an empty cache. |
-| **LLVM-01** Clang + LLD for the browser | in progress | Native generators + reference, Emscripten build of LLVM 23.1.7, two-file fixture, error cases and two clean builds are wired in CI. Open: first green run; reproducibility verdict. |
-| LLVM-02 worker API and lifecycle | implemented, awaiting our build | [docs/WORKER-API.md](docs/WORKER-API.md). `tests/lifecycle.mjs` passes against the reference build (below); needs the same result on the CrispLLVM pack in CI. |
-| LLVM-03 offline package + measurements | implemented, awaiting our build | Cache Storage install with staged verification, offline load, damage/reinstall, budgets in `scripts/summarize.mjs`. Passes against the reference build; CI runs Chromium, Firefox and WebKit. Measured numbers count only from our pack. |
+| **LLVM-00** inputs lock | done → HISTORY | |
+| **LLVM-01** Clang + LLD for the browser | done → HISTORY | |
+| **LLVM-02** worker API and lifecycle | done → HISTORY | [docs/WORKER-API.md](docs/WORKER-API.md) |
+| **LLVM-03** offline package + measurements | done for Chromium, Firefox, WebKit (Playwright) → HISTORY | Native Safari and mobile hosts need their own named receipts. Watch: one WebKit offline run failed once with `warmC.compile is not a function` after 20 cold starts and passed on rerun and locally against the same pack; treat a recurrence as a defect. |
+| LLVM-04 Brickwright route | in progress (Brickwright `feat/llvm-04-c-wasm-route`) | Consumes the release manifest pin and `crispllvm-adapter.js`. |
 | LLVM-05…07 native targets (supplier half) | open | Waits for LLVM-04 in Brickwright. |
 | LLVM-09…11 MOS / Z80 / Xtensa packs | open | Separate source pins and builds when started. |
 | LLVM-12…14 runtimes, language service, debug info (supplier half) | open | |

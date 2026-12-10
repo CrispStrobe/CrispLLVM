@@ -64,8 +64,9 @@ if (nativeDir) {
       native.artifacts[key] = r.sha256;
       native.checks.push({ name: `native ${key} returns ${want}`, pass: got === want, got, log: r.log });
       native.checks.push({ name: `native ${key} result agrees with browser-hosted`, pass: got === want && wasmHosted.checks.some((c) => c.name === `${label} ${optLevel} returns ${want}` && c.got === got) });
-      // Recorded, not yet gated: whether the hosted and native compilers emit identical bytes.
-      native.checks.push({ name: `native ${key} bytes identical to wasm-hosted`, informational: true,
+      // Gated since run 48534236180: the browser-hosted and native compilers, built
+      // from the same source, emit identical bytes for the fixture.
+      native.checks.push({ name: `native ${key} bytes identical to wasm-hosted`,
         pass: r.sha256 === wasmHosted.artifacts[key], native: r.sha256, wasmHosted: wasmHosted.artifacts[key] });
     }
   }
