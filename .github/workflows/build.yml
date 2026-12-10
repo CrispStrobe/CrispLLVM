@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # A starved queue makes a multi-hour LLVM build precious: pushes to main queue
+  # behind the running build instead of cancelling it; only PR updates cancel.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
