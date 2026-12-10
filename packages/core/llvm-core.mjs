@@ -269,7 +269,8 @@ export const TARGETS = {
     clang: ['--target=thumbv7m-none-eabi', '-mcpu=cortex-m3', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
       '-isystem', '/runtime/stm32f103-console/include'],
     linker: 'ld.lld',
-    lld: ['-T', '/runtime/stm32f103-console/link.ld', '/runtime/stm32f103-console/crt0.o'],
+    // 4-byte segment alignment: no 64 KiB file padding between flash and SRAM segments.
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/stm32f103-console/link.ld', '/runtime/stm32f103-console/crt0.o'],
     lldAfter: ['/runtime/stm32f103-console/libbwconsole.a', '/runtime/stm32f103-console/libclang_rt.builtins.a'],
     output: 'out.elf',
     exports: false,
