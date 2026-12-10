@@ -56,12 +56,13 @@ export class Toolchain {
 
   // Run one tool invocation in a new instance. Returns exit code, logs and the
   // requested output files (absent outputs are simply missing from the map).
-  async run(toolName, args, inputs, outputs) {
+  async run(toolName, args, inputs, outputs, { onStage } = {}) {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
     let memory = null;
     const t0 = now();
+    onStage?.('instantiate');
     const mod = await tool.factory({
       thisProgram: tool.argv0,
       noInitialRun: true,
@@ -88,6 +89,7 @@ export class Toolchain {
     mod.FS.chdir('/work');
     for (const [p, data] of Object.entries(inputs)) write(`/work/${p}`, data);
 
+    onStage?.('run');
     let exitCode;
     let aborted = false;
     let engineTrap = null;
@@ -213,7 +215,8 @@ function capLog(text, max) {
 
 // Compile every unit, then link. A failed build NEVER carries an artifact.
 // Every result echoes the request's digest and source revisions.
-export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
+// options.onStage(stage): progress for a host's watchdog, e.g. 'clang main.c run'.
+export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage } = {}) {
   const t0 = now();
   const errs = validateRequest(req, limits);
   if (errs.length) {
@@ -228,10 +231,11 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   const engineRetries = [];
   // One tool invocation, re-run in a fresh instance after an engine trap.
   const invoke = async (tool, args, inputs, outputs, label) => {
-    let r = track(await tc.run(tool, args, inputs, outputs));
+    const stage = (s) => onStage?.(`${tool} ${label} ${s}`);
+    let r = track(await tc.run(tool, args, inputs, outputs, { onStage: stage }));
     for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
-      r = track(await tc.run(tool, args, inputs, outputs));
+      r = track(await tc.run(tool, args, inputs, outputs, { onStage: stage }));
     }
     return r;
   };

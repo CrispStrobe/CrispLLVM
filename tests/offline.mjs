@@ -75,7 +75,8 @@ export async function offlinePhase(phase, ctx) {
     if (res?.ok) shas.set(res.sha256, (shas.get(res.sha256) || 0) + 1);
     if (res?.engineRetries?.length) { engineRetries.push(...res.engineRetries); step(`engine retry: ${JSON.stringify(res.engineRetries)}`); }
   };
-  const describe = (res, got, error) => ({ ok: res?.ok, keys: res ? Object.keys(res) : null, got, error: error && String(error.stack || error),
+  const describe = (res, got, error) => ({ ok: res?.ok, keys: res ? Object.keys(res) : null, got,
+    error: error && `${error.name}${error.code ? ` [${error.code}]` : ''}: ${error.message} @ ${String(error.stack || '').split('\n')[0]}`,
     diagnostics: res?.diagnostics, log: res && !res.ok ? res.log : undefined });
   const opts = { storage };
   const out = { phase, storage, checks };

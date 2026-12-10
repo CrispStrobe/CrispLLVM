@@ -88,7 +88,8 @@ self.onmessage = async ({ data }) => {
       result = { ok: false, stage: 'request', artifact: null,
         diagnostics: [{ stage: 'request', severity: 'error', code: 'package-mismatch', message: mismatch }] };
     } else {
-      result = await buildProject(toolchain, data.request, limits);
+      result = await buildProject(toolchain, data.request, limits,
+        { onStage: (stage) => self.postMessage({ type: 'job-stage', jobId: data.jobId, stage }) });
     }
     self.postMessage({ type: 'result', jobId: data.jobId, result }, result.artifact ? [result.artifact.buffer] : []);
   } else if (data.type === 'dispose') {
