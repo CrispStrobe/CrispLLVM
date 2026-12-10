@@ -10,7 +10,7 @@
       "sha256": "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c",
       "bytes": 179158188,
       "topdir": "llvm-project-23.1.7.src",
-      "extract": ["llvm", "clang", "lld", "cmake", "third-party", "libunwind/include"],
+      "extract": ["llvm", "clang", "lld", "cmake", "third-party", "libunwind/include", "libc"],
       "license": "Apache-2.0 WITH LLVM-exception",
       "fallback": "If 23.1.7 does not build for the Emscripten host, the documented fallback is llvmorg-20.1.2 (the release BertalanD/browsercc builds); record the blocker in HISTORY.md before switching."
     }
