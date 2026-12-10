@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.4.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.5.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
