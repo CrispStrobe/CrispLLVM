@@ -37,6 +37,12 @@ const m3 = { target: 'stm32f103-console', opt: '-O0', units: ['a.c'], exports: [
 assert.deepEqual(validateRequest({ ...m3, debug: true }), []);
 assert.equal(await requestDigest({ ...m3, debug: false }), await requestDigest(m3));
 assert.notEqual(await requestDigest({ ...m3, debug: true }), await requestDigest(m3));
+// includeDirs: relative, no traversal; recorded in the digest only when non-empty.
+assert.deepEqual(validateRequest({ ...ok, includeDirs: ['include', 'vendor/x'] }), []);
+assert.ok(validateRequest({ ...ok, includeDirs: ['../etc'] }).some((e) => /unsafe include/.test(e)));
+assert.ok(validateRequest({ ...ok, includeDirs: ['/usr/include'] }).some((e) => /unsafe include/.test(e)));
+assert.equal(await requestDigest({ ...ok, includeDirs: [] }), await requestDigest(ok));
+assert.notEqual(await requestDigest({ ...ok, includeDirs: ['include'] }), await requestDigest(ok));
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
 assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
 assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);

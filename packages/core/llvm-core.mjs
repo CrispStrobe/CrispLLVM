@@ -317,6 +317,10 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
     errs.push(`${req.target} runs main(); it takes no exports`);
   }
+  if (req.includeDirs !== undefined) {
+    if (!Array.isArray(req.includeDirs) || req.includeDirs.length > 16) errs.push('includeDirs must be an array of at most 16 directories');
+    else for (const d of req.includeDirs) if (typeof d !== 'string' || !SAFE_PATH.test(d)) errs.push(`unsafe include directory ${d}`);
+  }
   if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
   if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
     errs.push(`${req.target} has no qualified debug information`);
@@ -334,7 +338,7 @@ export async function requestDigest(req) {
   }));
   // debug is recorded only when set, so digests of earlier requests are unchanged.
   const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [],
-    ...(req.debug ? { debug: true } : {}), files });
+    ...(req.debug ? { debug: true } : {}), ...(req.includeDirs?.length ? { includeDirs: req.includeDirs } : {}), files });
   return sha256Hex(enc.encode(canonical));
 }
 
@@ -383,7 +387,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   for (const unit of req.units) {
     const obj = unit.replace(/\.c$/, '.o');
     const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
-      req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
+      ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
     timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });

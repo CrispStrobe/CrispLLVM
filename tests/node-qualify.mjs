@@ -94,7 +94,8 @@ async function nativeBuild(req) {
     const objs = [];
     for (const u of req.units) {
       const o = u.replace(/\.c$/, '.o');
-      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), '-fno-color-diagnostics', req.opt, ...debugArgs, '-c', u, '-o', o],
+      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), ...(req.includeDirs || []).map((d) => `-I${d}`),
+        '-fno-color-diagnostics', req.opt, ...debugArgs, '-c', u, '-o', o],
         { cwd: dir, stdio: 'pipe' });
       objs.push(o);
     }
