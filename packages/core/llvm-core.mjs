@@ -165,6 +165,46 @@ export function parseDiagnostics(stage, text, objectToSource = {}) {
   return out;
 }
 
+// --- images -----------------------------------------------------------------
+
+// Intel HEX of an ELF32's flash: every PT_LOAD whose physical (load) address is
+// below 0x800000 — AVR's flash space; SRAM data is loaded from flash by crt0.
+// 16-byte data records, extended linear address records above 64 KiB, EOF.
+export function elfToIntelHex(elf, { flashLimit = 0x800000 } = {}) {
+  const dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
+  if (dv.getUint32(0, false) !== 0x7f454c46 || elf[4] !== 1) throw new Error('not an ELF32 file');
+  const phoff = dv.getUint32(28, true);
+  const phentsize = dv.getUint16(42, true);
+  const phnum = dv.getUint16(44, true);
+  const chunks = [];
+  for (let i = 0; i < phnum; i++) {
+    const p = phoff + i * phentsize;
+    if (dv.getUint32(p, true) !== 1) continue;
+    const off = dv.getUint32(p + 4, true);
+    const paddr = dv.getUint32(p + 12, true);
+    const filesz = dv.getUint32(p + 16, true);
+    if (filesz && paddr < flashLimit) chunks.push({ addr: paddr, bytes: elf.subarray(off, off + filesz) });
+  }
+  chunks.sort((a, b) => a.addr - b.addr);
+  const hex2 = (n) => n.toString(16).toUpperCase().padStart(2, '0');
+  const record = (type, addr, data) => {
+    const bytes = [data.length, (addr >> 8) & 0xff, addr & 0xff, type, ...data];
+    const sum = (-bytes.reduce((s, b) => s + b, 0)) & 0xff;
+    return `:${bytes.map(hex2).join('')}${hex2(sum)}`;
+  };
+  const lines = [];
+  let upper = 0;
+  for (const { addr, bytes } of chunks) {
+    for (let o = 0; o < bytes.length; o += 16) {
+      const a = addr + o;
+      if ((a >>> 16) !== upper) { upper = a >>> 16; lines.push(record(4, 0, [(upper >> 8) & 0xff, upper & 0xff])); }
+      lines.push(record(0, a & 0xffff, [...bytes.subarray(o, Math.min(o + 16, bytes.length))]));
+    }
+  }
+  lines.push(':00000001FF');
+  return `${lines.join('\n')}\n`;
+}
+
 // --- build ----------------------------------------------------------------
 
 // A target profile: Clang arguments, the LLD flavor (argv0) and its arguments
@@ -193,6 +233,19 @@ export const TARGETS = {
     output: 'out.elf',
     exports: false,
     runtime: 'riscv32-console',
+  },
+  // LLVM-07: an ATmega328P (Arduino Uno) console on avr8js: integer freestanding
+  // C, vectors at 0, USART0 output; the result also carries Intel HEX.
+  'atmega328p-console': {
+    clang: ['--target=avr', '-mmcu=atmega328p', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/atmega328p-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/atmega328p-console/link.ld', '/runtime/atmega328p-console/crt0.o'],
+    lldAfter: ['/runtime/atmega328p-console/libbwconsole.a', '/runtime/atmega328p-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'atmega328p-console',
+    image: 'ihex',
   },
 };
 
@@ -329,5 +382,6 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
       message: `artifact has ${artifact.byteLength} bytes, limit ${limits.maxOutputBytes}` });
     return fail('link');
   }
-  return finish({ ok: true, stage: null, artifact, sha256: await sha256Hex(artifact) });
+  return finish({ ok: true, stage: null, artifact, sha256: await sha256Hex(artifact),
+    ...(target.image === 'ihex' ? { hex: elfToIntelHex(artifact) } : {}) });
 }

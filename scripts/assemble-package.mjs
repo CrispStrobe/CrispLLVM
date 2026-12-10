@@ -94,6 +94,14 @@ const manifest = {
       runtime: 'runtime/riscv32-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
+    'atmega328p-console': {
+      profile: 'freestanding-c (integer)',
+      cpu: 'atmega328p (avr5)', image: 'ELF + Intel HEX (result.hex); flash from 0 with vectors, SRAM 0x100-0x8FF',
+      machine: 'Arduino Uno console (avr8js): USART0 9600 baud at 16 MHz; exit code = GPIOR0 at bw_halt',
+      runtime: 'runtime/atmega328p-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, CrispLLVM 32-bit helpers + compiler-rt builtins',
+      limits: 'integer C only: floating point is not qualified on this target',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
   },
   licenses: {
     inventories: allow.inventories,
