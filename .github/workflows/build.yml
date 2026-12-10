@@ -140,7 +140,11 @@ jobs:
           mkdir -p out/reports
       - name: Two clean builds compared
         run: node scripts/compare-packages.mjs a/pkg b/pkg --report out/reports/reproducibility.json
+      - name: Test dependencies (bw-board) and the locked LabWired engine
+        run: npm ci --ignore-scripts --no-audit --no-fund && node scripts/inputs.mjs harness .cache/harness
       - name: Node host + native reference
+        env:
+          LABWIRED_WASM: .cache/harness/labwired-wasm
         run: node tests/node-qualify.mjs a/pkg --native native-out --report out/reports/node.json
       - if: always()
         run: cp -r a/pkg out/crispllvm-wasm-minimal

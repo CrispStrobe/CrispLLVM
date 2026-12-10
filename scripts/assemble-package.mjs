@@ -117,6 +117,13 @@ const manifest = {
       limits: 'integer C only: floating point is not qualified on this target',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
+    'stm32f103-console': {
+      profile: 'freestanding-c',
+      cpu: 'cortex-m3 (thumbv7m)', abi: 'aapcs, soft float', image: 'ELF32 executable; flash 0x08000000 (64 KiB) with the vector table first, SRAM 0x20000000 (20 KiB)',
+      machine: 'STM32F103C8 on LabWired (Brickwright STM32F103 board): USART1 (PA9) at 115200 baud from the 8 MHz reset clock; exit code = r0 at bw_halt; an unhandled exception halts in bw_fault',
+      runtime: 'runtime/stm32f103-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins (arm EABI)',
+      evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+    },
     'wasm32-wasi-console': {
       profile: 'hosted-c (WASI preview1 console)',
       runtime: 'runtime/wasm32-wasi-console: wasi-libc (dlmalloc, static) + compiler-rt builtins; run with wasi-console.mjs',

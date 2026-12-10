@@ -264,6 +264,17 @@ export const TARGETS = {
     runtime: 'atmega328p-console',
     image: 'ihex',
   },
+  // LLVM-06: STM32F103C8 (Cortex-M3, soft float), USART1 console, run on LabWired.
+  'stm32f103-console': {
+    clang: ['--target=thumbv7m-none-eabi', '-mcpu=cortex-m3', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/stm32f103-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/stm32f103-console/link.ld', '/runtime/stm32f103-console/crt0.o'],
+    lldAfter: ['/runtime/stm32f103-console/libbwconsole.a', '/runtime/stm32f103-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'stm32f103-console',
+  },
 };
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];

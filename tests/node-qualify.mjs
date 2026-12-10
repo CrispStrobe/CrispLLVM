@@ -65,6 +65,19 @@ if (hasAvr) {
   report.avr = avrResult;
 }
 
+// LLVM-06: only for packs that declare the stm32f103-console target (LabWired engine: LABWIRED_WASM).
+const hasStm32 = Boolean(manifest.targets && manifest.targets['stm32f103-console']);
+let stm32Result = null;
+let stm32Fixture = null;
+let runStm32Elf = null;
+if (hasStm32) {
+  const { qualifyStm32, STM32_FILES } = await import('./stm32-cases.mjs');
+  ({ runStm32Elf } = await import('./stm32-runner.mjs'));
+  stm32Fixture = Object.fromEntries(STM32_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/stm32', f), 'utf8')]));
+  stm32Result = await qualifyStm32({ fixture: stm32Fixture, compile: (r) => buildProject(tc, r) });
+  report.stm32 = stm32Result;
+}
+
 // Native reference: identical driver arguments, real subprocesses.
 async function nativeBuild(req) {
   const dir = mkdtempSync(join(tmpdir(), 'crispllvm-native-'));
@@ -92,7 +105,8 @@ async function nativeBuild(req) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass);
+let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
+  (!stm32Result || stm32Result.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
   const native = { checks: [], artifacts: {} };
@@ -152,6 +166,19 @@ if (nativeDir) {
       }
     }
   }
+  if (hasStm32) {
+    const edited = { ...stm32Fixture, 'calc.h': stm32Fixture['calc.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
+    for (const optLevel of ['-O0', '-O2']) {
+      for (const [label, files, want] of [['original', stm32Fixture, 42], ['header-edited', edited, 48]]) {
+        const key = `${label}${optLevel}`;
+        const r = await nativeBuild({ target: 'stm32f103-console', opt: optLevel, units: ['main.c', 'calc.c'], exports: [], files });
+        const run = r.ok ? await runStm32Elf(r.artifact) : null;
+        native.checks.push({ name: `native stm32 ${key} exits ${want}`, pass: run?.exitCode === want, exitCode: run?.exitCode, log: r.log });
+        native.checks.push({ name: `native stm32 ${key} bytes identical to wasm-hosted`,
+          pass: r.sha256 === stm32Result.artifacts[key], native: r.sha256, wasmHosted: stm32Result.artifacts[key] });
+      }
+    }
+  }
   native.version = readFileSync(join(nativeDir, 'VERSION.txt'), 'utf8').trim();
   report.native = native;
   pass = pass && native.checks.every((c) => c.pass || c.informational);
@@ -160,6 +187,7 @@ if (nativeDir) {
 report.pass = pass;
 if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []), ...(wasiResult ? wasiResult.checks : []),
+  ...(stm32Result ? stm32Result.checks : []),
   ...(report.native ? report.native.checks : [])]) {
   console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);
   if (!c.pass && !c.informational) console.log(JSON.stringify(c, null, 2));

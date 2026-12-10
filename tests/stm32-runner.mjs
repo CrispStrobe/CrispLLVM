@@ -1,0 +1,71 @@
+// Run a stm32f103-console ELF on LabWired (the engine Brickwright's STM32F103
+// board uses: bw-board's catalog chip YAML, ELF loaded by the engine, USART1
+// collected) until the runtime's halt loop. The exit code is r0 at bw_halt; a
+// halt in bw_fault reports the exception number | 0x100.
+// Test-only. The engine (labwired-wasm, MIT) is a locked input: LABWIRED_WASM
+// names the directory holding labwired_wasm.js and labwired_wasm_bg.wasm.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const boardRoot = process.env.BW_BOARD_DIR || dirname(require.resolve('bw-board/package.json'));
+const { LABWIRED_CATALOG } = await import(pathToFileURL(join(boardRoot, 'src/labwired-catalog.js')).href);
+const { generateSystemYaml } = await import(pathToFileURL(join(boardRoot, 'src/labwired-adapter.js')).href);
+
+let engine = null;
+async function loadEngine() {
+  if (engine) return engine;
+  const dir = process.env.LABWIRED_WASM;
+  if (!dir) throw new Error('set LABWIRED_WASM to the labwired-wasm directory');
+  const mod = await import(pathToFileURL(join(dir, 'labwired_wasm.js')).href);
+  mod.initSync({ module: readFileSync(join(dir, 'labwired_wasm_bg.wasm')) });
+  engine = mod;
+  return mod;
+}
+
+function elfSymbols(elf) {
+  const dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength);
+  const shoff = dv.getUint32(32, true);
+  const shentsize = dv.getUint16(46, true);
+  const shnum = dv.getUint16(48, true);
+  const sec = (i) => ({ type: dv.getUint32(shoff + i * shentsize + 4, true), offset: dv.getUint32(shoff + i * shentsize + 16, true),
+    size: dv.getUint32(shoff + i * shentsize + 20, true), link: dv.getUint32(shoff + i * shentsize + 24, true) });
+  const out = {};
+  for (let i = 0; i < shnum; i++) {
+    const s = sec(i);
+    if (s.type !== 2) continue;
+    const str = sec(s.link);
+    for (let o = s.offset; o < s.offset + s.size; o += 16) {
+      let n = str.offset + dv.getUint32(o, true);
+      let name = '';
+      while (elf[n]) name += String.fromCharCode(elf[n++]);
+      if (name) out[name] = dv.getUint32(o + 4, true) & ~1;
+    }
+  }
+  return out;
+}
+
+export async function runStm32Elf(elf, { maxCycles = 50_000_000, batch = 20_000 } = {}) {
+  const lw = await loadEngine();
+  const chip = LABWIRED_CATALOG.stm32f103;
+  const sym = elfSymbols(elf);
+  if (sym.bw_halt === undefined || sym.bw_fault === undefined) throw new Error('ELF lacks bw_halt/bw_fault: not a stm32f103-console program');
+  const sim = lw.WasmSimulator.new_from_config(generateSystemYaml('crispllvm', 'chip.yaml', []), chip.chipYaml, elf, {});
+  let output = '';
+  let cycles = 0;
+  let pc = 0;
+  while (cycles < maxCycles) {
+    cycles += sim.step_batch(batch) || batch;
+    for (const b of sim.drain_uart_output()) output += String.fromCharCode(b);
+    pc = sim.get_pc() & ~1;
+    if (pc === sym.bw_halt || pc === sym.bw_fault) break;
+  }
+  for (const b of sim.drain_uart_output()) output += String.fromCharCode(b);
+  const r0 = sim.get_register(0) >>> 0;
+  const halted = pc === sym.bw_halt;
+  const faulted = pc === sym.bw_fault;
+  sim.free();
+  return { output, exitCode: halted ? r0 & 0xff : null, fault: faulted ? r0 & 0xff : null, halted, cycles };
+}

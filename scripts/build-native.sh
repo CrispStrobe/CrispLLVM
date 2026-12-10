@@ -19,7 +19,7 @@ cmake -S "$work/src/llvm" -B "$work/build" -G Ninja \
   -DCMAKE_C_FLAGS="-ffile-prefix-map=$work=/crispllvm" \
   -DCMAKE_CXX_FLAGS="-ffile-prefix-map=$work=/crispllvm" \
   -DLLVM_ENABLE_PROJECTS="clang;lld" \
-  -DLLVM_TARGETS_TO_BUILD="WebAssembly;RISCV;AVR" \
+  -DLLVM_TARGETS_TO_BUILD="WebAssembly;RISCV;AVR;ARM" \
   -DLLVM_DEFAULT_TARGET_TRIPLE=wasm32-unknown-unknown \
   -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
   -DLLVM_INCLUDE_DOCS=OFF -DLLVM_ENABLE_BINDINGS=OFF \
@@ -48,5 +48,8 @@ ln -sf llvm-ar "$out/bin/llvm-ranlib"
 # LLVM-07: the atmega328p-console target runtime.
 "$here/build-avr-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
   "$out/runtime/atmega328p-console"
+# LLVM-06: the stm32f103-console target runtime (Cortex-M3, soft float).
+"$here/build-stm32-runtime.sh" "$out/bin/clang" "$out/bin/llvm-ar" "$work/src/compiler-rt/lib/builtins" \
+  "$out/runtime/stm32f103-console"
 "$out/bin/clang" --version | tee "$out/VERSION.txt"
 (cd "$out" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$out/SHA256SUMS"
