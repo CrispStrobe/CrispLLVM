@@ -1,7 +1,8 @@
 // Module Worker hosting the compiler. One job at a time; the host (llvm-host.mjs)
 // owns queueing, cancellation and time limits, and terminates this Worker to stop
 // a running job. Protocol:
-//   -> {type:'init', base, limits}       base: package URL (ends with '/')
+//   -> {type:'init', source, limits}     source: {url} package base URL, or
+//                                         {cacheName} an installed package (llvm-install.mjs)
 //   <- {type:'ready', capabilities} | {type:'init-error', error}
 //   -> {type:'compile', jobId, request}
 //   <- {type:'result', jobId, result}     artifact transferred, never retained here
@@ -9,19 +10,23 @@
 //   <- {type:'disposed'}                  compiled modules and resource bytes dropped
 import { ADAPTER_VERSION, DEFAULT_LIMITS, OPT_LEVELS, TARGETS, buildProject, sha256Hex } from './llvm-core.mjs';
 import { loadPackage } from './package-loader.mjs';
+import { cacheReader } from './llvm-install.mjs';
 
 let toolchain = null;
 let capabilities = null;
 let limits = DEFAULT_LIMITS;
 
-async function init(base, requestedLimits) {
+async function init(source, requestedLimits) {
   limits = { ...DEFAULT_LIMITS, ...(requestedLimits || {}) };
-  const fetchBytes = async (path) => {
-    const res = await fetch(new URL(path, base), { cache: 'no-store' });
+  const fetchBytes = source.cacheName ? await cacheReader(source.cacheName) : async (path) => {
+    const res = await fetch(new URL(path, source.url), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return new Uint8Array(await res.arrayBuffer());
   };
   const manifestBytes = await fetchBytes('manifest.json');
+  if (source.cacheName && source.cacheName !== `crispllvm-pack-${await sha256Hex(manifestBytes)}`) {
+    throw Object.assign(new Error('installed manifest does not match its cache name'), { name: 'PackageError', file: 'manifest.json' });
+  }
   const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
   // Import the factory from the verified bytes, not by re-fetching its URL.
   const importFactory = async (_path, bytes) => {
@@ -32,6 +37,7 @@ async function init(base, requestedLimits) {
   capabilities = {
     adapter: ADAPTER_VERSION,
     package: { name: manifest.name, version: manifest.version, manifestSha256: await sha256Hex(manifestBytes) },
+    source: source.cacheName ? { cacheName: source.cacheName } : { url: source.url },
     targets: Object.keys(TARGETS).filter((t) => !manifest.targets || manifest.targets[t]),
     optLevels: OPT_LEVELS,
     limits,
@@ -54,7 +60,7 @@ function packageMismatch(request) {
 self.onmessage = async ({ data }) => {
   if (data.type === 'init') {
     try {
-      self.postMessage({ type: 'ready', capabilities: await init(data.base, data.limits) });
+      self.postMessage({ type: 'ready', capabilities: await init(data.source, data.limits) });
     } catch (e) {
       self.postMessage({ type: 'init-error', error: { name: e.name, message: e.message, file: e.file } });
     }

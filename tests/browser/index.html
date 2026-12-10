@@ -7,13 +7,17 @@
   const suite = new URLSearchParams(location.search).get('suite') || 'llvm01';
   try {
     // Dynamic imports so a missing module becomes a report, not a hang.
-    const host = await import('/pkg/llvm-host.mjs');
-    const { runExport } = await import('/pkg/freestanding-runner.mjs');
-    const { requestDigest } = await import('/pkg/llvm-core.mjs');
+    const params = new URLSearchParams(location.search);
+    const adapterUrl = new URL('/adapter/', location.href);
+    const packageUrl = new URL(params.get('pkg'));
+    const host = await import('/adapter/llvm-host.mjs');
+    const install = await import('/adapter/llvm-install.mjs');
+    const { runExport } = await import('/adapter/freestanding-runner.mjs');
+    const { requestDigest } = await import('/adapter/llvm-core.mjs');
     const { FIXTURE_FILES, qualify } = await import('/tests/cases.mjs');
     const fixture = {};
     for (const f of FIXTURE_FILES) fixture[f] = await (await fetch(`/fixtures/two-file/${f}`)).text();
-    const pkgUrl = new URL('/pkg/', location.href);
+    const pkgUrl = { adapterUrl, packageUrl };
     const t0 = performance.now();
     let report;
     if (suite === 'llvm01') {
@@ -27,6 +31,10 @@
     } else if (suite === 'lifecycle') {
       const { lifecycle } = await import('/tests/lifecycle.mjs');
       report = await lifecycle({ ...host, runExport, requestDigest, pkgUrl, fixture });
+    } else if (suite === 'offline') {
+      const { offlinePhase } = await import('/tests/offline.mjs');
+      report = await offlinePhase(params.get('phase'), { ...host, ...install, runExport, adapterUrl, packageUrl,
+        fixture, harness: window.__harness });
     } else {
       throw new Error(`unknown suite ${suite}`);
     }

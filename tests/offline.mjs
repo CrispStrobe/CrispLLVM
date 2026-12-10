@@ -1,0 +1,153 @@
+// LLVM-03 offline package cases. Browser only; spans three page loads driven by
+// tests/browser/qualify.mjs:
+//   install  package server up: interrupted install, then a clean install
+//   offline  package server stopped, page reloaded: compile from the cache,
+//            cold/warm timing samples, altered/truncated/missing members
+//   recover  package server back: reinstall repairs the damaged installation
+// ctx: { createCompiler, installPackage, listInstalled, removePackage, cacheNameFor,
+//        runExport, adapterUrl, packageUrl, fixture, harness }
+
+const SAMPLES = 20;
+const KEY_ORIGIN = 'https://crispllvm.pack/';
+
+const request = (fixture) => ({ target: 'wasm32-unknown-unknown', opt: '-O0', units: ['main.c', 'scale.c'], exports: ['answer'], files: fixture });
+
+async function outcome(promise) {
+  try { return { value: await promise }; } catch (error) { return { error }; }
+}
+
+function stats(xs) {
+  const s = [...xs].sort((a, b) => a - b);
+  const q = (p) => s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)];
+  return { n: s.length, min: s[0], p50: q(0.5), p95: q(0.95), max: s[s.length - 1] };
+}
+
+async function estimate() {
+  try { return await navigator.storage.estimate(); } catch { return null; }
+}
+
+async function crispCaches() {
+  return (await caches.keys()).filter((k) => k.startsWith('crispllvm-'));
+}
+
+export async function offlinePhase(phase, ctx) {
+  const checks = [];
+  const check = (name, pass, detail = {}) => checks.push({ name, pass: !!pass, ...detail });
+  const out = { phase, checks };
+
+  if (phase === 'install') {
+    for (const name of await crispCaches()) await caches.delete(name);
+    const before = await estimate();
+
+    // An install whose download fails part-way leaves nothing installed or staged.
+    await ctx.harness('failPath', 'lld.wasm');
+    const broken = await outcome(ctx.installPackage(ctx.packageUrl));
+    await ctx.harness('failPath', null);
+    check('an interrupted install is refused and leaves nothing behind',
+      broken.error?.name === 'PackageError' && broken.error.file === 'lld.wasm'
+      && (await ctx.listInstalled()).length === 0 && (await crispCaches()).filter((n) => n !== 'crispllvm-registry').length === 0,
+      { error: broken.error?.message, caches: await crispCaches() });
+
+    const t0 = performance.now();
+    const record = await ctx.installPackage(ctx.packageUrl);
+    const after = await estimate();
+    out.install = { ...record, wallMs: performance.now() - t0,
+      storageEstimateDelta: before && after ? after.usage - before.usage : null };
+    check('install verifies and records the package', (await ctx.listInstalled()).some((r) => r.cacheName === record.cacheName),
+      { record });
+    const c = ctx.createCompiler({ adapterUrl: ctx.adapterUrl, cacheName: record.cacheName });
+    const r = await c.compile(request(ctx.fixture));
+    check('the installed package compiles the fixture', r.ok && await ctx.runExport(r.artifact, 'answer') === 42);
+    c.dispose();
+  }
+
+  if (phase === 'offline') {
+    const net = await outcome(fetch(new URL('manifest.json', ctx.packageUrl), { cache: 'no-store' }));
+    check('the package server is unreachable', !!net.error, { status: net.value?.status });
+    const [record] = await ctx.listInstalled();
+    check('the installation survived the reload', !!record);
+    const where = { adapterUrl: ctx.adapterUrl, cacheName: record.cacheName };
+    const req = request(ctx.fixture);
+
+    // Cold: a new Worker loads and compiles the modules from the cache, then builds.
+    const cold = { readyMs: [], firstBuildMs: [], totalMs: [], loadMs: [] };
+    let coldOk = true;
+    for (let i = 0; i < SAMPLES; i++) {
+      const t0 = performance.now();
+      const c = ctx.createCompiler(where);
+      const caps = await c.capabilities();
+      const t1 = performance.now();
+      const res = await c.compile(req);
+      const t2 = performance.now();
+      coldOk = coldOk && res.ok && await ctx.runExport(res.artifact, 'answer') === 42;
+      cold.readyMs.push(t1 - t0); cold.firstBuildMs.push(t2 - t1); cold.totalMs.push(t2 - t0); cold.loadMs.push(caps.loadMs);
+      c.dispose();
+    }
+    check(`${SAMPLES} cold starts from the cache return 42 offline`, coldOk);
+
+    // Warm: one loaded Worker, repeated builds (the first, discarded, warms the engine).
+    const warmC = ctx.createCompiler(where);
+    await warmC.compile(req);
+    const warm = { totalMs: [], peakBytes: [] };
+    let warmOk = true;
+    for (let i = 0; i < SAMPLES; i++) {
+      const t0 = performance.now();
+      const res = await warmC.compile(req);
+      warm.totalMs.push(performance.now() - t0);
+      warm.peakBytes.push(res.memory.peakBytes);
+      warmOk = warmOk && res.ok && await ctx.runExport(res.artifact, 'answer') === 42;
+    }
+    warmC.dispose();
+    check(`${SAMPLES} warm builds return 42 offline`, warmOk);
+    out.timing = {
+      fixture: 'fixtures/two-file -O0 (2 units + header, 3 tool invocations)',
+      cold: { readyMs: stats(cold.readyMs), firstBuildMs: stats(cold.firstBuildMs), totalMs: stats(cold.totalMs), moduleCompileMs: stats(cold.loadMs) },
+      warm: { totalMs: stats(warm.totalMs) },
+      peakLinearMemoryBytes: Math.max(...warm.peakBytes),
+      hardwareConcurrency: navigator.hardwareConcurrency,
+      deviceMemoryGiB: navigator.deviceMemory ?? null,
+    };
+
+    // Damaged installations are recoverable package errors naming the member.
+    const cache = await caches.open(record.cacheName);
+    const key = (p) => new URL(p, KEY_ORIGIN).href;
+    const manifest = await (await cache.match(key('manifest.json'))).json();
+    const header = manifest.files.find((f) => f.path.startsWith('resource/')).path;
+    const damage = [
+      ['a changed member', 'lld.wasm', async (b) => { const c = b.slice(); c[c.length >> 1] ^= 1; return c; }],
+      ['a truncated member', header, async (b) => b.slice(0, -1)],
+      ['a missing member', 'clang.mjs', null],
+    ];
+    for (const [label, path, mutate] of damage) {
+      const original = new Uint8Array(await (await cache.match(key(path))).arrayBuffer());
+      if (mutate) await cache.put(key(path), new Response(await mutate(original)));
+      else await cache.delete(key(path));
+      const c = ctx.createCompiler(where);
+      const res = await outcome(c.capabilities());
+      c.dispose();
+      check(`${label} is a package error naming ${path}`, res.error?.name === 'PackageError' && res.error.file === path,
+        { error: res.error?.message });
+      // Leave the last damage in place for the recover phase to repair.
+      if (mutate) await cache.put(key(path), new Response(original));
+    }
+  }
+
+  if (phase === 'recover') {
+    const [damaged] = await ctx.listInstalled();
+    const probe = ctx.createCompiler({ adapterUrl: ctx.adapterUrl, cacheName: damaged.cacheName });
+    const before = await outcome(probe.capabilities());
+    probe.dispose();
+    check('the damaged installation is still refused', before.error?.name === 'PackageError');
+    const record = await ctx.installPackage(ctx.packageUrl);
+    const c = ctx.createCompiler({ adapterUrl: ctx.adapterUrl, cacheName: record.cacheName });
+    const r = await c.compile(request(ctx.fixture));
+    c.dispose();
+    check('reinstalling repairs it', record.cacheName === damaged.cacheName && r.ok && await ctx.runExport(r.artifact, 'answer') === 42);
+    await ctx.removePackage(record.cacheName);
+    check('remove deletes the installation', (await ctx.listInstalled()).length === 0
+      && !(await caches.keys()).includes(record.cacheName));
+  }
+
+  out.pass = checks.every((c) => c.pass);
+  return out;
+}

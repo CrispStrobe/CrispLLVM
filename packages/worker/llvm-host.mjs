@@ -1,6 +1,8 @@
 // Main-thread handle for the compiler Worker (LLVM-02).
 //
 //   const compiler = createCompiler(packageUrl, { limits });
+//   const compiler = createCompiler({ adapterUrl, packageUrl }, options);
+//   const compiler = createCompiler({ adapterUrl, cacheName }, options);   // installed, offline
 //   const caps = await compiler.capabilities();
 //   const job = compiler.submit(request);   // { id, result: Promise, cancel() }
 //   const result = await job.result;        // or: await compiler.compile(request)
@@ -17,8 +19,20 @@ export class CompileStopped extends Error {
   constructor(code, message) { super(message); this.name = 'CompileStopped'; this.code = code; }
 }
 
-export function createCompiler(base, options = {}) {
-  const pkgBase = new URL('.', base).href;
+// adapterUrl: where llvm-worker.mjs and its imports live (shipped with the app).
+// packageUrl / cacheName: where the compiler payload comes from.
+function resolveSource(where) {
+  if (typeof where === 'string' || where instanceof URL) {
+    const base = new URL('.', where).href;
+    return { adapterBase: base, source: { url: base } };
+  }
+  const adapterBase = new URL('.', where.adapterUrl).href;
+  if (where.cacheName) return { adapterBase, source: { cacheName: where.cacheName } };
+  return { adapterBase, source: { url: new URL('.', where.packageUrl).href } };
+}
+
+export function createCompiler(where, options = {}) {
+  const { adapterBase, source } = resolveSource(where);
   const limits = { ...DEFAULT_LIMITS, ...(options.limits || {}) };
   const queue = [];
   let slot = null; // { worker, generation, ready: Promise<capabilities> }
@@ -30,7 +44,7 @@ export function createCompiler(base, options = {}) {
 
   function startWorker() {
     const gen = ++generation;
-    const worker = new Worker(new URL('llvm-worker.mjs', pkgBase), { type: 'module' });
+    const worker = new Worker(new URL('llvm-worker.mjs', adapterBase), { type: 'module' });
     stats.workersStarted++;
     let settleReady;
     const ready = new Promise((resolve, reject) => { settleReady = { resolve, reject }; });
@@ -58,7 +72,7 @@ export function createCompiler(base, options = {}) {
       replaceWorker();
       failRunning('worker-crashed', `compiler worker failed: ${e.message}`);
     };
-    worker.postMessage({ type: 'init', base: pkgBase, limits });
+    worker.postMessage({ type: 'init', source, limits });
     slot = { worker, generation: gen, ready };
     return slot;
   }

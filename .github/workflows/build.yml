@@ -128,26 +128,47 @@ jobs:
         run: node scripts/compare-packages.mjs a/pkg b/pkg --report out/reports/reproducibility.json
       - name: Node host + native reference
         run: node tests/node-qualify.mjs a/pkg --native native-out --report out/reports/node.json
-      - run: npm ci && npx playwright install --with-deps chromium
-      - name: Browser Worker (Chromium)
-        run: node tests/browser/qualify.mjs a/pkg --browser chromium --report out/reports/browser-chromium.json
-      - name: LLVM-02 lifecycle (Chromium)
-        run: node tests/browser/qualify.mjs a/pkg --suite lifecycle --browser chromium --report out/reports/lifecycle-chromium.json
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo '### CrispLLVM LLVM-01'
-            for f in out/reports/*.json; do echo "- $(basename "$f"): $(node -e 'const r=require(process.argv[1]); console.log("pass" in r ? (r.pass ? "PASS" : "FAIL") : (r.identical ? "identical" : "differs"))' "$PWD/$f")"; done
-            echo; echo 'Package files:'; echo '```'
-            node -e 'const m=require(process.argv[1]); for (const f of m.files) if (!f.path.startsWith("resource/")) console.log(f.bytes.toString().padStart(10), f.sha256.slice(0,16), f.path)' "$PWD/a/pkg/manifest.json"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: cp -r a/pkg out/crispllvm-wasm-minimal
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: llvm-01-qualification
+          path: out
+          retention-days: 30
+
+  browsers:
+    name: Browser qualification (${{ matrix.browser }})
+    needs: wasm
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pkg-a
+      - run: tar -xf pkg-a.tar && mkdir -p out/reports
+      - run: npm ci && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: LLVM-01 two-file fixture in a Worker
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite llvm01 --report out/reports/llvm01-${{ matrix.browser }}.json
+      - name: LLVM-02 lifecycle
+        if: always()
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite lifecycle --report out/reports/lifecycle-${{ matrix.browser }}.json
+      - name: LLVM-03 install, offline, damage, reinstall
+        if: always()
+        run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --report out/reports/offline-${{ matrix.browser }}.json
+      - name: Summary
+        if: always()
+        run: node scripts/summarize.mjs out/reports >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-${{ matrix.browser }}
           path: out
           retention-days: 30

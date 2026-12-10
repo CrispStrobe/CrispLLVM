@@ -103,6 +103,12 @@
       "license": "Apache-2.0"
     },
     {
+      "path": "llvm-install.mjs",
+      "from": "repo:packages/core/llvm-install.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
       "path": "freestanding-runner.mjs",
       "from": "repo:packages/runner/freestanding-runner.mjs",
       "inventory": "crispllvm",
