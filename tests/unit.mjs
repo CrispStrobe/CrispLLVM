@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { parseDiagnostics, validateRequest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
-import { sha256Hex } from '../packages/core/llvm-core.mjs';
+import { sha256Hex, buildProject, DEFAULT_LIMITS } from '../packages/core/llvm-core.mjs';
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
 assert.deepEqual(d, [{ stage: 'compile', severity: 'error', code: 'missing-include', file: 'main.c', line: 1, column: 10,
@@ -46,4 +46,31 @@ await assert.rejects(loadPackage(manifest, tampered('lld.wasm', enc.encode('l'))
 await assert.rejects(loadPackage(manifest, { readBytes: async (p) => { if (p === 'lld.mjs') throw new Error('404'); return members[p]; }, importFactory }),
   (e) => e instanceof PackageError && /unreadable/.test(e.message));
 await assert.rejects(loadPackage({ ...manifest, schema: 'other' }, tampered()), PackageError);
+// Engine traps: retried once in a fresh instance and reported; never compiler errors or aborts.
+const fakeToolchain = (script) => ({
+  calls: 0,
+  async run(tool, _args, _inputs, outputs) {
+    const outcome = script(tool, this.calls++);
+    const files = outcome === 'ok' ? Object.fromEntries(outputs.map((o) => [o, new Uint8Array([0, 97, 115, 109])])) : {};
+    return { exitCode: outcome === 'ok' ? 0 : 134, aborted: outcome !== 'ok',
+      engineTrap: outcome === 'trap' ? 'call_indirect to a null table entry' : null,
+      stdout: '', stderr: outcome === 'ok' ? '' : `[crispllvm] ${tool} aborted\n`, files, memoryBytes: 1, instantiateMs: 0, runMs: 0 };
+  },
+});
+const req1 = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], exports: [], files: { 'a.c': '' } };
+let tc = fakeToolchain((tool, n) => (tool === 'clang' && n === 0 ? 'trap' : 'ok'));
+let r = await buildProject(tc, req1);
+assert.equal(r.ok, true);
+assert.deepEqual(r.engineRetries, [{ tool: 'clang', input: 'a.c', trap: 'call_indirect to a null table entry' }]);
+tc = fakeToolchain(() => 'trap');
+r = await buildProject(tc, req1);
+assert.equal(r.ok, false);
+assert.equal(r.artifact, null);
+assert.equal(r.engineRetries.length, 1, 'one retry, then the trap is reported');
+assert.equal(r.diagnostics.at(-1).code, 'tool-abort');
+tc = fakeToolchain(() => 'abort');
+r = await buildProject(tc, req1);
+assert.equal(r.engineRetries.length, 0, 'an Emscripten abort is not retried');
+r = await buildProject(fakeToolchain((tool, n) => (n === 0 ? 'trap' : 'ok')), req1, { ...DEFAULT_LIMITS, engineTrapRetries: 0 });
+assert.equal(r.ok, false, 'retries can be disabled');
 console.log('unit: ok');

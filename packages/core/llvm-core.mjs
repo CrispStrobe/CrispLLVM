@@ -20,6 +20,11 @@ export const DEFAULT_LIMITS = Object.freeze({
   timeLimitMs: 60000,
   // Loading and compiling the compiler modules in a new Worker.
   initTimeLimitMs: 180000,
+  // Re-run an invocation that died on an ENGINE trap (not a compiler error, not
+  // an Emscripten abort) this many times in a fresh instance. Every retry is
+  // reported in result.engineRetries. Measured need: Playwright WebKit 18.2 traps
+  // in about 1 of 75 freshly started Workers (2026-12-10).
+  engineTrapRetries: 1,
 });
 
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9_.\/-]+$/;
@@ -85,13 +90,17 @@ export class Toolchain {
 
     let exitCode;
     let aborted = false;
+    let engineTrap = null;
     try {
       exitCode = mod.callMain(args);
     } catch (e) {
       if (e && typeof e.status === 'number') exitCode = e.status;
       else {
         aborted = true;
-        stderr += `[crispllvm] ${toolName} aborted: ${e && e.message ? e.message : e}\n`;
+        const message = e && e.message ? e.message : String(e);
+        // Emscripten's own abort() (OOM, assertion) is also a RuntimeError but says "Aborted(".
+        if (e instanceof WebAssembly.RuntimeError && !/^Aborted\(/.test(message)) engineTrap = message;
+        stderr += `[crispllvm] ${toolName} aborted: ${message}\n`;
         exitCode = 134;
       }
     }
@@ -104,7 +113,7 @@ export class Toolchain {
     // Linear memory never shrinks, so its final size is this invocation's peak.
     // The instance is dropped here; its heap and MEMFS go with it.
     const memoryBytes = memory ? memory.buffer.byteLength : null;
-    return { exitCode, aborted, stdout, stderr, files, memoryBytes, instantiateMs: t1 - t0, runMs: now() - t1 };
+    return { exitCode, aborted, engineTrap, stdout, stderr, files, memoryBytes, instantiateMs: t1 - t0, runMs: now() - t1 };
   }
 }
 
@@ -216,6 +225,16 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   const request = { digest: await requestDigest(req), sources: req.sources || {} };
   let peakBytes = 0;
   const track = (r) => { if (r.memoryBytes > peakBytes) peakBytes = r.memoryBytes; return r; };
+  const engineRetries = [];
+  // One tool invocation, re-run in a fresh instance after an engine trap.
+  const invoke = async (tool, args, inputs, outputs, label) => {
+    let r = track(await tc.run(tool, args, inputs, outputs));
+    for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
+      engineRetries.push({ tool, input: label, trap: r.engineTrap });
+      r = track(await tc.run(tool, args, inputs, outputs));
+    }
+    return r;
+  };
   const target = TARGETS[req.target];
   const enc = new TextEncoder();
   const inputs = Object.fromEntries(Object.entries(req.files)
@@ -231,7 +250,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
     const obj = unit.replace(/\.c$/, '.o');
     const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
       req.opt, '-c', unit, '-o', obj];
-    const r = track(await tc.run('clang', args, inputs, [obj]));
+    const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
     timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
     diagnostics.push(...parseDiagnostics('compile', r.stderr));
@@ -248,13 +267,13 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS) {
   }
 
   const finish = (fields) => ({ ...fields, request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics,
-    timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION });
+    engineRetries, timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION });
   const fail = (stage) => finish({ ok: false, stage, artifact: null, sha256: null });
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
     ...Object.keys(objects), '-o', target.output];
-  const r = track(await tc.run('lld', lldArgs, objects, [target.output]));
+  const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
   logs.push(`$ wasm-ld ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
   timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };
   diagnostics.push(...parseDiagnostics('link', r.stderr, objectToSource));

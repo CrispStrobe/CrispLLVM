@@ -26,6 +26,7 @@ const opt = (name, d) => { const i = args.indexOf(name); return i >= 0 ? args[i 
 const browserName = opt('--browser', 'chromium');
 const suite = opt('--suite', 'llvm01');
 const storage = opt('--storage', 'indexeddb');
+const samples = opt('--samples', '');
 const reportPath = opt('--report', null);
 const timeoutMs = Number(opt('--timeout', 15 * 60)) * 1000;
 
@@ -113,7 +114,7 @@ for (const phase of phases) {
   if (phase === 'offline') await stopPackageServer();
   if (phase === 'recover') await startPackageServer();
   const pin = createHash('sha256').update(await readFile(join(pkg, 'manifest.json'))).digest('hex');
-  const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, storage, ...(phase ? { phase } : {}) });
+  const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, storage, ...(samples ? { samples } : {}), ...(phase ? { phase } : {}) });
   await page.goto(`${appOrigin}/tests/browser/index.html?${q}`);
   await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
   const r = await page.evaluate(() => window.__report);

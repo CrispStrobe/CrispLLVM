@@ -8,7 +8,7 @@
 //        runExport, adapterUrl, packageUrl, fixture, harness, storage }
 // storage: 'indexeddb' (default) or 'cache'; damage cases edit the documented layout.
 
-const SAMPLES = 20;
+const DEFAULT_SAMPLES = 20;
 const KEY_ORIGIN = 'https://crispllvm.pack/';
 
 const request = (fixture) => ({ target: 'wasm32-unknown-unknown', opt: '-O0', units: ['main.c', 'scale.c'], exports: ['answer'], files: fixture });
@@ -64,6 +64,19 @@ export async function offlinePhase(phase, ctx) {
   };
   const step = (what) => console.log(`[offline:${phase}] ${what}`);
   const storage = ctx.storage || 'indexeddb';
+  const SAMPLES = ctx.samples || DEFAULT_SAMPLES;
+  // Every failing sample keeps its evidence; a boolean is not enough to debug a flake.
+  const sampleFailures = [];
+  // Every successful build of the fixture must be byte-identical: an engine fault
+  // that traps sometimes could also miscompile silently.
+  const shas = new Map();
+  const engineRetries = [];
+  const noteSha = (res) => {
+    if (res?.ok) shas.set(res.sha256, (shas.get(res.sha256) || 0) + 1);
+    if (res?.engineRetries?.length) { engineRetries.push(...res.engineRetries); step(`engine retry: ${JSON.stringify(res.engineRetries)}`); }
+  };
+  const describe = (res, got, error) => ({ ok: res?.ok, keys: res ? Object.keys(res) : null, got, error: error && String(error.stack || error),
+    diagnostics: res?.diagnostics, log: res && !res.ok ? res.log : undefined });
   const opts = { storage };
   const out = { phase, storage, checks };
   const leftovers = async () => (await ctx.storageFootprint(opts)).filter((f) => f.entries > 0);
@@ -111,32 +124,56 @@ export async function offlinePhase(phase, ctx) {
     let coldOk = true;
     for (let i = 0; i < SAMPLES; i++) {
       const t0 = performance.now();
-      const c = ctx.createCompiler(where);
-      const caps = await c.capabilities();
-      const t1 = performance.now();
-      const res = await c.compile(req);
-      const t2 = performance.now();
-      coldOk = coldOk && res.ok && await ctx.runExport(res.artifact, 'answer') === 42;
+      let c, caps, res, got, error, t1, t2;
+      try {
+        c = ctx.createCompiler(where);
+        caps = await c.capabilities();
+        t1 = performance.now();
+        res = await c.compile(req);
+        t2 = performance.now();
+        noteSha(res);
+        got = res.ok ? await ctx.runExport(res.artifact, 'answer') : null;
+      } catch (e) { error = e; t1 ??= performance.now(); t2 ??= performance.now(); }
+      if (got !== 42) {
+        sampleFailures.push({ phase: 'cold', i, ...describe(res, got, error), handleKeys: c ? Object.keys(c) : null });
+        step(`cold ${i + 1} FAILED: ${JSON.stringify(sampleFailures.at(-1)).slice(0, 1500)}`);
+      }
+      coldOk = coldOk && got === 42;
+      caps ||= { loadMs: NaN };
       cold.readyMs.push(t1 - t0); cold.firstBuildMs.push(t2 - t1); cold.totalMs.push(t2 - t0); cold.loadMs.push(caps.loadMs);
       step(`cold ${i + 1}/${SAMPLES}: ready ${Math.round(t1 - t0)} ms (module compile ${Math.round(caps.loadMs)} ms), build ${Math.round(t2 - t1)} ms`);
-      c.dispose();
+      c?.dispose();
     }
-    check(`${SAMPLES} cold starts from the cache return 42 offline`, coldOk);
+    check(`${SAMPLES} cold starts from the cache return 42 offline`, coldOk, { failures: sampleFailures.filter((f) => f.phase === 'cold') });
 
     // Warm: one loaded Worker, repeated builds (the first, discarded, warms the engine).
     const warmC = ctx.createCompiler(where);
+    if (typeof warmC?.compile !== 'function') {
+      step(`warm handle malformed: ${JSON.stringify({ type: typeof warmC, keys: warmC ? Object.keys(warmC) : null })}`);
+    }
     await warmC.compile(req);
     const warm = { totalMs: [], peakBytes: [] };
     let warmOk = true;
     for (let i = 0; i < SAMPLES; i++) {
       const t0 = performance.now();
-      const res = await warmC.compile(req);
+      let res, got, error;
+      try {
+        res = await warmC.compile(req);
+        noteSha(res);
+        got = res.ok ? await ctx.runExport(res.artifact, 'answer') : null;
+      } catch (e) { error = e; }
       warm.totalMs.push(performance.now() - t0);
-      warm.peakBytes.push(res.memory.peakBytes);
-      warmOk = warmOk && res.ok && await ctx.runExport(res.artifact, 'answer') === 42;
+      if (res?.memory) warm.peakBytes.push(res.memory.peakBytes);
+      if (got !== 42) {
+        sampleFailures.push({ phase: 'warm', i, ...describe(res, got, error) });
+        step(`warm ${i + 1} FAILED: ${JSON.stringify(sampleFailures.at(-1)).slice(0, 1500)}`);
+      }
+      warmOk = warmOk && got === 42;
     }
     warmC.dispose();
-    check(`${SAMPLES} warm builds return 42 offline`, warmOk);
+    check(`${SAMPLES} warm builds return 42 offline`, warmOk, { failures: sampleFailures.filter((f) => f.phase === 'warm') });
+    check('every successful build is byte-identical', shas.size === 1, { artifacts: Object.fromEntries(shas) });
+    out.engineRetries = { count: engineRetries.length, builds: 2 * SAMPLES, retries: engineRetries };
     out.timing = {
       fixture: 'fixtures/two-file -O0 (2 units + header, 3 tool invocations)',
       cold: { readyMs: stats(cold.readyMs), firstBuildMs: stats(cold.firstBuildMs), totalMs: stats(cold.totalMs), moduleCompileMs: stats(cold.loadMs) },
