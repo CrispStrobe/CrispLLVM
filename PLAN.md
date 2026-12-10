@@ -24,8 +24,17 @@ ad-hoc package. This validates the adapter and the tests, not our compiler.
 | Suite | Chromium 131 | Firefox 132 | WebKit 18.2 |
 | --- | --- | --- | --- |
 | llvm01 (42 → 48, -O0/-O2, three error journeys) | pass | pass | pass |
-| lifecycle (LLVM-02) | pass | see HISTORY | see HISTORY |
-| offline (LLVM-03) | pass | see HISTORY | see HISTORY |
+| lifecycle (LLVM-02) | pass | pass | pass |
+| offline (LLVM-03) | pass | pass | **fail** (below) |
+| bundle (consumer bootstrap) | pass | not run | not run |
+
+**WebKit offline:** Playwright's Linux WebKit 18.2 keeps Cache Storage *names*
+across a navigation but drops their *entries* (minimal probe, 2026-12-10), so an
+installation cannot survive a reload there. WebKit offline use stays unqualified;
+CI records the result without gating on it. Options: a named Safari receipt, or an
+IndexedDB/OPFS storage backend measured in WebKit. Firefox stalled intermittently
+while loading from the cache on this loaded VPS before passing; start-up is now
+bounded (`init-timeout`).
 
 Chromium, 4-core shared VPS, that package (73 MB installed, 20 MB brotli-9):
 cold start + build p95 2.8 s, warm build p95 0.37 s, peak linear memory 138 MiB

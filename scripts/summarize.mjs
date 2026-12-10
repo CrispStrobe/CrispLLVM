@@ -23,6 +23,20 @@ for (const f of reports) {
   const verdict = 'pass' in r ? (r.pass ? 'PASS' : 'FAIL') : (r.identical ? 'bit-identical' : `differs in ${r.differing.length} files`);
   lines.push(`- \`${f}\`: **${verdict}**${r.browser ? ` (${r.browser.name} ${r.browser.version})` : ''}`);
 }
+// Per-engine support: an engine is supported for a suite only by its own report.
+const engines = {};
+for (const f of reports) {
+  const m = /^(llvm01|lifecycle|offline|bundle)-(\w+)\.json$/.exec(f);
+  if (!m) continue;
+  const r = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+  (engines[m[2]] ||= {})[m[1]] = r.pass ? 'pass' : 'FAIL';
+}
+if (Object.keys(engines).length) {
+  lines.push('', '#### Engine support (own reports only)', '', '| Engine | llvm01 | lifecycle | offline | bundle |', '| --- | --- | --- | --- | --- |');
+  for (const [engine, r] of Object.entries(engines)) {
+    lines.push(`| ${engine} | ${['llvm01', 'lifecycle', 'offline', 'bundle'].map((s) => r[s] || 'not run').join(' | ')} |`);
+  }
+}
 for (const f of reports.filter((x) => x.startsWith('offline-'))) {
   const r = JSON.parse(readFileSync(join(dir, f), 'utf8'));
   lines.push('', `#### Budgets — ${r.browser.name} ${r.browser.version}`, '', '| Measure | Value | Budget | |', '| --- | --- | --- | --- |');

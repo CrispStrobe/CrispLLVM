@@ -165,6 +165,11 @@ jobs:
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite lifecycle --report out/reports/lifecycle-${{ matrix.browser }}.json
       - name: LLVM-03 install, offline, damage, reinstall
         if: always()
+        # Playwright's Linux WebKit keeps Cache Storage names but drops their
+        # entries on navigation (2026-12-10, WebKit 18.2), so the reload step
+        # cannot pass there. The result is still recorded; WebKit offline use is
+        # unqualified until a named Safari receipt or another storage backend.
+        continue-on-error: ${{ matrix.browser == 'webkit' }}
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite offline --report out/reports/offline-${{ matrix.browser }}.json
       - name: Consumer bootstrap (single-file adapter, pinned manifest)
         if: always()
