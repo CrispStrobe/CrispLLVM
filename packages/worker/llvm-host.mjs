@@ -82,6 +82,8 @@ export function createCompiler(where, options = {}) {
         const e = Object.assign(new Error(data.error.message), data.error);
         settleReady.reject(e);
         failRunning('init-error', e.message);
+      } else if (data.type === 'job-stage') {
+        if (running && running.id === data.jobId && running.generation === gen) running.stage = data.stage;
       } else if (data.type === 'result') {
         if (!running || running.id !== data.jobId || running.generation !== gen) { stats.ignoredMessages++; return; }
         const r = running;
@@ -135,7 +137,7 @@ export function createCompiler(where, options = {}) {
     mine.timer = setTimeout(() => {
       if (running !== mine) return;
       replaceWorker();
-      failRunning('timeout', `compile exceeded ${limits.timeLimitMs} ms`);
+      failRunning('timeout', `compile exceeded ${limits.timeLimitMs} ms${mine.stage ? ` (last stage: ${mine.stage})` : ''}`);
     }, limits.timeLimitMs);
     s.worker.postMessage({ type: 'compile', jobId: mine.id, request: mine.request });
   }
