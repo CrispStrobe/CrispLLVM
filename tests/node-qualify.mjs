@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadPackage } from '../packages/core/package-loader.mjs';
 import { buildProject, sha256Hex, TARGETS, debugFlagsFor, CXX_UNIT, objectName } from '../packages/core/llvm-core.mjs';
@@ -54,6 +54,7 @@ if (hasRv32) {
 }
 // LLVM-12: only for packs that declare the wasm32-wasi-console target.
 const hasWasi = Boolean(manifest.targets && manifest.targets['wasm32-wasi-console']);
+const hostCxx = process.env.LIBCXX_CXX || 'clang++';
 let wasiResult = null;
 let cxxResult = null;
 let cxxFixture = null;
@@ -69,6 +70,18 @@ if (hasWasi) {
     cxxFixture = Object.fromEntries(CXX_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi-cxx', f), 'utf8')]));
     cxxResult = await qualifyWasiCxx({ fixture: cxxFixture, compile: (r) => buildProject(tc, r) });
     report.cxx = cxxResult;
+  }
+  if (manifest.targets['wasm32-wasi-console'].libcxx) {
+    const { LIBCXX_FILES, qualifyWasiLibcxx } = await import('./wasi-libcxx-cases.mjs');
+    const { runWasiConsole } = await import('../packages/runner/wasi-console.mjs');
+    report.libcxx = await qualifyWasiLibcxx({
+      fixture: Object.fromEntries(LIBCXX_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi-libcxx', f), 'utf8')])),
+      compile: (r) => buildProject(tc, r),
+      run: (artifact) => runWasiConsole(artifact, { stdoutEncoding: 'latin1' }),
+      nativeBuild: nativeDir ? nativeBuild : null, hostReference,
+    });
+    if (nativeDir) report.libcxx.hostCompiler = spawnSync(hostCxx, ['--version'], { encoding: 'utf8' }).stdout?.trim();
+    console.log('libc++ measurements', JSON.stringify(report.libcxx.measurements));
   }
 }
 // LLVM-07: only for packs that declare the atmega328p-console target.
@@ -97,12 +110,29 @@ if (hasStm32) {
   report.stm32 = stm32Result;
 }
 
+// Independent native executable. Keep the console comparison byte-preserving
+// (Latin-1 in both runners) and accept the fixture's deliberate nonzero exit.
+function hostReference(req) {
+  const dir = mkdtempSync(join(tmpdir(), 'crispllvm-libcxx-'));
+  try {
+    for (const [p, text] of Object.entries(req.files)) writeFileSync(join(dir, p), text);
+    execFileSync(hostCxx, ['-stdlib=libc++', '-std=c++20', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics',
+      req.opt, ...req.units, '-o', 'words'], { cwd: dir, stdio: 'pipe' });
+    const result = spawnSync(join(dir, 'words'), [], { cwd: dir, encoding: 'latin1', timeout: 10000 });
+    if (result.error) throw result.error;
+    return { stdout: result.stdout, stderr: result.stderr, exitCode: result.status, signal: result.signal };
+  } catch (e) {
+    return { error: String(e.stderr || e.message).slice(0, 3000) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
 // Native reference: identical driver arguments, real subprocesses.
 async function nativeBuild(req) {
   const dir = mkdtempSync(join(tmpdir(), 'crispllvm-native-'));
   try {
     for (const [p, t] of Object.entries(req.files)) writeFileSync(join(dir, p), t);
     const target = TARGETS[req.target];
+    const cxx = req.cxxLibrary === 'libc++' ? target.libcxx : target.cxx;
     // Same profile arguments; /runtime/ is the native build's runtime directory.
     // Also inside options: --sysroot=/runtime/..., -L/runtime/...
     const mapRuntime = (args) => args.map((a) => a.replace(/^(--sysroot=|-L|)\/runtime\//, `$1${join(nativeDir, 'runtime')}/`));
@@ -113,7 +143,7 @@ async function nativeBuild(req) {
     const objs = [];
     for (const u of req.units) {
       const o = objectName(u);
-      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), ...(CXX_UNIT.test(u) ? target.cxx.flags : []),
+      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), ...(CXX_UNIT.test(u) ? mapRuntime(cxx.flags) : []),
         ...(req.includeDirs || []).map((d) => `-I${d}`),
         '-fno-color-diagnostics', req.opt, ...debugArgs, '-c', u, '-o', o],
         { cwd: dir, stdio: 'pipe' });
@@ -122,7 +152,7 @@ async function nativeBuild(req) {
     const linker = target.linker === 'wasm-ld' ? 'wasm-ld' : 'ld.lld';
     execFileSync(join(nativeDir, 'bin/lld'), ['-flavor', linker === 'wasm-ld' ? 'wasm' : 'gnu', ...mapRuntime(target.lld),
       ...req.exports.map((e) => `--export=${e}`), ...objs,
-      ...(req.units.some((u) => CXX_UNIT.test(u)) ? mapRuntime(target.cxx.lldBefore) : []), ...mapRuntime(target.lldAfter), '-o', target.output],
+      ...(req.units.some((u) => CXX_UNIT.test(u)) ? mapRuntime(cxx.lldBefore) : []), ...mapRuntime(target.lldAfter), '-o', target.output],
       { cwd: dir, stdio: 'pipe' });
     const artifact = new Uint8Array(readFileSync(join(dir, target.output)));
     return { ok: true, artifact, sha256: await sha256Hex(artifact), diagnostics: [] };
@@ -133,7 +163,7 @@ async function nativeBuild(req) {
 }
 
 let pass = wasmHosted.pass && analyze.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
-  (!stm32Result || stm32Result.pass) && (!cxxResult || cxxResult.pass);
+  (!stm32Result || stm32Result.pass) && (!cxxResult || cxxResult.pass) && (!report.libcxx || report.libcxx.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
   const native = { checks: [], artifacts: {} };
@@ -241,6 +271,7 @@ if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`
 for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []), ...(wasiResult ? wasiResult.checks : []),
   ...(stm32Result ? stm32Result.checks : []),
   ...(cxxResult ? cxxResult.checks : []),
+  ...(report.libcxx?.checks || []),
   ...analyze.checks,
   ...(report.native ? report.native.checks : [])]) {
   console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);

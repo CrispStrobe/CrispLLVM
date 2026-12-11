@@ -16,7 +16,7 @@ async function bootstrap(packageUrl, manifestSha256) {
   const bytes = await get(entry.path);
   if (bytes.byteLength !== entry.bytes || await hex(bytes) !== entry.sha256) throw new Error('adapter does not match the manifest');
   const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
-  try { return await import(/* webpackIgnore: true */ url); } finally { URL.revokeObjectURL(url); }
+  try { return { adapter: await import(/* webpackIgnore: true */ url), manifest }; } finally { URL.revokeObjectURL(url); }
 }
 
 export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFixture = null }) {
@@ -28,7 +28,7 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
   try { await bootstrap(packageUrl, '0'.repeat(64)); } catch (e) { wrongPin = e.message; }
   check('a manifest that does not match the pin is refused', /pin/.test(wrongPin || ''));
 
-  const adapter = await bootstrap(packageUrl, manifestSha256);
+  const { adapter, manifest } = await bootstrap(packageUrl, manifestSha256);
   check('the adapter loads from verified bytes', typeof adapter.createCompiler === 'function', { version: adapter.ADAPTER_VERSION });
   await adapter.removePackage(cacheName);
 
@@ -76,7 +76,10 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
   check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
 
   // LLVM-12: hosted C on the WASI console, run in its own Worker (packs that declare it).
-  if (wasiFixture && (await (await fetch(new URL('manifest.json', packageUrl))).json()).targets?.['wasm32-wasi-console']) {
+  let libcxx;
+  const wasi = manifest.targets?.['wasm32-wasi-console'];
+  if (wasi) {
+    if (!wasiFixture) throw new Error('missing WASI fixture');
     const wasiCompiler = adapter.createCompiler({ cacheName, manifestSha256 });
     const built = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O2', units: ['main.c', 'stats.c'],
       exports: [], files: wasiFixture });
@@ -87,6 +90,20 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
       built.ok && r?.exitCode === 42 && r.stdout.startsWith('sorted: -7 3 3 19 42 100\n') &&
       streamed.filter(([fd]) => fd === 1).map(([, t]) => t).join('') === r.stdout && r.stderr === 'done\n',
       { exitCode: r?.exitCode, error: r?.error, log: built.ok ? undefined : built.log });
+    if (wasi.libcxx) {
+      const { LIBCXX_FILES, libcxxRequest, matchesWords } = await import('./wasi-libcxx-cases.mjs');
+      const files = Object.fromEntries(await Promise.all(LIBCXX_FILES.map(async (p) => {
+        const response = await fetch(`/fixtures/wasi-libcxx/${p}`);
+        if (!response.ok) throw new Error(`fixture ${p}: HTTP ${response.status}`);
+        return [p, await response.text()];
+      })));
+      const program = await wasiCompiler.compile(libcxxRequest(files));
+      const result = program.ok ? await adapter.runWasiInWorker(program.artifact).result.catch((e) => ({ error: e.message })) : null;
+      libcxx = { pass: program.ok && matchesWords(result, 7), sha256: program.sha256, exitCode: result?.exitCode,
+        peakMemoryBytes: program.memory.peakBytes, artifactBytes: program.artifact?.byteLength ?? 0 };
+      check('libc++ multi-file program runs in a Worker with sorted words and exit 42', libcxx.pass,
+        { ...libcxx, result, log: program.ok ? undefined : program.log?.slice(0, 3000) });
+    }
     const loop = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O0', units: ['loop.c'], exports: [],
       files: { 'loop.c': '#include <stdio.h>\nint main(void){ puts(\"started\"); fflush(stdout); for(volatile int i=1;i;) {} return 0; }\n' } });
     const seen = [];
@@ -100,5 +117,5 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
 
   await adapter.removePackage(cacheName);
   check('remove deletes it', !(await adapter.inspectPackage(cacheName)).installed);
-  return { pass: checks.every((c) => c.pass), checks };
+  return { pass: checks.every((c) => c.pass), checks, libcxx };
 }
