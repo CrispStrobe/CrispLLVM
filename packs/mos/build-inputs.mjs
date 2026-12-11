@@ -12,7 +12,10 @@ git('init', '-q', 'src');
 git('-C', 'src', 'sparse-checkout', 'init', '--cone');
 git('-C', 'src', 'sparse-checkout', 'set', 'llvm', 'clang', 'lld', 'cmake',
   'third-party', 'libunwind/include', 'libc', 'compiler-rt/lib/builtins');
-git('-C', 'src', 'fetch', '-q', '--depth=1', compiler.repository, compiler.commit);
+// VersionFromVCS falls back to the absolute source directory without an
+// origin. That embeds mktemp's random path even with -ffile-prefix-map.
+git('-C', 'src', 'remote', 'add', 'origin', compiler.repository);
+git('-C', 'src', 'fetch', '-q', '--depth=1', 'origin', compiler.commit);
 git('-C', 'src', 'checkout', '-q', '--detach', 'FETCH_HEAD');
 const source = verifyGit(compiler, 'src');
 assert.ok(source.ok, source.why);

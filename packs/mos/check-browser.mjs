@@ -5,13 +5,16 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { target, modes, runtimeMembers } from './compiler.mjs';
 import { bootEater } from './eater.mjs';
 
 const digest = b => createHash('sha256').update(b).digest('hex');
 const read = p => readFileSync(p, 'utf8');
-const reportPath = '.cache/mos-browser.json';
+const engine = process.argv[2] || 'chromium';
+const engines = { chromium, firefox, webkit };
+assert.ok(Object.hasOwn(engines, engine), 'expected chromium, firefox or webkit');
+const reportPath = engine === 'chromium' ? '.cache/mos-browser.json' : '.cache/mos-browser-' + engine + '.json';
 rmSync(reportPath, { force: true });
 const pending = '.cache/mos-staging', candidate = '.cache/mos-candidate';
 for (const dir of [pending, candidate]) rmSync(dir, { recursive: true, force: true });
@@ -67,10 +70,15 @@ stage('client/packs/mos/profile.mjs', [
   '',
 ].join('\n'));
 stage('LICENSE', readFileSync('LICENSE'));
-stage('NOTICE', readFileSync('NOTICE'));
+stage('NOTICE', read('NOTICE') + '\nLLVM-MOS SDK Eater startup (reset.S, serial.S, systick.S)\n' +
+  'Copyright (c) 2023 Rhys Weatherley\nSee pack/notices/SDK-LICENSE.\n');
 stage('inputs.json', readFileSync('packs/mos/inputs.json'));
 stage('README.md', readFileSync('packs/mos/README.md'));
+const lock = JSON.parse(read('lock/inputs.json'));
 const inventory = { schema: 'crispllvm-mos-candidate/1', target, manifestSha256: pin,
+  build: { container: lock.containers.build, ninja: lock.tools.ninja,
+    recipe: Object.fromEntries(['build-inputs.mjs', 'build-wasm.sh', 'qualify.mjs', 'check-browser.mjs']
+      .map(name => [name, digest(readFileSync('packs/mos/' + name))])) },
   tools: ['clang.wasm', 'lld.wasm', 'clang.mjs', 'lld.mjs'],
   notices: { compiler: 'notices/LLVM-MOS-LICENSE.TXT',
     host: ['notices/EMSCRIPTEN-LICENSE.txt', 'notices/MUSL-COPYRIGHT.txt'],
@@ -78,7 +86,13 @@ const inventory = { schema: 'crispllvm-mos-candidate/1', target, manifestSha256:
   sdkRuntime: runtimeMembers(sdk).filter(p => p !== 'halt.S.o'),
   localRuntime: ['halt.S.o'], modes };
 stage('inventory.json', JSON.stringify(inventory, null, 2) + '\n');
+if (engine !== 'chromium') {
+  const first = JSON.parse(read('.cache/mos-browser.json'));
+  assert.ok(first.pass && first.engine === 'chromium', 'run Chromium first');
+  assert.equal(first.inventorySha256, sums.get('inventory.json'));
+}
 const sumsText = [...sums.keys()].sort().map(k => sums.get(k) + '  ' + k + '\n').join('');
+if (engine !== 'chromium') assert.equal(digest(sumsText), JSON.parse(read('.cache/mos-browser.json')).checksumsSha256);
 writeFileSync(join(pending, 'SHA256SUMS'), sumsText);
 // Only the test app shell is cached by the harness. This permits a real
 // offline page reload and fresh Worker import, without giving the service
@@ -109,7 +123,7 @@ const server = createServer(({ url }, res) => {
   }
   res.writeHead(404).end();
 });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const browser = await engines[engine].launch({ executablePath: process.env[engine.toUpperCase() + '_PATH'] });
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const context = await browser.newContext();
@@ -185,7 +199,8 @@ try {
     return entry;
   });
   const report = { schema: 'crispllvm-mos-browser/1', compiler: compiler.commit, sdk: sdk.commit,
-    browser: browser.version(), record, cases, recovered, inventorySha256: digest(sumsText), pass: true };
+    engine, browser: browser.version(), record, cases, recovered,
+    inventorySha256: sums.get('inventory.json'), checksumsSha256: digest(sumsText), pass: true };
   renameSync(pending, candidate);
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {

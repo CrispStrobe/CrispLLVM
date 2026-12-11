@@ -81,14 +81,20 @@ length from the main lock. The pinned Emscripten container builds the LLVM
 24 fork’s own TableGen binaries before the WebAssembly Clang and LLD build.
 ClangIR is disabled because its MLIR dependency is unnecessary here.
 
-To reproduce the two jobs, run `packs/mos/build-wasm.sh` in the locked
-container at the repository root. Copy the resulting `mos-wasm/` directory
+Two independent build slots use separate cache keys. The build pins the VCS
+repository and revision in both version strings, checks for temporary paths
+in the tools and compares every file in the two output trees before use.
+To reproduce, run `packs/mos/build-wasm.sh` in two clean checkouts inside the
+locked container and compare the resulting trees with `diff -qr`. Copy one
+of the identical `mos-wasm/` directories
 to the root of the Linux reference checkout, run the native gate above,
-then run the following commands with Chromium dependencies installed.
+then run the following commands with the browser dependencies installed.
 
 ```sh
-npx playwright install chromium
-node packs/mos/check-browser.mjs
+npx playwright install chromium firefox webkit
+node packs/mos/check-browser.mjs chromium
+node packs/mos/check-browser.mjs firefox
+node packs/mos/check-browser.mjs webkit
 ```
 
 [check-browser.mjs](check-browser.mjs) builds a test-only manifest and stages a matching browser client.
@@ -112,7 +118,9 @@ The browser job uploads `mos-eater-development` after verification. Check
 `sha256sum -c SHA256SUMS` in the extracted directory. Its checksums cover
 the client, the package, input identities and license notices.
 `inventory.json` identifies the runtime components and build modes.
-The browser comparison report also records the hash of `SHA256SUMS`.
+Each comparison report records the hashes of `inventory.json` and
+`SHA256SUMS` separately. Firefox and WebKit require the same staged bytes
+as the Chromium run. The workflow uploads the candidate after all three pass.
 The generated `profile.mjs` binds the client to that exact manifest.
 
 Serve the extracted directory from localhost or HTTPS. The following example
@@ -147,5 +155,5 @@ executable is distributed in the candidate.
 
 Only two fixed C file names and a project header are supported. Native Clang and LLD still come from the
 verified oracle, and all target objects and archives are built from the
-selected sources. Source-built native compilers, repeat builds, production
-inventory, broader browser coverage and Brickwright admission remain open.
+selected sources. Source-built native compilers, production inventory,
+native Safari and mobile browser coverage and Brickwright admission remain open.

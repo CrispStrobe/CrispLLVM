@@ -8,6 +8,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 node "$here/build-inputs.mjs"
+repository="$(git -C src remote get-url origin)"
+revision="$(git -C src rev-parse HEAD)"
 python3 -m zipfile -e ninja-linux.zip tools
 chmod +x tools/ninja
 export PATH="$work/tools:$PATH"
@@ -15,6 +17,7 @@ export PATH="$work/tools:$PATH"
 common=(
   -S "$work/src/llvm" -G Ninja
   -DCMAKE_BUILD_TYPE=MinSizeRel
+  -DLLVM_FORCE_VC_REPOSITORY="$repository" -DLLVM_FORCE_VC_REVISION="$revision"
   -DLLVM_ENABLE_PROJECTS="clang;lld"
   -DLLVM_TARGETS_TO_BUILD= -DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=MOS
   -DLLVM_DEFAULT_TARGET_TRIPLE=mos
@@ -62,5 +65,13 @@ em_root="$(dirname "$(command -v emcc)")"
 cp src/llvm/LICENSE.TXT "$out/notices/LLVM-MOS-LICENSE.TXT"
 cp "$em_root/LICENSE" "$out/notices/EMSCRIPTEN-LICENSE.txt"
 cp "$em_root/system/lib/libc/musl/COPYRIGHT" "$out/notices/MUSL-COPYRIGHT.txt"
-git -C src rev-parse HEAD > "$out/revision.txt"
+printf '%s\n' "$revision" > "$out/revision.txt"
+for tool in clang lld; do
+  grep -aFq "$repository" "$out/$tool.wasm"
+  grep -aFq "$revision" "$out/$tool.wasm"
+done
+if grep -aFq "$work" "$out/"*.wasm "$out/"*.mjs; then
+  echo "temporary build directory leaked into MOS payload" >&2
+  exit 1
+fi
 (cd "$out" && sha256sum *.wasm *.mjs)

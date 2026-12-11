@@ -15,6 +15,10 @@ concurrency:
 
 jobs:
   tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [a, b]
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     container:
@@ -28,12 +32,12 @@ jobs:
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: mos-wasm
-          key: mos-wasm-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+          key: mos-wasm-${{ matrix.slot }}-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: packs/mos/build-wasm.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mos-wasm-tools
+          name: mos-wasm-tools-${{ matrix.slot }}
           path: mos-wasm
           retention-days: 7
           if-no-files-found: error
@@ -41,7 +45,7 @@ jobs:
   offline:
     needs: tools
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -51,19 +55,32 @@ jobs:
           node-version: 22.12.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: mos-wasm-tools
+          name: mos-wasm-tools-a
           path: mos-wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mos-wasm-tools-b
+          path: repeat
+      - name: Compare both independent toolchains
+        run: |
+          diff -qr mos-wasm repeat
+          mkdir -p .cache
+          (cd mos-wasm && sha256sum *.wasm *.mjs revision.txt notices/*) | tee .cache/mos-tools.sha256
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test packs/mos/*.test.mjs
       - run: node packs/mos/qualify.mjs
-      - run: npx playwright install chromium
-      - run: node packs/mos/check-browser.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node packs/mos/check-browser.mjs chromium
+      - run: node packs/mos/check-browser.mjs firefox
+      - run: node packs/mos/check-browser.mjs webkit
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mos-eater-browser-comparison
           path: |
             .cache/mos-reference.json
-            .cache/mos-browser.json
+            .cache/mos-browser*.json
+            .cache/mos-tools.sha256
           if-no-files-found: error
       - name: Verify the exact staged client and compiler payload
         run: cd .cache/mos-candidate && sha256sum -c SHA256SUMS
