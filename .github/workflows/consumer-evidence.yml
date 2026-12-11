@@ -1,0 +1,122 @@
+name: LLVM-08 release evidence
+
+# The v0.3.0 tag predates the hosted BASIC probe. Run on the published
+# archive only after Pages has mirrored it. A manual rerun is also possible.
+on:
+  workflow_run:
+    workflows: [pages]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llvm08-v0.3.0
+  cancel-in-progress: false
+
+env:
+  PACK_SHA256: 527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b
+
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'CrispStrobe/CrispLLVM' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - name: Check the published archive and its Pages mirror
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A later Pages deployment must not replace v0.3.0 evidence.
+          gh release view v0.3.0 --json assets --jq '.assets[].name' > assets.txt
+          if grep -qx crisplib.json assets.txt && grep -qx crispbasic.json assets.txt && grep -qx crisplogo.json assets.txt; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh release download v0.3.0 -D dl -p 'SHA256SUMS' -p 'manifest.json' -p '*.tar.gz' -p 'NOTES.md'
+          (cd dl && sha256sum -c SHA256SUMS)
+          echo "$PACK_SHA256  dl/manifest.json" | sha256sum -c -
+          mkdir pkg evidence
+          tar -xzf dl/crispllvm-wasm-minimal-0.3.0.tar.gz -C pkg
+          cmp dl/manifest.json pkg/manifest.json
+          tar -xzf dl/qualification-reports-0.3.0.tar.gz -C dl
+          node tests/consumers/verify-release.mjs dl
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.release.outputs.done != 'true'
+        with:
+          repository: CrispStrobe/CrispLib
+          ref: 299575392106af5ddc13319bd00033cd95522065
+          path: consumers/CrispLib
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.release.outputs.done != 'true'
+        with:
+          repository: CrispStrobe/CrispLogo
+          ref: dec2508e6e8c3096f70c847ed3d27351fb697e4a
+          path: consumers/CrispLogo
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.release.outputs.done != 'true'
+        with:
+          repository: CrispStrobe/crispbasic
+          ref: ea1bcb14638a647c337194be4b7d02694b21e1df
+          path: consumers/crispbasic
+          persist-credentials: false
+      - name: Run the three probes on release bytes
+        if: steps.release.outputs.done != 'true'
+        run: |
+          set -euo pipefail
+          logo=consumers/CrispLogo/docs/qualification/receipts/2026-12-05-logoc-linux/logoc-linux-x86_64.zip
+          echo "dc5c7f6e75340bdde34c3aee880561dbe2b8432cd6e38edd6ef7e4a8c80518f5  $logo" | sha256sum -c -
+          unzip -p "$logo" logoc > logoc
+          echo "4b87a5900a4f62b1eec51a856ae4fac81742f0c95970941ba35a1bc9a74d3e6c  logoc" | sha256sum -c -
+          chmod +x logoc
+          node tests/consumers/crisplib-cases.mjs consumers/CrispLib pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplib.json
+          node tests/consumers/crisplogo-cases.mjs consumers/CrispLogo ./logoc pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplogo.json
+          node tests/consumers/crispbasic-cases.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic.json
+          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" 0.3.0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.release.outputs.done != 'true'
+        with:
+          name: llvm08-v0.3.0
+          path: evidence/*.json
+          if-no-files-found: error
+    outputs:
+      done: ${{ steps.release.outputs.done }}
+
+  attach:
+    needs: qualify
+    if: needs.qualify.outputs.done != 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: llvm08-v0.3.0
+          path: evidence
+      - name: Attach verified reports without replacing existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view v0.3.0 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > assets.txt
+          for name in crisplib crispbasic crisplogo; do
+            file="evidence/$name.json"
+            jq -e --arg pin "$PACK_SHA256" '.pass == true and .package == "0.3.0" and .manifestSha256 == $pin' "$file"
+            if ! grep -qx "$name.json" assets.txt; then
+              gh release upload v0.3.0 "$file" -R "$GITHUB_REPOSITORY"
+            fi
+          done
