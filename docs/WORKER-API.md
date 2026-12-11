@@ -179,6 +179,8 @@ Moving the cursor alone leaves the source digest unchanged.
 Adapter 0.8.0 uses the installed Clang to resolve project symbols. Check
 `(await compiler.capabilities()).operations?.includes('definition')` first.
 The cursor must be in a source file listed in `units`. Headers can be destinations.
+The [21 shared cases](../tests/navigation-cases.mjs) run under Node and in
+the installed browser Worker, including static members and mixed C and C++ linkage.
 
 ```js
 const query = {
