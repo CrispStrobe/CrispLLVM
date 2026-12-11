@@ -68,6 +68,23 @@
       "commit": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
       "license": "MIT",
       "use": "RV32 console machine for riscv32-console qualification (the commit Brickwright pins in vendor-pins.json)"
+    },
+    "labwired-wasm": {
+      "source": "labwired-core@fa992f357df88dbd50057a31f13dbcc0835a95cd",
+      "license": "MIT",
+      "use": "STM32F103 engine for stm32f103-console qualification: the artifact and sha256 Brickwright's scripts/sync-labwired-wasm.mjs pins",
+      "files": {
+        "labwired_wasm.js": {
+          "url": "https://github.com/CrispStrobe/bw-board/releases/download/labwired-wasm-fa992f35/web-labwired_wasm.js",
+          "bytes": 160223,
+          "sha256": "ff84640cceb4aa6557e95dd0c8df60ea01af5f0d3e8c3e4d7ff7343327cc94dc"
+        },
+        "labwired_wasm_bg.wasm": {
+          "url": "https://github.com/CrispStrobe/bw-board/releases/download/labwired-wasm-fa992f35/web-labwired_wasm_bg.wasm",
+          "bytes": 19614873,
+          "sha256": "0071c27197830e6d1fab2be32297c69ab450405cf893036f29977796aaa5648e"
+        }
+      }
     }
   },
   "actions": {

@@ -6,7 +6,7 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.4.0';
+export const ADAPTER_VERSION = '0.5.0';
 
 // Request bounds enforced before any tool runs. Wall-clock time is enforced by
 // the host (packages/worker), which terminates the Worker; linear memory is
@@ -247,6 +247,12 @@ export const TARGETS = {
     lld: ['-m', 'wasm32', '-L/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1',
       '/runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o'],
     lldAfter: ['-lsetjmp', '-lc', '/runtime/wasm32-wasi-console/lib/libclang_rt.builtins-wasm32.a'],
+    // LLVM-12 C++: the language without exceptions, RTTI or a C++ standard library;
+    // CrispLLVM's cxxrt supplies allocation and the virtual-call traps.
+    cxx: {
+      flags: ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'],
+      lldBefore: ['/runtime/wasm32-wasi-console/lib/libcxxrt-lite.a'],
+    },
     output: 'out.wasm',
     exports: false,
     runtime: 'wasm32-wasi-console',
@@ -264,9 +270,45 @@ export const TARGETS = {
     runtime: 'atmega328p-console',
     image: 'ihex',
   },
+  // LLVM-06: STM32F103C8 (Cortex-M3, soft float), USART1 console, run on LabWired.
+  'stm32f103-console': {
+    clang: ['--target=thumbv7m-none-eabi', '-mcpu=cortex-m3', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/stm32f103-console/include'],
+    linker: 'ld.lld',
+    // 4-byte segment alignment: no 64 KiB file padding between flash and SRAM segments.
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/stm32f103-console/link.ld', '/runtime/stm32f103-console/crt0.o'],
+    lldAfter: ['/runtime/stm32f103-console/libbwconsole.a', '/runtime/stm32f103-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'stm32f103-console',
+    // LLVM-14: DWARF for LabWired's source breakpoints, stepping and variables.
+    debugInfo: true,
+  },
 };
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
+export const CXX_UNIT = /\.(cpp|cc)$/;
+// LLVM-13: 'check' (syntax and semantic diagnostics, no output) and 'complete'
+// (code completion at a position) use the build's own target flags and headers.
+export const OPERATIONS = ['build', 'check', 'complete'];
+export const MAX_COMPLETION_ITEMS = 500;
+
+// One "COMPLETION: name : [#ret#]name(<#a#>, <#b#>)" line from clang's
+// -code-completion-at into {name, signature, returnType, params, kind}.
+export function parseCompletion(line) {
+  const m = /^COMPLETION: (\S+)(?: : (.*))?$/.exec(line);
+  if (!m) return null;
+  const text = m[2] || '';
+  const returnType = /^\[#([^#]*)#\]/.exec(text)?.[1] ?? null;
+  const params = [...text.matchAll(/<#([^#]*)#>/g)].map((p) => p[1]);
+  const signature = text.replace(/\[#([^#]*)#\]/g, '$1 ').replace(/<#([^#]*)#>/g, '$1').replace(/\{#|#\}/g, '').trim() || m[1];
+  const kind = m[1] === 'Pattern' ? 'pattern' : /\(/.test(text) ? 'function' : returnType ? 'variable' : 'macro';
+  return { name: m[1] === 'Pattern' ? signature : m[1], signature, returnType, params, kind };
+}
+export const objectName = (unit) => unit.replace(/\.(c|cpp|cc)$/, '.o');
+// A debug build names its sources relative to one fixed directory, so the DWARF
+// is the same wherever it was compiled (and LabWired matches 'main.c' to it).
+export const DEBUG_FLAGS = ['-g', '-fdebug-compilation-dir=/src'];
 const OPT = new Set(OPT_LEVELS);
 
 const byteLength = (v) => (typeof v === 'string' ? new TextEncoder().encode(v).byteLength : v && v.byteLength);
@@ -294,11 +336,30 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (!Array.isArray(req.units) || req.units.length === 0) errs.push('units must name at least one source');
   for (const u of req.units || []) {
     if (!names.includes(u)) errs.push(`unit ${u} is not in files`);
-    if (!/\.c$/.test(u)) errs.push(`unit ${u} is not a .c file`);
+    const cxx = TARGETS[req.target]?.cxx;
+    if (!(/\.c$/.test(u) || (cxx && CXX_UNIT.test(u)))) errs.push(cxx ? `unit ${u} is not a .c, .cpp or .cc file` : `unit ${u} is not a .c file`);
   }
   for (const e of req.exports || []) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(e)) errs.push(`bad export ${e}`);
   if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
     errs.push(`${req.target} runs main(); it takes no exports`);
+  }
+  const objectNames = (req.units || []).map(objectName);
+  if (new Set(objectNames).size !== objectNames.length) errs.push('two units would compile to the same object file');
+  if (req.includeDirs !== undefined) {
+    if (!Array.isArray(req.includeDirs) || req.includeDirs.length > 16) errs.push('includeDirs must be an array of at most 16 directories');
+    else for (const d of req.includeDirs) if (typeof d !== 'string' || !SAFE_PATH.test(d)) errs.push(`unsafe include directory ${d}`);
+  }
+  if (req.operation !== undefined && !OPERATIONS.includes(req.operation)) errs.push(`unknown operation ${req.operation}`);
+  if (req.operation === 'complete') {
+    const at = req.at || {};
+    if (!names.includes(at.file) || !(/\.c$/.test(at.file) || CXX_UNIT.test(at.file))) errs.push('complete needs at.file: a .c/.cpp/.cc file in files');
+    if (!Number.isInteger(at.line) || at.line < 1 || !Number.isInteger(at.column) || at.column < 1) {
+      errs.push('complete needs at.line and at.column (1-based integers)');
+    }
+  }
+  if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
+  if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
+    errs.push(`${req.target} has no qualified debug information`);
   }
   return errs;
 }
@@ -311,7 +372,9 @@ export async function requestDigest(req) {
     const v = req.files[p];
     return [p, await sha256Hex(typeof v === 'string' ? enc.encode(v) : v)];
   }));
-  const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [], files });
+  // debug is recorded only when set, so digests of earlier requests are unchanged.
+  const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [],
+    ...(req.debug ? { debug: true } : {}), ...(req.includeDirs?.length ? { includeDirs: req.includeDirs } : {}), files });
   return sha256Hex(enc.encode(canonical));
 }
 
@@ -353,14 +416,35 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   const logs = [];
   const diagnostics = [];
   const timings = { compile: [], link: null };
+  if (req.operation === 'check' || req.operation === 'complete') {
+    const complete = req.operation === 'complete';
+    const items = [];
+    for (const unit of complete ? [req.at.file] : req.units) {
+      const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource',
+        '-fno-color-diagnostics', ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, '-fsyntax-only',
+        ...(complete ? ['-Xclang', `-code-completion-at=${unit}:${req.at.line}:${req.at.column}`, '-Xclang', '-code-completion-macros'] : []),
+        unit];
+      const r = await invoke('clang', args, inputs, [], unit);
+      logs.push(`$ clang ${args.join(' ')}\n${r.stderr}[exit ${r.exitCode}]`);
+      timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
+      diagnostics.push(...parseDiagnostics('compile', r.stderr));
+      if (r.aborted) diagnostics.push({ stage: 'compile', severity: 'error', code: 'tool-abort', file: unit, message: 'clang aborted' });
+      if (complete) for (const line of r.stdout.split('\n')) { const item = parseCompletion(line); if (item) items.push(item); }
+    }
+    const truncated = items.length > MAX_COMPLETION_ITEMS;
+    return { ok: !diagnostics.some((d) => d.severity === 'error'), stage: req.operation, operation: req.operation, artifact: null,
+      sha256: null, ...(complete ? { items: items.slice(0, MAX_COMPLETION_ITEMS), truncated, at: req.at } : {}),
+      request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics, engineRetries,
+      timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION };
+  }
   const objects = {};
   const objectToSource = {};
   let compileFailed = false;
 
   for (const unit of req.units) {
-    const obj = unit.replace(/\.c$/, '.o');
-    const args = [...target.clang, '-resource-dir', '/resource', '-fno-color-diagnostics',
-      req.opt, '-c', unit, '-o', obj];
+    const obj = objectName(unit);
+    const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource', '-fno-color-diagnostics',
+      ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
     timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
@@ -383,7 +467,8 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
-    ...Object.keys(objects), ...target.lldAfter, '-o', target.output];
+    ...Object.keys(objects), ...(req.units.some((u) => CXX_UNIT.test(u)) ? target.cxx.lldBefore : []), ...target.lldAfter,
+    '-o', target.output];
   const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
   logs.push(`$ ${target.linker} ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
   timings.link = { instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes };

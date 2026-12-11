@@ -2,13 +2,13 @@
 // Run the LLVM-01 cases against a package under Node, and against the native
 // reference toolchain built from the same source revision.
 //   node tests/node-qualify.mjs <pkgDir> [--native <nativeDir>] [--report <file>]
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadPackage } from '../packages/core/package-loader.mjs';
-import { buildProject, sha256Hex, TARGETS } from '../packages/core/llvm-core.mjs';
+import { buildProject, sha256Hex, TARGETS, DEBUG_FLAGS, CXX_UNIT, objectName } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { qualify, FIXTURE_FILES } from './cases.mjs';
 
@@ -27,6 +27,10 @@ const tc = await loadPackage(manifest, {
 });
 const wasmHosted = await qualify({ fixture, compile: (r) => buildProject(tc, r), run: runExport });
 const report = { host: `node ${process.version}`, package: manifest.version, loadMs: tc.loadMs, wasmHosted };
+// LLVM-13: completion and checking through the same compiler and target headers.
+const { qualifyAnalyze } = await import('./analyze-cases.mjs');
+const analyze = await qualifyAnalyze({ compile: (r) => buildProject(tc, r), targets: Object.keys(manifest.targets || {}) });
+report.analyze = analyze;
 
 // LLVM-05: only for packs that declare the riscv32-console target.
 const hasRv32 = Boolean(manifest.targets && manifest.targets['riscv32-console']);
@@ -45,12 +49,21 @@ if (hasRv32) {
 // LLVM-12: only for packs that declare the wasm32-wasi-console target.
 const hasWasi = Boolean(manifest.targets && manifest.targets['wasm32-wasi-console']);
 let wasiResult = null;
+let cxxResult = null;
+let cxxFixture = null;
 let wasiFixture = null;
 if (hasWasi) {
   const { qualifyWasi, WASI_FILES } = await import('./wasi-cases.mjs');
   wasiFixture = Object.fromEntries(WASI_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi', f), 'utf8')]));
   wasiResult = await qualifyWasi({ fixture: wasiFixture, compile: (r) => buildProject(tc, r) });
   report.wasi = wasiResult;
+  // LLVM-12 C++ on the same profile, where the pack carries its runtime.
+  if (manifest.files.some((f) => f.path === 'runtime/wasm32-wasi-console/lib/libcxxrt-lite.a')) {
+    const { qualifyWasiCxx, CXX_FILES } = await import('./wasi-cxx-cases.mjs');
+    cxxFixture = Object.fromEntries(CXX_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi-cxx', f), 'utf8')]));
+    cxxResult = await qualifyWasiCxx({ fixture: cxxFixture, compile: (r) => buildProject(tc, r) });
+    report.cxx = cxxResult;
+  }
 }
 // LLVM-07: only for packs that declare the atmega328p-console target.
 const hasAvr = Boolean(manifest.targets && manifest.targets['atmega328p-console']);
@@ -65,6 +78,19 @@ if (hasAvr) {
   report.avr = avrResult;
 }
 
+// LLVM-06: only for packs that declare the stm32f103-console target (LabWired engine: LABWIRED_WASM).
+const hasStm32 = Boolean(manifest.targets && manifest.targets['stm32f103-console']);
+let stm32Result = null;
+let stm32Fixture = null;
+let runStm32Elf = null;
+if (hasStm32) {
+  const { qualifyStm32, STM32_FILES } = await import('./stm32-cases.mjs');
+  ({ runStm32Elf } = await import('./stm32-runner.mjs'));
+  stm32Fixture = Object.fromEntries(STM32_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/stm32', f), 'utf8')]));
+  stm32Result = await qualifyStm32({ fixture: stm32Fixture, compile: (r) => buildProject(tc, r) });
+  report.stm32 = stm32Result;
+}
+
 // Native reference: identical driver arguments, real subprocesses.
 async function nativeBuild(req) {
   const dir = mkdtempSync(join(tmpdir(), 'crispllvm-native-'));
@@ -74,16 +100,23 @@ async function nativeBuild(req) {
     // Same profile arguments; /runtime/ is the native build's runtime directory.
     // Also inside options: --sysroot=/runtime/..., -L/runtime/...
     const mapRuntime = (args) => args.map((a) => a.replace(/^(--sysroot=|-L|)\/runtime\//, `$1${join(nativeDir, 'runtime')}/`));
+    // A debug build records header paths: name them as the browser host does.
+    const resourceDir = join(nativeDir, 'lib/clang', readdirSync(join(nativeDir, 'lib/clang'))[0]);
+    const debugArgs = req.debug ? [...DEBUG_FLAGS, `-fdebug-prefix-map=${join(nativeDir, 'runtime')}=/runtime`,
+      `-fdebug-prefix-map=${resourceDir}=/resource`] : [];
     const objs = [];
     for (const u of req.units) {
-      const o = u.replace(/\.c$/, '.o');
-      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), '-fno-color-diagnostics', req.opt, '-c', u, '-o', o],
+      const o = objectName(u);
+      execFileSync(join(nativeDir, 'bin/clang'), [...mapRuntime(target.clang), ...(CXX_UNIT.test(u) ? target.cxx.flags : []),
+        ...(req.includeDirs || []).map((d) => `-I${d}`),
+        '-fno-color-diagnostics', req.opt, ...debugArgs, '-c', u, '-o', o],
         { cwd: dir, stdio: 'pipe' });
       objs.push(o);
     }
     const linker = target.linker === 'wasm-ld' ? 'wasm-ld' : 'ld.lld';
     execFileSync(join(nativeDir, 'bin/lld'), ['-flavor', linker === 'wasm-ld' ? 'wasm' : 'gnu', ...mapRuntime(target.lld),
-      ...req.exports.map((e) => `--export=${e}`), ...objs, ...mapRuntime(target.lldAfter), '-o', target.output],
+      ...req.exports.map((e) => `--export=${e}`), ...objs,
+      ...(req.units.some((u) => CXX_UNIT.test(u)) ? mapRuntime(target.cxx.lldBefore) : []), ...mapRuntime(target.lldAfter), '-o', target.output],
       { cwd: dir, stdio: 'pipe' });
     const artifact = new Uint8Array(readFileSync(join(dir, target.output)));
     return { ok: true, artifact, sha256: await sha256Hex(artifact), diagnostics: [] };
@@ -93,7 +126,8 @@ async function nativeBuild(req) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-let pass = wasmHosted.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass);
+let pass = wasmHosted.pass && analyze.pass && (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
+  (!stm32Result || stm32Result.pass) && (!cxxResult || cxxResult.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
   const native = { checks: [], artifacts: {} };
@@ -139,6 +173,21 @@ if (nativeDir) {
       }
     }
   }
+  if (cxxResult) {
+    const edited = { ...cxxFixture, 'shapes.h': cxxFixture['shapes.h'].replace('#define SCALE 9', '#define SCALE 12') };
+    for (const optLevel of ['-O0', '-O2']) {
+      for (const [label, files, want] of [['original', cxxFixture, 42], ['header-edited', edited, 48]]) {
+        const key = `${label}${optLevel}`;
+        const r = await nativeBuild({ target: 'wasm32-wasi-console', opt: optLevel, units: ['main.cpp', 'shapes.cpp', 'legacy.c'],
+          exports: [], files });
+        const { runWasiConsole } = await import('../packages/runner/wasi-console.mjs');
+        const run = r.ok ? await runWasiConsole(r.artifact) : null;
+        native.checks.push({ name: `native c++ ${key} exits ${want}`, pass: run?.exitCode === want, exitCode: run?.exitCode, log: r.log });
+        native.checks.push({ name: `native c++ ${key} bytes identical to wasm-hosted`,
+          pass: r.sha256 === cxxResult.artifacts[key], native: r.sha256, wasmHosted: cxxResult.artifacts[key] });
+      }
+    }
+  }
   if (hasAvr) {
     const { elfToIntelHex } = await import('../packages/core/llvm-core.mjs');
     const edited = { ...avrFixture, 'calc.h': avrFixture['calc.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
@@ -153,6 +202,25 @@ if (nativeDir) {
       }
     }
   }
+  if (hasStm32) {
+    const edited = { ...stm32Fixture, 'calc.h': stm32Fixture['calc.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
+    for (const optLevel of ['-O0', '-O2']) {
+      for (const [label, files, want] of [['original', stm32Fixture, 42], ['header-edited', edited, 48]]) {
+        const key = `${label}${optLevel}`;
+        const r = await nativeBuild({ target: 'stm32f103-console', opt: optLevel, units: ['main.c', 'calc.c'], exports: [], files });
+        const run = r.ok ? await runStm32Elf(r.artifact) : null;
+        native.checks.push({ name: `native stm32 ${key} exits ${want}`, pass: run?.exitCode === want, exitCode: run?.exitCode, log: r.log });
+        native.checks.push({ name: `native stm32 ${key} bytes identical to wasm-hosted`,
+          pass: r.sha256 === stm32Result.artifacts[key], native: r.sha256, wasmHosted: stm32Result.artifacts[key] });
+      }
+    }
+  }
+  if (hasStm32) {
+    const r = await nativeBuild({ target: 'stm32f103-console', opt: '-O0', units: ['debug.c'], exports: [], debug: true,
+      files: { 'debug.c': stm32Fixture['debug.c'] } });
+    native.checks.push({ name: 'native stm32 debug-O0-g bytes identical to wasm-hosted (DWARF included)',
+      pass: r.ok && r.sha256 === stm32Result.artifacts['debug-O0-g'], native: r.sha256, wasmHosted: stm32Result.artifacts['debug-O0-g'], log: r.log });
+  }
   native.version = readFileSync(join(nativeDir, 'VERSION.txt'), 'utf8').trim();
   report.native = native;
   pass = pass && native.checks.every((c) => c.pass || c.informational);
@@ -161,6 +229,9 @@ if (nativeDir) {
 report.pass = pass;
 if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
 for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResult ? avrResult.checks : []), ...(wasiResult ? wasiResult.checks : []),
+  ...(stm32Result ? stm32Result.checks : []),
+  ...(cxxResult ? cxxResult.checks : []),
+  ...analyze.checks,
   ...(report.native ? report.native.checks : [])]) {
   console.log(`${c.pass ? 'PASS' : c.informational ? 'INFO' : 'FAIL'}  ${c.name}`);
   if (!c.pass && !c.informational) console.log(JSON.stringify(c, null, 2));

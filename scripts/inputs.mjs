@@ -4,6 +4,7 @@
 //   node scripts/inputs.mjs fetch    <cacheDir>   download missing inputs, verify all
 //   node scripts/inputs.mjs verify   <cacheDir>   verify only; never downloads
 //   node scripts/inputs.mjs selftest <cacheDir>   prove altered/truncated inputs are rejected
+//   node scripts/inputs.mjs harness  <dir>        download + verify test-only harness files (e.g. labwired-wasm)
 //   node scripts/inputs.mjs lint                  lock + workflow pinning rules
 //
 // Exit status is non-zero on any mismatch. Nothing outside the lock is fetched.
@@ -28,6 +29,13 @@ export function downloadables(lock) {
   return [...Object.entries(lock.sources), ...Object.entries(lock.tools)]
     .filter(([, e]) => e.kind !== 'git')
     .map(([name, e]) => ({ name, ...e }));
+}
+
+// Test-only files (harness entries with a files map): fetched by `harness`, never
+// part of a package or of the build cache key.
+export function harnessFiles(lock) {
+  return Object.entries(lock.harness || {}).filter(([, e]) => e && typeof e === 'object' && e.files)
+    .flatMap(([name, e]) => Object.entries(e.files).map(([file, f]) => ({ name: `${name}/${file}`, dir: name, file, ...f })));
 }
 
 // Git inputs: one commit, fetched alone and checked by commit AND tree hash
@@ -167,6 +175,10 @@ function cmdLint() {
     if (!/^[0-9a-f]{64}$/.test(e.sha256 || '')) problems.push(`${e.name}: sha256 missing or malformed`);
     if (!/^https:\/\//.test(e.url || '')) problems.push(`${e.name}: url must be https`);
   }
+  for (const e of harnessFiles(lock)) {
+    if (!/^[0-9a-f]{64}$/.test(e.sha256 || '')) problems.push(`${e.name}: sha256 missing or malformed`);
+    if (!/^https:\/\//.test(e.url || '')) problems.push(`${e.name}: url must be https`);
+  }
   for (const [name, s] of Object.entries(lock.sources)) {
     if (!/^[0-9a-f]{40}$/.test(s.commit || '')) problems.push(`${name}: full commit required`);
     if (s.kind === 'git') {
@@ -230,4 +242,17 @@ if (cmd === 'fetch') await cmdFetchOrVerify(arg || '.cache/inputs', true);
 else if (cmd === 'verify') await cmdFetchOrVerify(arg || '.cache/inputs', false);
 else if (cmd === 'selftest') await cmdSelftest(arg || '.cache/inputs');
 else if (cmd === 'lint') cmdLint();
+else if (cmd === 'harness') {
+  let bad = 0;
+  for (const e of harnessFiles(loadLock())) {
+    const dir = join(arg || '.cache/harness', e.dir);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, e.file);
+    let v = await verifyFile(e, path);
+    if (!v.ok) { rmSync(path, { force: true }); await download(e, path); v = await verifyFile(e, path); }
+    if (v.ok) console.log(`OK     ${e.name} sha256:${v.digest}`);
+    else { console.error(`REJECT ${e.name}: ${v.why}`); bad++; }
+  }
+  if (bad) process.exit(1);
+}
 else if (cmd) { console.error(`unknown command ${cmd}`); process.exit(2); }

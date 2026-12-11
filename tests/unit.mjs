@@ -2,7 +2,7 @@
 // Compiler-free unit checks for the adapter: diagnostics parsing, request
 // validation and the runner's refusals. Runs before any LLVM build exists.
 import assert from 'node:assert/strict';
-import { parseDiagnostics, validateRequest } from '../packages/core/llvm-core.mjs';
+import { parseDiagnostics, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
 import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
@@ -30,6 +30,26 @@ assert.ok(validateRequest({ ...ok, files: { '../a.c': '' }, units: ['../a.c'] })
 assert.ok(validateRequest({ ...ok, files: { '/abs.c': '' }, units: ['/abs.c'] }).some((e) => /unsafe/.test(e)));
 assert.ok(validateRequest({ ...ok, opt: '-O9' }).length);
 assert.ok(validateRequest({ ...ok, units: ['b.c'] }).length);
+// LLVM-14: debug only where the target qualifies it; a bare false/absent keeps old digests.
+assert.ok(validateRequest({ ...ok, debug: true }).some((e) => /no qualified debug information/.test(e)));
+assert.ok(validateRequest({ ...ok, debug: 'yes' }).some((e) => /true or false/.test(e)));
+const m3 = { target: 'stm32f103-console', opt: '-O0', units: ['a.c'], exports: [], files: { 'a.c': '' } };
+assert.deepEqual(validateRequest({ ...m3, debug: true }), []);
+assert.equal(await requestDigest({ ...m3, debug: false }), await requestDigest(m3));
+assert.notEqual(await requestDigest({ ...m3, debug: true }), await requestDigest(m3));
+// includeDirs: relative, no traversal; recorded in the digest only when non-empty.
+assert.deepEqual(validateRequest({ ...ok, includeDirs: ['include', 'vendor/x'] }), []);
+assert.ok(validateRequest({ ...ok, includeDirs: ['../etc'] }).some((e) => /unsafe include/.test(e)));
+assert.ok(validateRequest({ ...ok, includeDirs: ['/usr/include'] }).some((e) => /unsafe include/.test(e)));
+assert.equal(await requestDigest({ ...ok, includeDirs: [] }), await requestDigest(ok));
+assert.notEqual(await requestDigest({ ...ok, includeDirs: ['include'] }), await requestDigest(ok));
+// LLVM-12 C++: .cpp/.cc units only where the target has a C++ profile; object names must not collide.
+const wasi = { target: 'wasm32-wasi-console', opt: '-O0', units: ['a.cpp', 'b.cc', 'c.c'], exports: [],
+  files: { 'a.cpp': '', 'b.cc': '', 'c.c': '' } };
+assert.deepEqual(validateRequest(wasi), []);
+assert.ok(validateRequest({ ...ok, files: { 'a.cpp': '' }, units: ['a.cpp'] }).some((e) => /not a \.c file/.test(e)));
+assert.ok(validateRequest({ ...wasi, files: { 'a.cpp': '', 'a.c': '' }, units: ['a.cpp', 'a.c'] })
+  .some((e) => /same object file/.test(e)));
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
 assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
 assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);

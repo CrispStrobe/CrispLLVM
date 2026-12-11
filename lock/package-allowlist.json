@@ -37,7 +37,7 @@
     "compiler-rt-builtins": {
       "license": "Apache-2.0 WITH LLVM-exception",
       "notice": "notices/LLVM-LICENSE.TXT",
-      "comment": "compiler-rt lib/builtins GENERIC_SOURCES + riscv/mulsi3.S, save.S, restore.S from the pinned LLVM source; the LLVM exception covers object code embedded in generated programs; for AVR: avr_SOURCES without generic divmodsi4.c/udivmodsi4.c (wrong calling convention there)"
+      "comment": "compiler-rt lib/builtins GENERIC_SOURCES + riscv/mulsi3.S, save.S, restore.S from the pinned LLVM source; the LLVM exception covers object code embedded in generated programs; for AVR: avr_SOURCES without generic divmodsi4.c/udivmodsi4.c (wrong calling convention there); for STM32F103 (thumbv7m): arm_or_thumb2_base_SOURCES + arm_EABI_RT/CLIB_SOURCES, generic C dropped where arm/ assembly of the same name exists"
     },
     "crispllvm-atmega328p-console": {
       "license": "Apache-2.0",
@@ -48,6 +48,16 @@
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; with MIT (musl), BSD-2-Clause (cloudlibc) and CC0-1.0 (dlmalloc) portions",
       "notice": "runtime/wasm32-wasi-console/notices/",
       "comment": "wasi-libc wasi-sdk-34 (locked commit), built from source by the native reference Clang: crt1-command.o, libc.a, libm.a, headers"
+    },
+    "crispllvm-stm32f103-console": {
+      "license": "Apache-2.0",
+      "notice": "notices/CrispLLVM-LICENSE.txt",
+      "comment": "crt0.o, link.ld, bw_console.h, libbwconsole.a: original CrispLLVM code (runtime/stm32f103-console)"
+    },
+    "crispllvm-wasi-cxxrt": {
+      "license": "Apache-2.0",
+      "notice": "notices/CrispLLVM-LICENSE.txt",
+      "comment": "libcxxrt-lite.a: operator new/delete over wasi-libc malloc and the pure/deleted virtual traps for the C++ profile (runtime/wasm32-wasi-console/cxxrt.cpp, original CrispLLVM code)"
     }
   },
   "files": [
@@ -428,6 +438,41 @@
       "license": "Apache-2.0 WITH LLVM-exception AND Apache-2.0"
     },
     {
+      "path": "runtime/stm32f103-console/crt0.o",
+      "from": "native:runtime/stm32f103-console/crt0.o",
+      "inventory": "target-runtime",
+      "component": "crispllvm-stm32f103-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/stm32f103-console/link.ld",
+      "from": "native:runtime/stm32f103-console/link.ld",
+      "inventory": "target-runtime",
+      "component": "crispllvm-stm32f103-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/stm32f103-console/include/bw_console.h",
+      "from": "native:runtime/stm32f103-console/include/bw_console.h",
+      "inventory": "target-runtime",
+      "component": "crispllvm-stm32f103-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/stm32f103-console/libbwconsole.a",
+      "from": "native:runtime/stm32f103-console/libbwconsole.a",
+      "inventory": "target-runtime",
+      "component": "crispllvm-stm32f103-console",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "runtime/stm32f103-console/libclang_rt.builtins.a",
+      "from": "native:runtime/stm32f103-console/libclang_rt.builtins.a",
+      "inventory": "target-runtime",
+      "component": "compiler-rt-builtins",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
       "path": "runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o",
       "from": "native:runtime/wasm32-wasi-console/sysroot/lib/wasm32-wasip1/crt1-command.o",
       "inventory": "target-runtime",
@@ -461,6 +506,13 @@
       "inventory": "target-runtime",
       "component": "compiler-rt-builtins",
       "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/lib/libcxxrt-lite.a",
+      "from": "native:runtime/wasm32-wasi-console/lib/libcxxrt-lite.a",
+      "inventory": "target-runtime",
+      "component": "crispllvm-wasi-cxxrt",
+      "license": "Apache-2.0"
     },
     {
       "path": "runtime/wasm32-wasi-console/notices/WASI-LIBC-LICENSE",

@@ -27,6 +27,10 @@ ninja -C "$work/build" install
 # Only what the profile links, and every header.
 cp -r "$work/sysroot/include/wasm32-wasip1" "$out/sysroot/include/wasm32-wasip1"
 for f in crt1-command.o libc.a libm.a libsetjmp.a; do cp "$work/sysroot/lib/wasm32-wasip1/$f" "$out/sysroot/lib/wasm32-wasip1/$f"; done
+# LLVM-12 C++: allocation and virtual-call traps for C++ without exceptions/RTTI (CrispLLVM, original).
+"$bin/clang" --target=wasm32-wasip1 --sysroot="$out/sysroot" -O2 -std=c++20 -fno-exceptions -fno-rtti \
+  -ffile-prefix-map="$here/../runtime"=/runtime -c "$here/../runtime/wasm32-wasi-console/cxxrt.cpp" -o "$work/cxxrt.o"
+"$bin/llvm-ar" rcsD "$out/lib/libcxxrt-lite.a" "$work/cxxrt.o"
 cp "$wasi/LICENSE" "$out/notices/WASI-LIBC-LICENSE"
 cp "$wasi/LICENSE-MIT" "$out/notices/WASI-LIBC-LICENSE-MIT"
 cp "$wasi/libc-top-half/musl/COPYRIGHT" "$out/notices/MUSL-COPYRIGHT"
