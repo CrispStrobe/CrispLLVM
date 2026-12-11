@@ -69,19 +69,34 @@ export class Toolchain {
     let memory = null;
     const t0 = now();
     onStage?.('instantiate');
-    const mod = await tool.factory({
-      thisProgram: argv0 || tool.argv0,
-      noInitialRun: true,
-      print: (s) => { stdout += `${s}\n`; },
-      printErr: (s) => { stderr += `${s}\n`; },
-      instantiateWasm(imports, done) {
-        WebAssembly.instantiate(tool.module, imports).then((inst) => {
-          memory = Object.values(inst.exports).find((x) => x instanceof WebAssembly.Memory) || null;
-          done(inst, tool.module);
+    let mod;
+    try {
+      // Emscripten waits for done(). It does not observe a rejected promise
+      // from an asynchronous instantiateWasm hook. Settle both paths here.
+      mod = await new Promise((resolve, reject) => {
+        const ready = tool.factory({
+          thisProgram: argv0 || tool.argv0,
+          noInitialRun: true,
+          print: (s) => { stdout += `${s}\n`; },
+          printErr: (s) => { stderr += `${s}\n`; },
+          instantiateWasm(imports, done) {
+            WebAssembly.instantiate(tool.module, imports).then((inst) => {
+              memory = Object.values(inst.exports).find((x) => x instanceof WebAssembly.Memory) || null;
+              done(inst, tool.module);
+            }).catch(reject);
+            return {};
+          },
         });
-        return {};
-      },
-    });
+        Promise.resolve(ready).then(resolve, reject);
+      });
+    } catch (error) {
+      const reason = String(error?.message ?? error).slice(0, 1024);
+      const initError = `${toolName} failed to instantiate: ${reason}`;
+      const engineTrap = error instanceof WebAssembly.RuntimeError && !/^Aborted\(/.test(reason) ? reason : null;
+      return { exitCode: 1, initError, engineTrap, stdout: '', stdoutBytes: 0, files: {},
+        stderr: `${stderr}[crispllvm] ${initError}\n`, memoryBytes: memory?.buffer.byteLength ?? null,
+        instantiateMs: now() - t0, runMs: 0 };
+    }
     const t1 = now();
     // Count raw bytes on this fresh instance's stdout. The default TTY
     // buffers whole lines and converts exceptions from print() to EIO,
@@ -485,6 +500,8 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
       r = track(await tc.run(tool, args, inputs, outputs, options));
     }
+    if (r.initError) diagnostics.push({ stage: tool === 'lld' ? 'link' : 'compile', severity: 'error',
+      code: 'tool-init', message: r.initError, ...(tool === 'clang' ? { file: label } : {}) });
     return r;
   };
   const target = TARGETS[req.target];

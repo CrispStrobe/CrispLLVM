@@ -142,11 +142,14 @@ timings, memory: { peakBytes }, adapter }`.
   Analysis and failed builds return `null` for both.
 - `diagnostics[]`: `{ stage, severity, code, message, file?, line?, column?, symbol? }`;
   codes include `missing-include`, `compile-error`, `undefined-symbol`,
-  `link-error`, `tool-failure`, `tool-abort`, `artifact-too-large`, `bad-request`,
+  `link-error`, `tool-failure`, `tool-init`, `tool-abort`, `artifact-too-large`, `bad-request`,
   `package-mismatch`.
 - `request.digest` is SHA-256 over target, options, units, exports and a SHA-256
   per input file (`requestDigest()`), so a consumer can check that a result belongs
   to the request it is about to display.
+- A rejected Clang or LLD instantiation returns `tool-init` at the compile
+  or link stage. It has zero run time. A tool that never settles still
+  falls under the Worker watchdog.
 - Compiling never runs the program. `packages/runner` is a separate module.
 
 ## Completion and signature help
