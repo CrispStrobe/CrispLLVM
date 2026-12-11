@@ -1,0 +1,59 @@
+{
+  "browser": "webkit",
+  "browserVersion": "27.2",
+  "installation": {
+    "cacheName": "crispllvm-pack-a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987",
+    "storage": "indexeddb",
+    "manifestSha256": "a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987",
+    "name": "crispllvm-wasm-minimal",
+    "version": "0.4.0",
+    "files": 286,
+    "installedBytes": 104056555,
+    "installedAt": "2026-12-11T21:03:49.256Z",
+    "source": "https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/",
+    "installMs": 57102,
+    "transfer": {
+      "expectedFiles": 287,
+      "reportedFiles": 287,
+      "transferSize": 0,
+      "encodedBodySize": 0
+    }
+  },
+  "offlineRequests": 0,
+  "results": {
+    "adapter": "0.7.0",
+    "targets": [
+      "wasm32-unknown-unknown",
+      "riscv32-console",
+      "wasm32-wasi-console",
+      "atmega328p-console",
+      "stm32f103-console"
+    ],
+    "examples": [
+      {
+        "stdout": "clang\nwasm\n",
+        "stderr": "",
+        "exitCode": 42,
+        "sha256": "9a7f7c274aa1b97417d2cf7d241cb401caf6d517e596db5a5ad463d27cb06352"
+      },
+      {
+        "stdout": "browser\nclang\n",
+        "stderr": "",
+        "exitCode": 54,
+        "sha256": "048ab065281df83485ea5c7f2bbc50812d00990189e519514427948142a04484"
+      }
+    ],
+    "signatures": [
+      {
+        "signature": "int scale(int n, int factor)",
+        "activeParameter": "int factor",
+        "activeRange": [
+          17,
+          27
+        ]
+      }
+    ],
+    "debugLine": true
+  },
+  "pass": true
+}
