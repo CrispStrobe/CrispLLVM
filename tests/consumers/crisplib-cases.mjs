@@ -2,25 +2,19 @@
 // program that prints "... OK" and exits 0) compiled with the library's core
 // sources (c/core/*.c) and headers (include/crisp, via includeDirs) by a CrispLLVM
 // pack's wasm32-wasi-console profile, then run on wasi-console.mjs.
-//   node tests/consumers/crisplib-cases.mjs <CrispLib checkout> <pkgDir> [--report <file>]
+//   node tests/consumers/crisplib-cases.mjs <CrispLib checkout> <pkgDir> [--report <file>] [--manifest-sha256 <pin>]
 // The qualifying run belongs to CrispLib (LLVM-08a) against a released pack; this
 // is the supplier's evidence that the profile can carry it.
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { loadPackage } from '../../packages/core/package-loader.mjs';
-import { buildProject } from '../../packages/core/llvm-core.mjs';
-import { runWasiConsole } from '../../packages/runner/wasi-console.mjs';
+import { option, openConsumerPack } from './pack.mjs';
 
 const argv = process.argv.slice(2);
 const LIB = resolve(argv[0]);
 const PKG = resolve(argv[1]);
-const reportPath = argv.includes('--report') ? argv[argv.indexOf('--report') + 1] : null;
-const manifest = JSON.parse(readFileSync(join(PKG, 'manifest.json'), 'utf8'));
-const tc = await loadPackage(manifest, {
-  readBytes: async (p) => new Uint8Array(readFileSync(join(PKG, p))),
-  importFactory: async (p) => import(pathToFileURL(join(PKG, p)).href),
-});
+const reportPath = option(argv, '--report');
+const { manifest, manifestSha256, tc, buildProject, runWasiConsole } = await openConsumerPack(PKG,
+  option(argv, '--manifest-sha256'));
 
 const walk = (dir, base = '') => readdirSync(join(dir, base), { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(dir, join(base, e.name)) : [join(base, e.name)]);
@@ -81,5 +75,6 @@ for (const dir of readdirSync(join(LIB, 'tests')).filter((d) => d.endsWith('-c')
 }
 const passed = results.filter((r) => r.pass).length;
 console.log(`crisplib (${manifest.version}): ${passed}/${results.length} checks pass`);
-if (reportPath) writeFileSync(reportPath, `${JSON.stringify({ package: manifest.version, results }, null, 2)}\n`);
-process.exit(passed === results.length ? 0 : 1);
+if (reportPath) writeFileSync(reportPath, `${JSON.stringify({ package: manifest.version, manifestSha256,
+  adapter: manifest.adapter, passed, pass: passed > 0 && passed === results.length, results }, null, 2)}\n`);
+process.exit(passed > 0 && passed === results.length ? 0 : 1);
