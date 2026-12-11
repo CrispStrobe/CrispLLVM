@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function verifyReports(dir, manifest, manifestSha256) {
-  const hasNavigation = (r) => r?.pass === true && r.checks?.length >= 13 && r.checks.every((c) => c.pass === true) &&
+  const hasNavigation = (r) => r?.pass === true && r.checks?.length >= 21 && r.checks.every((c) => c.pass === true) &&
     ['hover', 'definition', 'build'].every((op) => r.samples?.[op]?.peakBytes > 0 &&
       (op === 'build' || r.samples[op].astBytes > 0));
   const load = (file) => JSON.parse(readFileSync(join(dir, file), 'utf8'));

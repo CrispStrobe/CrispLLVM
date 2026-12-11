@@ -67,7 +67,7 @@ try {
   verify();
   const verifyNavigation = () => verifyReports(tmp, { ...manifest, navigation: {} }, pin);
   assert.throws(verifyNavigation, /node.json: missing navigation/);
-  const navigation = { pass: true, checks: Array.from({ length: 13 }, () => ({ pass: true })),
+  const navigation = { pass: true, checks: Array.from({ length: 21 }, () => ({ pass: true })),
     samples: { hover: { peakBytes: 1, astBytes: 2 }, definition: { peakBytes: 1, astBytes: 3 }, build: { peakBytes: 1 } } };
   write('node.json', { ...node, navigation });
   assert.throws(verifyNavigation, /bundle-chromium/);

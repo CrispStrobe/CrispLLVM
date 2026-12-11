@@ -82,15 +82,9 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
     if (!wasiFixture) throw new Error('missing WASI fixture');
     // Boot a fresh compiler from IndexedDB with the pack origin shut down.
     if (wasi.libcxx) await window.__harness('stopPackageServer');
-    const wasiCompiler = adapter.createCompiler({ cacheName, manifestSha256 });
+    // Check the small budget before starting the full compiler. Keeping both
+    // Workers resident needlessly doubles the live compiler footprint.
     if (manifest.navigation) {
-      const { qualifyNavigation } = await import('./navigation-cases.mjs');
-      const caps = await wasiCompiler.capabilities();
-      navigation = await qualifyNavigation((r) => wasiCompiler.compile(r), adapter.runExport);
-      navigation.offline = !!wasi.libcxx;
-      check('offline Worker agrees with compiled code for hover and definition',
-        navigation.pass && navigation.offline && ['hover', 'definition'].every((op) => caps.operations?.includes(op)),
-        { failures: navigation.checks.filter((c) => !c.pass), samples: navigation.samples });
       const limited = adapter.createCompiler({ cacheName, manifestSha256 }, { limits: { maxAstBytes: 128 } });
       try {
         const query = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], files: { 'a.c': 'int value;' } };
@@ -100,6 +94,16 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
           !over.ok && !over.symbol && over.memory.astBytes <= 128 && over.diagnostics.some((d) => d.code === 'analysis-limit') &&
           fresh.ok && !fresh.artifact, { errors: over.diagnostics });
       } finally { limited.dispose(); }
+    }
+    const wasiCompiler = adapter.createCompiler({ cacheName, manifestSha256 });
+    if (manifest.navigation) {
+      const { qualifyNavigation } = await import('./navigation-cases.mjs');
+      const caps = await wasiCompiler.capabilities();
+      navigation = await qualifyNavigation((r) => wasiCompiler.compile(r), adapter.runExport);
+      navigation.offline = !!wasi.libcxx;
+      check('offline Worker agrees with compiled code for hover and definition',
+        navigation.pass && navigation.offline && ['hover', 'definition'].every((op) => caps.operations?.includes(op)),
+        { failures: navigation.checks.filter((c) => !c.pass), samples: navigation.samples });
     }
     const built = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O2', units: ['main.c', 'stats.c'],
       exports: [], files: wasiFixture });

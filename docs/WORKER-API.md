@@ -201,8 +201,10 @@ const jump = await compiler.compile({ ...query, operation: 'definition' });
   `type`, the token `range` at the cursor and its `declaration`. Locations carry
   a file, line, column and byte length. The end is exclusive.
 - Hover inspects only the selected unit. Definition follows local Clang IDs
-  and redeclarations. For an external function it can scan other units that
+  and redeclarations. For an external function or variable it can scan other units that
   include the same project declaration and agree on linkage name and type.
+  This includes static class members and zero-argument C functions called
+  from C++. File-static names and anonymous namespaces remain local.
   Multiple candidate bodies give `ambiguous: true` and `definition: null`.
   A declaration without a body remains available separately.
 - Expect a null symbol for comments, expansion-only macro locations,

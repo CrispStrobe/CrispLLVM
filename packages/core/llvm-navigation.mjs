@@ -27,10 +27,26 @@ export function navigationIndex(inputs, at) {
   const definitions = new Map();
   let symbol = null, link = null;
 
+  // The same project header can occur as src/../inc/a.h and lib/../inc/a.h.
+  // Only paths within the compiler's work directory may become editor targets.
+  function projectFile(path) {
+    const parts = [];
+    path = path.replace(/^\/work\//, '');
+    if (path.startsWith('/')) return null;
+    for (const part of path.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        if (!parts.length) return null;
+        parts.pop();
+      } else parts.push(part);
+    }
+    return parts.join('/');
+  }
+
   function scan(text, primary) {
     const root = JSON.parse(text);
     if (root?.kind !== 'TranslationUnitDecl') throw new Error('invalid translation unit');
-    const decls = new Map(), hits = new Map();
+    const decls = new Map(), hits = new Map(), privateTypes = new Set();
     // Clang elides repeated filenames, including across sibling nodes. Consume
     // coordinates in dump order. includedFrom identifies the parent, never
     // the file containing this token. Skip ambiguous macro expansion sites.
@@ -42,8 +58,8 @@ export function navigationIndex(inputs, at) {
         location(loc.expansionLoc);
         return null;
       }
-      if (loc.file) file = loc.file.replace(/^\/work\//, '').replace(/^(?:\.\/)+/, '');
-      if (!Object.hasOwn(inputs, file) || !Number.isSafeInteger(loc.offset) ||
+      if (loc.file) file = projectFile(loc.file);
+      if (!file || !Object.hasOwn(inputs, file) || !Number.isSafeInteger(loc.offset) ||
           loc.offset < 0 || !Number.isSafeInteger(loc.tokLen) || loc.tokLen <= 0 ||
           loc.offset + loc.tokLen > inputs[file].length) return null;
       return { file, offset: loc.offset, length: loc.tokLen };
@@ -55,27 +71,45 @@ export function navigationIndex(inputs, at) {
         hits.set(id, loc);
       }
     }
-    const stack = [root];
+    const stack = [{ node: root }];
     while (stack.length) {
-      const node = stack.pop();
+      const { node, parent, internal } = stack.pop();
       const loc = location(node.loc);
       location(node.range?.begin);
       const end = location(node.range?.end);
       const children = node.inner || [];
+      if (internal && node.name && ['CXXRecordDecl', 'EnumDecl', 'TypedefDecl', 'TypeAliasDecl'].includes(node.kind)) {
+        privateTypes.add(node.name);
+      }
       if (!node.isImplicit && node.id && node.name && node.kind?.endsWith('Decl') && matches(loc, node.name)) {
         const callable = ['FunctionDecl', 'CXXMethodDecl'].includes(node.kind);
+        const variable = node.kind === 'VarDecl';
+        const classMember = parent === 'CXXRecordDecl' || parent === 'ClassTemplateSpecializationDecl';
         const defined = callable ? children.some((n) => n.kind === 'CompoundStmt') :
-          node.kind === 'VarDecl' ? node.storageClass !== 'extern' || !!node.init :
+          variable && classMember ? !!(node.inline || node.constexpr) :
+          variable ? node.storageClass !== 'extern' || !!node.init :
           ['FieldDecl', 'ParmVarDecl', 'EnumConstantDecl', 'TypedefDecl', 'TypeAliasDecl'].includes(node.kind)
             || !!node.completeDefinition;
         const type = node.type?.qualType || node.tagUsed || null;
-        const key = callable && node.storageClass !== 'static' && node.mangledName && type
-          ? JSON.stringify([node.kind, node.mangledName, type]) : null;
-        decls.set(node.id, { name: node.name, kind: node.kind, type, key, loc, defined, previous: node.previousDecl });
+        // Static class members have class scope. File-static functions and
+        // anonymous namespaces are private even when manglings agree.
+        const fileStatic = node.storageClass === 'static' && !classMember && node.kind !== 'CXXMethodDecl';
+        // A shared extern "C" prototype has (void) in C and () in C++.
+        // Preserve Clang's spelling for hover. Be conservative with types
+        // from unnamed namespaces, even when only the return type is private.
+        const linkType = callable ? type?.replace(/ \(void\)$/, ' ()') : type;
+        const privateType = privateTypes.size && type?.split(/[^\p{L}\p{N}_]+/u).some((s) => privateTypes.has(s));
+        const key = (callable || variable) && !internal && !fileStatic && !privateType && node.mangledName && linkType
+          ? JSON.stringify([node.kind, node.mangledName, linkType]) : null;
+        decls.set(node.id, { name: node.name, kind: node.kind, type, key, loc, defined,
+          initialized: variable && !!node.init, previous: node.previousDecl });
         hit(node.id, loc);
       } else if (node.kind === 'DeclRefExpr') hit(node.referencedDecl?.id, end);
       else if (node.kind === 'MemberExpr') hit(node.referencedMemberDecl, end);
-      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+      const privateScope = internal || (node.kind === 'NamespaceDecl' && !node.name);
+      for (let i = children.length - 1; i >= 0; i--) {
+        stack.push({ node: children[i], parent: node.kind, internal: privateScope });
+      }
     }
     // Redeclarations in the same AST form a previousDecl chain. The dump
     // visits earlier declarations first. Never join unrelated local names.
@@ -85,6 +119,14 @@ export function navigationIndex(inputs, at) {
       if (!families.has(d.family)) families.set(d.family, []);
       families.get(d.family).push(d);
     }
+    function addDefinitions(family) {
+      const bodies = family.filter((d) => d.defined);
+      if (bodies.length && bodies[0].kind === 'VarDecl') {
+        // C tentative definitions denote one object within a unit. Prefer
+        // its initializer to any number of uninitialized redeclarations.
+        add((bodies.find((d) => d.initialized) || bodies.at(-1)).loc);
+      } else for (const member of bodies) add(member.loc);
+    }
     if (primary) {
       if (hits.size !== 1) return;
       const [[id, token]] = hits;
@@ -92,16 +134,16 @@ export function navigationIndex(inputs, at) {
       if (!d || !matches(token, d.name)) return;
       const family = families.get(d.family);
       symbol = { name: d.name, kind: d.kind, type: d.type, range: position(token), declaration: position(d.loc) };
-      for (const member of family) if (member.defined) add(member.loc);
+      addDefinitions(family);
       // Only follow a shared project declaration into another translation unit.
       // Equal spelling or equal pointer IDs from different ASTs do not suffice.
-      if (!definitions.size && d.key && family.every((x) => x.key === d.key)) {
+      if (d.key && family.every((x) => x.key === d.key) && family.some((x) => x.loc.file !== at.file)) {
         link = { key: d.key, origins: new Set(family.map((x) => identity(x.loc))) };
       }
     } else if (link) {
       for (const family of families.values()) {
         if (family.every((d) => d.key === link.key) && family.some((d) => link.origins.has(identity(d.loc)))) {
-          for (const d of family) if (d.defined) add(d.loc);
+          addDefinitions(family);
         }
       }
     }

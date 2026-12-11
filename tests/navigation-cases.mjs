@@ -39,6 +39,17 @@ export async function qualifyNavigation(compile, runExport) {
     files: { ...files, 'other.c': files['calc.c'] } });
   check('conflicting external bodies give no arbitrary jump',
     crowded.ok && crowded.ambiguous && crowded.definition === null && crowded.symbol?.name === 'scale');
+  const duplicate = await compile({ ...req, operation: 'definition', at,
+    files: { ...files, 'use.c': files['use.c'] + 'int scale(int n) { return n; }' } });
+  check('a body in the active unit does not hide a conflicting external body',
+    duplicate.ok && duplicate.ambiguous && duplicate.definition === null);
+  const relative = await compile({ ...req, sources: { 'src/use.c': source }, includeDirs: [], operation: 'definition',
+    units: ['src/use.c', 'lib/calc.c'], at: { ...at, file: 'src/use.c' },
+    files: { 'include/api.h': files['include/api.h'],
+      'src/use.c': files['use.c'].replace('<api.h>', '"../include/api.h"'),
+      'lib/calc.c': files['calc.c'].replace('<api.h>', '"../include/api.h"') } });
+  check('two relative paths identify the same project header',
+    relative.ok && relative.symbol?.declaration.file === 'include/api.h' && relative.definition?.file === 'lib/calc.c');
   const noBody = await compile({ ...req, operation: 'definition', at,
     files: { ...files, 'calc.c': 'static int scale(int n) { return n + 7; }' } });
   check('a prototype and a private namesake never become a definition',
@@ -52,6 +63,32 @@ export async function qualifyNavigation(compile, runExport) {
   };
   const local = await single('int val;\nint main(void){int val=2;\nreturn val;}', 'val');
   check('local shadows the global', local.ok && local.symbol?.kind === 'VarDecl' && local.definition?.line === 2);
+  const tentative = await single('int x;\nint x=42;\nint x;\nint f(void){return x;}', 'x');
+  check('C tentative definitions resolve to the initializer',
+    tentative.ok && !tentative.ambiguous && tentative.definition?.line === 2);
+  const cross = (header, expr, body, token, unit = 'impl.cpp') => {
+    const line = 'int main(){return ' + expr + ';}';
+    return compile({ target: 'wasm32-wasi-console', opt: '-O0', units: ['main.cpp', unit],
+      operation: 'definition', at: { file: 'main.cpp', line: 2, column: line.indexOf(token) + 1 },
+      files: { 'api.h': header, 'main.cpp': '#include "api.h"\n' + line, [unit]: '#include "api.h"\n' + body } });
+  };
+  const hidden = await cross('namespace { int secret(); }', 'sizeof(secret())',
+    'namespace { int secret(){return 42;} }', 'secret');
+  check('anonymous namespaces never share a function across units',
+    hidden.ok && hidden.symbol?.name === 'secret' && hidden.definition === null);
+  const hiddenType = await cross('namespace { struct S{}; }\nS get();', 'sizeof(get())', 'S get(){return {};}', 'get');
+  check('functions returning anonymous namespace types stay private',
+    hiddenType.ok && hiddenType.symbol?.name === 'get' && hiddenType.definition === null);
+  const method = await cross('struct S { static int get(); };', 'S::get()', 'int S::get(){return 42;}', 'get');
+  check('static class methods can have external definitions',
+    method.ok && method.definition?.file === 'impl.cpp' && method.definition.line === 2);
+  const member = await cross('struct S { static int x; };', 'S::x', 'int S::x=42;', 'x');
+  check('a static data member declaration is not its out-of-class definition',
+    member.ok && member.definition?.file === 'impl.cpp' && member.definition.line === 2);
+  const bridge = await cross('#ifdef __cplusplus\nextern "C"\n#endif\nint get(void);', 'get()',
+    'int get(void){return 42;}', 'get', 'impl.c');
+  check('C++ calls a zero-argument C definition through the shared prototype',
+    bridge.ok && bridge.symbol?.type === 'int ()' && bridge.definition?.file === 'impl.c');
   const field = await single('struct S { int score; };\nint test(struct S p) { return p.score; }', 'score');
   check('member access targets the field', field.ok && field.symbol?.kind === 'FieldDecl' && field.definition?.line === 1);
   const overload = await single('namespace n {\ndouble pick(double v) {return v;}\nint pick(int v) {return v;}\n}\nint main() {return n::pick(1);}', 'pick', true);
