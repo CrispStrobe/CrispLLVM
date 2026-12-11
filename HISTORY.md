@@ -76,4 +76,8 @@ artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
 - 2026-12-11 — [PR #8](https://github.com/CrispStrobe/CrispLLVM/pull/8) adds
   the static libc++ and libc++abi profile for the WASI console to development
   adapter 0.7.0. The language-only default and the released pack are unchanged.
-  See [T5](PLAN.md#t5--wasi-libc-development-profile) for qualification scope.
+  [Run 48847066389](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48847066389)
+  passed all 338 checks and reproduced all 286 package members. The 21 new
+  Node checks include native Wasm identity and Linux libc++ execution.
+  Each browser also ran the same program with the pack server offline.
+  See [T5](PLAN.md#t5--wasi-libc-development-profile) for measurements.
