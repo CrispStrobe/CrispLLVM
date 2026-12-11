@@ -91,19 +91,61 @@ npx playwright install chromium
 node packs/mos/check-browser.mjs
 ```
 
-[check-browser.mjs](check-browser.mjs) builds a test-only manifest in memory.
+[check-browser.mjs](check-browser.mjs) builds a test-only manifest and stages a matching browser client.
 It combines the WASM tools and host license notices with the staged runtime.
 The worker receives the fixture sources separately. No compiled fixture
 object or reference ROM is served. After installing to IndexedDB with a
-pinned manifest digest, the test disables package serving, reloads the app,
-starts a fresh module Worker and switches Chromium offline. It runs two
+pinned manifest digest, the test disables package serving and takes Chromium
+offline. A test service worker caches only the HTML shell and client modules.
+The page reloads offline and starts a fresh module Worker, which runs two
 independent compilations and a direct link for each edit and mode. Node
 then boots each returned 32 KiB image in the same simulator and compares
 every machine observation and ROM SHA-256 against the native gate.
-The test writes `.cache/mos-browser.json` only after all six comparisons.
+After those comparisons, the test also requires a diagnostic, a successful
+third edit with output 54, cancellation, overlap and size refusals, and
+removal followed by a fresh offline Worker refusing to compile. Only then does it promote
+`.cache/mos-candidate/` and write `.cache/mos-browser.json`.
 
-This is an experimental test fixture. Only two fixed C file names and a
-project header are supported. Native Clang and LLD still come from the
+## Using the development artifact
+
+The browser job uploads `mos-eater-development` after verification. Check
+`sha256sum -c SHA256SUMS` in the extracted directory. Its checksums cover
+the client, the package, input identities and license notices.
+`inventory.json` identifies the runtime components and build modes.
+The browser comparison report also records the hash of `SHA256SUMS`.
+The generated `profile.mjs` binds the client to that exact manifest.
+
+Serve the extracted directory from localhost or HTTPS. The following example
+expects an ES module at its root and three C source strings supplied by the
+editor. The app must keep the `client/` tree available when starting a Worker.
+`pack/` is the separately installable compiler. Pass a directory URL with
+a trailing slash and allow CORS if serving it on another origin.
+
+```js
+import { installEater, createEaterCompiler } from './client/packs/mos/client.mjs';
+
+// Run once online. The compiler handle below also works after a reload.
+await installEater(new URL('./pack/', import.meta.url));
+
+const compiler = await createEaterCompiler({ timeoutMs: 60000 });
+try {
+  const { rom, stats } = await compiler.compile({
+    'main.c': mainSource, 'calc.c': calcSource, 'calc.h': headerSource,
+  }, { opt: '-Os', lto: true });
+  console.log(rom.byteLength, stats); // 32768
+} finally {
+  compiler.dispose();
+}
+```
+
+Use one request at a time. Options are `-O0`, `-Os` (default) and `-Os` with
+full LTO. The source limit is 64 KiB per file. A compilation error rejects
+the promise and the next edit can reuse the Worker. Call `dispose()` to stop
+the running request, then create a new handle. `removeEater()` removes this
+client's installation. No reference ROM, fixture object or native host
+executable is distributed in the candidate.
+
+Only two fixed C file names and a project header are supported. Native Clang and LLD still come from the
 verified oracle, and all target objects and archives are built from the
 selected sources. Source-built native compilers, repeat builds, production
 inventory, broader browser coverage and Brickwright admission remain open.

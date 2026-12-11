@@ -65,3 +65,11 @@ jobs:
             .cache/mos-reference.json
             .cache/mos-browser.json
           if-no-files-found: error
+      - name: Verify the exact staged client and compiler payload
+        run: cd .cache/mos-candidate && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-eater-development
+          path: .cache/mos-candidate
+          retention-days: 14
+          if-no-files-found: error
