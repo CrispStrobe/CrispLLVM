@@ -3,10 +3,7 @@ name: LLVM-08 release evidence
 # The v0.3.0 tag predates the hosted BASIC probe. Run on the published
 # archive only after Pages has mirrored it. A manual rerun is also possible.
 on:
-  workflow_run:
-    workflows: [pages]
-    types: [completed]
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,9 +18,7 @@ env:
 
 jobs:
   qualify:
-    if: >-
-      github.repository == 'CrispStrobe/CrispLLVM' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'CrispStrobe/CrispLLVM' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

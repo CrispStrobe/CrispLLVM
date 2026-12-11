@@ -59,3 +59,16 @@ artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
   passed 47 CrispLib cases, 15 CrispLogo comparisons (GCC reference, one timeout)
   and 1,270 CrispBASIC anchors. The extra 33 BASIC matches come from selecting
   individual fixtures in arrays with mixed output formats.
+
+- 2026-12-11 — [v0.3.0 released](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.3.0)
+  from `82cf6a6` in [run 48828459498](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48828459498).
+  - Manifest SHA-256 `527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b`.
+    Archive SHA-256 `3ab650630c264152d81c7bb1c9070872caea7ec045bee473a86a854658793aa5`.
+  - 281 members, five targets, adapter 0.5.0. All 15 reports passed.
+    The published archive matched the two clean builds, including the manifest.
+- 2026-12-11 — [PR #6](https://github.com/CrispStrobe/CrispLLVM/pull/6) merged as `93eb86e`.
+  - Adapter 0.6.0 adds RV32 DWARF at `-O0` and signature help. The STM32 test
+    now verifies both frames after the callee prologue with distinct arguments.
+  - [Run 48830021817](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48830021817)
+    passed all 131 Node/native and 183 browser checks. Both build artifacts
+    matched. The release gate now checks the bytes and report identities.
