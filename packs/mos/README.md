@@ -1,7 +1,8 @@
-# LLVM-09 · Eater W65C02 native reference
+# LLVM-09 · Eater W65C02 native reference and experimental browser pack
 
-This is the Linux x86-64 reference for a future optional MOS pack. The
-current CrispLLVM browser pack and its manifest remain independent.
+The Linux x86-64 reference and the optional MOS browser experiment share
+a fixture and machine contract. The released five-target CrispLLVM pack,
+its manifest and its Worker target registry remain independent.
 
 ## Run the gate
 
@@ -9,15 +10,19 @@ From the repository root with Node 22.12, Git, tar and xz installed, run
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-node --test packs/mos/eater.test.mjs
+node --test packs/mos/*.test.mjs
 node packs/mos/qualify.mjs
 ```
 
 The [workflow](../../.github/workflows/mos.yml) runs both tests. The first
-exercises the simulator with hand-assembled controls. The second downloads
+checks the simulator and the two-unit compiler driver. The second downloads
 the checksum-pinned Linux oracle and the SDK source into a temporary directory,
 compiles the selected runtime and a two-unit fixture and writes
-`.cache/mos-reference.json` on success. It does not publish a pack or ROM.
+`.cache/mos-reference.json` on success. It also verifies that invoking
+`ld.lld` directly with the flags in [compiler.mjs](compiler.mjs) produces
+the same ROM as the Clang driver, including with full LTO. This is required
+because a browser Worker cannot spawn a linker. It stages just the startup
+objects, two archives, linker scripts and SDK notice in `.cache/mos-runtime`.
 
 ## Inputs and license inventory
 
@@ -67,9 +72,38 @@ source and uses the upstream Eater linker script.
   ROM overflow errors. These fixture checks do not guarantee a maximum stack
   requirement for arbitrary C programs.
 
-## Remaining work
+## LLVM-09b experimental browser check
 
-Build native and Emscripten Clang/LLD from the locked compiler source,
-compare the browser and native results and qualify the separate offline
-pack. Verify the browser linker against the native SDK bitcode. Production
-inventory, browser measurements and the Brickwright route are still open.
+The [browser workflow](../../.github/workflows/mos-browser.yml) builds the
+MOS backend separately. [build-inputs.mjs](build-inputs.mjs) reads the
+compiler commit and tree from the MOS lock and the Ninja archive hash and
+length from the main lock. The pinned Emscripten container builds the LLVM
+24 fork’s own TableGen binaries before the WebAssembly Clang and LLD build.
+ClangIR is disabled because its MLIR dependency is unnecessary here.
+
+To reproduce the two jobs, run `packs/mos/build-wasm.sh` in the locked
+container at the repository root. Copy the resulting `mos-wasm/` directory
+to the root of the Linux reference checkout, run the native gate above,
+then run the following commands with Chromium dependencies installed.
+
+```sh
+npx playwright install chromium
+node packs/mos/check-browser.mjs
+```
+
+[check-browser.mjs](check-browser.mjs) builds a test-only manifest in memory.
+It combines the WASM tools and host license notices with the staged runtime.
+The worker receives the fixture sources separately. No compiled fixture
+object or reference ROM is served. After installing to IndexedDB with a
+pinned manifest digest, the test disables package serving, reloads the app,
+starts a fresh module Worker and switches Chromium offline. It runs two
+independent compilations and a direct link for each edit and mode. Node
+then boots each returned 32 KiB image in the same simulator and compares
+every machine observation and ROM SHA-256 against the native gate.
+The test writes `.cache/mos-browser.json` only after all six comparisons.
+
+This is an experimental test fixture. Only two fixed C file names and a
+project header are supported. Native Clang and LLD still come from the
+verified oracle, and all target objects and archives are built from the
+selected sources. Source-built native compilers, repeat builds, production
+inventory, broader browser coverage and Brickwright admission remain open.
