@@ -5,6 +5,32 @@ in Node. The consumer sources stay in their own repositories. Results from CI
 packages are preflight checks. Release evidence requires the downloaded release
 archive, its manifest pin and a byte-identical Pages manifest.
 
+## Install v0.4.0 from the live mirror
+
+This optional browser test downloads the entire five-target pack, about
+99 MiB before HTTP compression. Use a host with Playwright browser
+dependencies. At the repository root run
+
+```sh
+npm ci --ignore-scripts
+npx playwright install webkit
+node tests/consumers/verify-pages.mjs --browser webkit
+```
+
+Choose `chromium`, `firefox` or `webkit` with `--browser`. Use `--executable`
+for an explicit browser path or `--use-proxy` to opt into `HTTPS_PROXY`.
+The only local page is an empty loopback document. A fresh browser context
+verifies the manifest pin and single-file adapter, installs from Pages via
+CORS, checks IndexedDB, reloads the empty page and goes offline **before**
+reimporting the verified adapter and starting the compiler.
+The check requires zero subsequent HTTP requests, two different libc++
+builds printing sorted words and exiting with 42 and 54, the second active
+parameter of a C call and an RV32 ELF with a DWARF line section.
+
+The test prints a JSON receipt on success. It checks the deployed package
+separately from the full browser reload suites and hardware-specific
+debugger tests. Linux WebKit is a separate host from native Safari.
+
 ## Repeat a published release run
 
 Use Linux x86-64 with Node 22.12 or newer, Clang and unzip. The
@@ -27,7 +53,7 @@ archive into `dl/`. Use the workflow revisions in `consumers/` and extract the
 verified Logo compiler as `./logoc`. From the CrispLLVM checkout run
 
 ```sh
-PACK_VERSION=0.3.0  # or 0.4.0 after publication
+PACK_VERSION=0.4.0  # use 0.3.0 to repeat the earlier release
 PACK_SHA256=$(node tests/consumers/verify-release.mjs --select "$PACK_VERSION" | sed -n 's/^PACK_SHA256=//p')
 export PACK_SHA256
 (cd dl && sha256sum -c SHA256SUMS)

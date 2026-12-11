@@ -8,25 +8,27 @@ consumer; the programme roadmap lives in
 The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
 [HISTORY.md](HISTORY.md).
 
-**Status (2026-12-11)**
+## [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
 
-The [v0.3.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.3.0)
-adds STM32F103 to the four existing targets, DWARF for STM32, C++20 on the
-WASI console, header search paths, syntax checks and completion (adapter 0.5.0).
-See the [release build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48828459498)
-and [consumer qualification](tests/consumers/README.md). Published packs have
-a CORS mirror at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
+Adapter **0.7.0** adds Clang signature help, RV32 DWARF at `-O0` and
+opt-in WASI libc++ and libc++abi. The five compiler targets are freestanding
+Wasm, WASI, RV32, Arduino Uno and STM32F103. The [W65C02 work](packs/mos/README.md)
+uses a separate LLVM fork.
 
-Pin the **v0.3.0 manifest** to
-`527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b`.
-The archive carries adapter 0.5.0.
+Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json)
+to SHA-256 `a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987`.
+The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispllvm-wasm-minimal-0.4.0.tar.gz)
+contains 286 members totaling 99.2 MiB installed and 28.3 MiB
+at Brotli quality 9, excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48861535264),
+[Pages and consumer evidence](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48873154920) and the
+[repeat instructions](tests/consumers/README.md).
+The [post-deployment check](tests/consumers/README.md#install-v040-from-the-live-mirror)
+installs the package from Pages and runs two C++20 programs offline.
 
-Development adapter 0.7.0 adds opt-in **libc++ on the WASI console** to
-0.6.0's RV32 debug builds and signature help. Use the
-[Worker API example](docs/WORKER-API.md#c-standard-library-on-wasi) and
-[qualification status](PLAN.md) before enabling it in a consumer. The new
-profile covers `<vector>`, `<string>` and `<algorithm>`. Omitting
-`cxxLibrary` keeps the smaller language-only runtime.
+Use the [Worker API for v0.4.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md#c-standard-library-on-wasi).
+The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
+for the tested `<vector>`, `<string>` and `<algorithm>` profile.
+Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
 
 ## Layout
 
