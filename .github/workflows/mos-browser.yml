@@ -1,0 +1,39 @@
+name: MOS browser
+
+on:
+  pull_request:
+    paths: ['packs/mos/**', '.github/workflows/mos-browser.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Preserve an expensive cold build if the fixture changes mid-run.
+concurrency:
+  group: mos-browser-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - id: cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: mos-wasm
+          key: mos-wasm-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: packs/mos/build-wasm.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-wasm-tools
+          path: mos-wasm
+          retention-days: 7
+          if-no-files-found: error

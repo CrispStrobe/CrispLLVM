@@ -1,0 +1,26 @@
+// Resolve only the MOS compiler source and Ninja. The main LLVM compiler,
+// WASI and MCU runtimes are independent of this optional toolchain.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { loadLock, verifyGit, verifyFile } from '../../scripts/inputs.mjs';
+
+const { compiler } = loadLock(new URL('./inputs.json', import.meta.url));
+const { tools: { ninja } } = loadLock();
+const git = (...args) => execFileSync('git', args, { stdio: 'inherit' });
+git('init', '-q', 'src');
+git('-C', 'src', 'sparse-checkout', 'init', '--cone');
+git('-C', 'src', 'sparse-checkout', 'set', 'llvm', 'clang', 'lld', 'cmake',
+  'third-party', 'libunwind/include', 'libc', 'compiler-rt/lib/builtins');
+git('-C', 'src', 'fetch', '-q', '--depth=1', compiler.repository, compiler.commit);
+git('-C', 'src', 'checkout', '-q', '--detach', 'FETCH_HEAD');
+const source = verifyGit(compiler, 'src');
+assert.ok(source.ok, source.why);
+console.log('LLVM-MOS', source.digest);
+
+const res = await fetch(ninja.url, { signal: AbortSignal.timeout(90_000) });
+assert.ok(res.ok, 'Ninja download HTTP ' + res.status);
+writeFileSync(ninja.file, new Uint8Array(await res.arrayBuffer()));
+const tool = await verifyFile(ninja, ninja.file);
+assert.ok(tool.ok, tool.why);
+console.log('Ninja', tool.digest);
