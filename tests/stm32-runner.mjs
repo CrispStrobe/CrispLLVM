@@ -72,8 +72,8 @@ export async function runStm32Elf(elf, { maxCycles = 50_000_000, batch = 20_000 
 
 // LLVM-14: drive LabWired's DWARF-based debugger on a -g build. Stops on every
 // statement address of `line` in `file` up to `hits` times, recording the
-// frame's variables, then steps into the next source line.
-export async function debugStm32Elf(elf, { file, line, hits = 4, maxCycles = 50_000_000 } = {}) {
+// frame's variables, then steps into the callee body.
+export async function debugStm32Elf(elf, { file, line, bodyLine, hits = 4, maxCycles = 50_000_000 } = {}) {
   const lw = await loadEngine();
   const sim = lw.WasmSimulator.new_from_config(generateSystemYaml('crispllvm', 'chip.yaml', []), LABWIRED_CATALOG.stm32f103.chipYaml, elf, {});
   try {
@@ -81,6 +81,8 @@ export async function debugStm32Elf(elf, { file, line, hits = 4, maxCycles = 50_
     if (!at) return { bound: null, stops: [] };
     sim.set_breakpoints(Uint32Array.from(at.pcs));
     const stops = [];
+    const variables = (index) => Object.fromEntries(sim.frame_variables(index)
+      .map((v) => [v.name, v.available ? v.value : null]));
     let cycles = 0;
     while (stops.length < hits && cycles < maxCycles) {
       cycles += sim.step_batch(100_000);
@@ -88,12 +90,16 @@ export async function debugStm32Elf(elf, { file, line, hits = 4, maxCycles = 50_
       if (!at.pcs.includes(pc)) continue;
       const where = sim.source_location(pc);
       stops.push({ line: where?.line, function: where?.function,
-        vars: Object.fromEntries(sim.frame_variables(0).map((v) => [v.name, v.available ? v.value : null])) });
+        vars: variables(0) });
     }
     sim.set_breakpoints(new Uint32Array());
-    const step = sim.step_source_line(false, 10_000, new Uint32Array());
+    // The first line can be the declaration before the stack pointer moves.
+    // Reading DW_OP_fbreg there still addresses the caller's stack slot.
+    let step = sim.step_source_line(false, 10_000, new Uint32Array());
+    if (step.location?.line !== bodyLine) step = sim.step_source_line(false, 10_000, new Uint32Array());
+    const stack = sim.call_stack(8);
     const stepped = { reason: step.reason, function: step.location?.function ?? null, line: step.location?.line ?? null,
-      vars: Object.fromEntries(sim.frame_variables(0).map((v) => [v.name, v.available ? v.value : null])) };
+      vars: variables(0), stack, caller: stack.length > 1 ? variables(1) : null };
     return { bound: { file: at.file, line: at.line, pcs: at.pcs.length }, stops, stepped };
   } finally {
     sim.free();

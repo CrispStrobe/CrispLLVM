@@ -70,7 +70,8 @@ export async function qualifyStm32({ fixture, compile }) {
   // there once per iteration with the right values, and steps into the callee.
   const dbg = await compile({ ...request({ 'debug.c': fixture['debug.c'] }, '-O0', ['debug.c']), debug: true });
   const dbgRun = dbg.ok ? await runStm32Elf(dbg.artifact) : null;
-  const session = dbg.ok ? await debugStm32Elf(dbg.artifact, { file: 'debug.c', line: 10, hits: 4 }) : null;
+  const breakpoint = { file: 'debug.c', line: 10, hits: 4, bodyLine: 4 };
+  const session = dbg.ok ? await debugStm32Elf(dbg.artifact, breakpoint) : null;
   artifacts['debug-O0-g'] = dbg.sha256;
   check('stm32 -O0 -g build runs like the plain one (prints 30, exits 30)', dbg.ok && dbgRun.halted && dbgRun.exitCode === 30 &&
     dbgRun.output === '30\n', { exitCode: dbgRun?.exitCode, output: dbgRun?.output, log: dbg.ok ? undefined : dbg.log });
@@ -80,8 +81,23 @@ export async function qualifyStm32({ fixture, compile }) {
     JSON.stringify(session?.stops?.map((s) => [s.function, s.line, s.vars.total, s.vars.i])) ===
     JSON.stringify([['main', 10, '0', '1'], ['main', 10, '1', '2'], ['main', 10, '5', '3'], ['main', 10, '14', '4']]),
     { stops: session?.stops });
-  check('stm32 debug: step into enters square() with x = 4', session?.stepped?.function === 'square' && session.stepped.vars.x === '4',
+  check('stm32 debug: step into enters square() with x = 4', session?.stepped?.function === 'square' &&
+    session.stepped.line === 4 && session.stepped.vars.x === '4',
     { stepped: session?.stepped });
+  // T6: require the caller as well as frame zero. In the original fixture
+  // the two frames have the same value at offset zero. Separate those values
+  // to catch an accidental read of main's i before square spills x.
+  const frames = session?.stepped?.stack;
+  check('stm32 debug: call_stack unwinds square to the call in main',
+    frames?.[0]?.function === 'square' && frames[0].line === 4 &&
+    frames[1]?.function === 'main' && frames[1].line === 10 &&
+    session.stepped.caller?.total === '14' && session.stepped.caller?.i === '4', { frames, caller: session?.stepped?.caller });
+  const changed = fixture['debug.c'].replace('square(i)', 'square(i + 10)');
+  const shifted = await compile({ ...request({ 'debug.c': changed }, '-O0', ['debug.c']), debug: true });
+  const body = shifted.ok ? (await debugStm32Elf(shifted.artifact, breakpoint)).stepped : null;
+  check('stm32 debug: after the prologue square has x = 14 while main has i = 4',
+    body?.function === 'square' && body.line === 4 && body.vars.x === '14' &&
+    body.caller?.i === '4' && body.caller?.total === '434', { body, log: shifted.ok ? undefined : shifted.log });
   const plainDbg = await compile(request({ 'debug.c': fixture['debug.c'] }, '-O0', ['debug.c']));
   check('stm32 debug: without debug the request digest and artifact differ from the -g build', plainDbg.ok && dbg.ok &&
     plainDbg.sha256 !== dbg.sha256 && plainDbg.request?.digest !== dbg.request?.digest,
