@@ -132,6 +132,12 @@
       "license": "Apache-2.0"
     },
     {
+      "path": "llvm-navigation.mjs",
+      "from": "repo:packages/core/llvm-navigation.mjs",
+      "inventory": "crispllvm",
+      "license": "Apache-2.0"
+    },
+    {
       "path": "package-loader.mjs",
       "from": "repo:packages/core/package-loader.mjs",
       "inventory": "crispllvm",

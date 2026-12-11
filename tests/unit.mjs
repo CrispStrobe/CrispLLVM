@@ -186,6 +186,43 @@ r = await buildProject(tc, req1);
 assert.equal(r.engineRetries.length, 0, 'an Emscripten abort is not retried');
 r = await buildProject(fakeToolchain((tool, n) => (n === 0 ? 'trap' : 'ok')), req1, { ...DEFAULT_LIMITS, engineTrapRetries: 0 });
 assert.equal(r.ok, false, 'retries can be disabled');
+// LLVM-13: invalid cursors must fail before invoking Clang. An incomplete
+// dump, a failed compiler or a partial multi-unit result cannot direct a jump.
+{
+  const query = { ...req1, operation: 'definition', files: { 'a.c': '/*α*/ int a;\r\n' },
+    at: { file: 'a.c', line: 1, column: 12 } };
+  for (const change of [{ line: 0 }, { line: 3 }, { column: 4 }, { column: 22 }, { file: 'missing.c' }]) {
+    const result = await buildProject(null, { ...query, at: { ...query.at, ...change } });
+    assert.equal(result.stage, 'request');
+    assert.equal(result.diagnostics[0].code, 'bad-request');
+  }
+  const ast = JSON.stringify({ kind: 'TranslationUnitDecl', inner: [
+    { id: 'v', kind: 'VarDecl', name: 'a', type: { qualType: 'int' }, loc: { file: 'a.c', offset: 11, tokLen: 1 } },
+  ] });
+  const fake = (stdout, exitCode = 0) => ({ run: async (tool, args, _, outputs, opts) => {
+    assert.equal(tool, 'clang');
+    assert.ok(args.includes('-ast-dump=json') && args.includes('-fsyntax-only'));
+    assert.equal(opts.stdoutLimit, DEFAULT_LIMITS.maxAstBytes);
+    assert.deepEqual(outputs, []);
+    return { stdout, stderr: '', exitCode };
+  } });
+  const good = await buildProject(fake(ast), query);
+  assert.deepEqual(good.definition, { file: 'a.c', line: 1, column: 12, length: 1 });
+  assert.equal(good.memory.astBytes, ast.length);
+  assert.ok(!good.log.includes('TranslationUnitDecl'));
+  assert.equal((await buildProject(fake(ast), { ...query, operation: 'hover' })).definition, undefined);
+  for (const [compiler, code, limits] of [
+    [fake('{'), 'invalid-ast'], [fake('{}'), 'invalid-ast'], [fake(ast, 1), 'tool-failure'],
+    [null, 'analysis-limit', { ...DEFAULT_LIMITS, maxNavigationUnits: 0 }],
+    [null, 'analysis-limit', { ...DEFAULT_LIMITS, maxAstBytes: -1 }],
+  ]) {
+    const fail = await buildProject(compiler, query, limits);
+    assert.equal(fail.ok, false);
+    assert.equal(fail.diagnostics[0].code, code);
+    assert.equal(fail.definition, null);
+    assert.equal(fail.symbol, null);
+  }
+}
 // elfToIntelHex: flash PT_LOADs only (data loaded from flash by crt0), checksummed records, EOF.
 {
   const elf = new Uint8Array(52 + 2 * 32 + 40);

@@ -110,6 +110,7 @@ const manifest = {
   schema: 'crispllvm-package/1',
   name: 'crispllvm-wasm-minimal',
   version,
+  navigation: { operations: ['hover', 'definition'], scope: 'project symbols with physical locations in the Clang JSON AST' },
   adapter: readFileSync(join(ROOT, 'packages/core/llvm-core.mjs'), 'utf8').match(/ADAPTER_VERSION = '([^']+)'/)[1],
   host: {
     triple: 'wasm32-unknown-emscripten',

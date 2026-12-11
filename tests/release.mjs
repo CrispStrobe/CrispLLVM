@@ -65,6 +65,19 @@ try {
     }
   }
   verify();
+  const verifyNavigation = () => verifyReports(tmp, { ...manifest, navigation: {} }, pin);
+  assert.throws(verifyNavigation, /node.json: missing navigation/);
+  const navigation = { pass: true, checks: Array.from({ length: 13 }, () => ({ pass: true })),
+    samples: { hover: { peakBytes: 1, astBytes: 2 }, definition: { peakBytes: 1, astBytes: 3 }, build: { peakBytes: 1 } } };
+  write('node.json', { ...node, navigation });
+  assert.throws(verifyNavigation, /bundle-chromium/);
+  for (const name of ['chromium', 'firefox', 'webkit']) {
+    const file = `bundle-${name}.json`;
+    const browser = JSON.parse(readFileSync(join(tmp, file)));
+    write(file, { ...browser, navigation: { ...navigation, offline: true } });
+  }
+  verifyNavigation();
+  write('node.json', node);
   // A pack advertising libc++ needs native output, binary identity and
   // offline evidence for precisely the same program on each browser.
   const withLibrary = { ...manifest, targets: { 'wasm32-wasi-console': { libcxx: {} } } };

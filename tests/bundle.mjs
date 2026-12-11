@@ -76,13 +76,31 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
   check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
 
   // LLVM-12: hosted C on the WASI console, run in its own Worker (packs that declare it).
-  let libcxx;
+  let libcxx, navigation;
   const wasi = manifest.targets?.['wasm32-wasi-console'];
   if (wasi) {
     if (!wasiFixture) throw new Error('missing WASI fixture');
     // Boot a fresh compiler from IndexedDB with the pack origin shut down.
     if (wasi.libcxx) await window.__harness('stopPackageServer');
     const wasiCompiler = adapter.createCompiler({ cacheName, manifestSha256 });
+    if (manifest.navigation) {
+      const { qualifyNavigation } = await import('./navigation-cases.mjs');
+      const caps = await wasiCompiler.capabilities();
+      navigation = await qualifyNavigation((r) => wasiCompiler.compile(r), adapter.runExport);
+      navigation.offline = !!wasi.libcxx;
+      check('offline Worker agrees with compiled code for hover and definition',
+        navigation.pass && navigation.offline && ['hover', 'definition'].every((op) => caps.operations?.includes(op)),
+        { failures: navigation.checks.filter((c) => !c.pass), samples: navigation.samples });
+      const limited = adapter.createCompiler({ cacheName, manifestSha256 }, { limits: { maxAstBytes: 128 } });
+      try {
+        const query = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], files: { 'a.c': 'int value;' } };
+        const over = await limited.compile({ ...query, operation: 'hover', at: { file: 'a.c', line: 1, column: 5 } });
+        const fresh = await limited.compile({ ...query, operation: 'check' });
+        check('AST byte limit stops capture, then the same Worker checks a new request',
+          !over.ok && !over.symbol && over.memory.astBytes <= 128 && over.diagnostics.some((d) => d.code === 'analysis-limit') &&
+          fresh.ok && !fresh.artifact, { errors: over.diagnostics });
+      } finally { limited.dispose(); }
+    }
     const built = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O2', units: ['main.c', 'stats.c'],
       exports: [], files: wasiFixture });
     const streamed = [];
@@ -121,5 +139,5 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
 
   await adapter.removePackage(cacheName);
   check('remove deletes it', !(await adapter.inspectPackage(cacheName)).installed);
-  return { pass: checks.every((c) => c.pass), checks, libcxx };
+  return { pass: checks.every((c) => c.pass), checks, libcxx, navigation };
 }
