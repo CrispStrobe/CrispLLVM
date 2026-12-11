@@ -99,11 +99,12 @@ async function download(entry, dest) {
   renameSync(tmp, dest);
 }
 
-async function cmdFetchOrVerify(cacheDir, allowDownload) {
+async function cmdFetchOrVerify(cacheDir, allowDownload, libcxxOnly = false) {
   mkdirSync(cacheDir, { recursive: true });
   const lock = loadLock();
   let bad = 0;
   for (const e of downloadables(lock)) {
+    if (libcxxOnly && !['llvm-project', 'ninja'].includes(e.name)) continue;
     const path = join(cacheDir, e.file);
     let v = await verifyFile(e, path);
     if (!v.ok && allowDownload) {
@@ -117,7 +118,7 @@ async function cmdFetchOrVerify(cacheDir, allowDownload) {
     if (v.ok) console.log(`OK     ${e.name} ${e.file} sha256:${v.digest}`);
     else { console.error(`REJECT ${e.name} ${e.file}: ${v.why}`); bad++; }
   }
-  for (const e of gitInputs(lock)) {
+  for (const e of libcxxOnly ? [] : gitInputs(lock)) {
     const dir = join(cacheDir, e.dir);
     let v = verifyGit(e, dir);
     if (!v.ok && allowDownload) {
@@ -213,7 +214,7 @@ function cmdLint() {
       if (!ok) problems.push(`${f}: container ${ref} is not a locked image@digest`);
     }
   }
-  for (const s of ['build-native.sh', 'build-wasm.sh']) {
+  for (const s of ['build-native.sh', 'build-wasm.sh', 'build-wasi-libcxx.sh']) {
     const p = join(ROOT, 'scripts', s);
     if (existsSync(p)) checked.push([p, readFileSync(p, 'utf8')]);
   }
@@ -239,6 +240,7 @@ function cmdLint() {
 
 const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'fetch') await cmdFetchOrVerify(arg || '.cache/inputs', true);
+else if (cmd === 'fetch-libcxx' || cmd === 'verify-libcxx') await cmdFetchOrVerify(arg || '.cache/inputs', cmd === 'fetch-libcxx', true);
 else if (cmd === 'verify') await cmdFetchOrVerify(arg || '.cache/inputs', false);
 else if (cmd === 'selftest') await cmdSelftest(arg || '.cache/inputs');
 else if (cmd === 'lint') cmdLint();
