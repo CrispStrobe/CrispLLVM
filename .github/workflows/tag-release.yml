@@ -1,0 +1,42 @@
+name: Tag a qualified main revision
+
+# A release proposal is reviewed as a change to one file. Only the main push
+# can publish it. The existing tag build still performs all qualification.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release.json']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    if: github.repository == 'CrispStrobe/CrispLLVM'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Check the main build, create the annotated tag and start the tag build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -er '.tag | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' .github/release.json)
+          sha=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' .github/release.json)
+          run=$(jq -er '.run | select(type == "number" and . > 0)' .github/release.json)
+          git merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg sha "$sha" '.head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .path == ".github/workflows/build.yml" and .conclusion == "success"'
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha"
+          else
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              tag -a "$tag" "$sha" -m "CrispLLVM $tag (qualified main run $run)"
+            git push origin "refs/tags/$tag"
+          fi
+          # Tags pushed with GITHUB_TOKEN do not raise a push workflow event.
+          gh workflow run build.yml --ref "$tag"
