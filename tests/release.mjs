@@ -102,4 +102,5 @@ try {
     assert.throws(verify, /bundle-webkit/);
   }
 } finally { rmSync(tmp, { recursive: true, force: true }); }
+await import('./consumers/releases.test.mjs');
 console.log('release checks: ok');
