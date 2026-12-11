@@ -42,8 +42,33 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
   const compiler = adapter.createCompiler({ cacheName, manifestSha256 });
   const r = await compiler.compile({ target: 'wasm32-unknown-unknown', opt: '-O0', units: ['main.c', 'scale.c'], exports: ['answer'], files: fixture });
   const got = r.ok ? await adapter.runExport(r.artifact, 'answer') : null;
-  compiler.dispose();
   check('the embedded Worker compiles the fixture from the cache', got === 42, { got, diagnostics: r.diagnostics });
+
+  // Exercise the bundled adapter and its message boundary, including the
+  // Clang-supplied range and an unsupported debug option.
+  if (adapter.parseOverload) {
+    const req = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['call.c'], exports: [],
+      files: { 'call.c': 'int scale(int v);\nint answer(void) { return scale(6); }\n' } };
+    const at = { file: 'call.c', line: 2, column: 'int answer(void) { return scale('.length + 1 };
+    const completion = await compiler.compile({ ...req, operation: 'complete', at });
+    const help = completion.signatures?.find((s) => s.signature === 'int scale(int v)');
+    check('signature help reaches the consumer with the active range and cursor',
+      completion.ok && !completion.artifact && completion.at?.column === at.column &&
+      help?.activeParameter === 'int v' && help.activeRange && help.signature.slice(...help.activeRange) === 'int v',
+      { help, at: completion.at, diagnostics: completion.diagnostics });
+    const caps = await compiler.capabilities();
+    if (caps.targets.includes('riscv32-console')) {
+      const rv = { target: 'riscv32-console', opt: '-O0', debug: true, units: ['main.c'], exports: [],
+        files: { 'main.c': 'int main(void) { return 42; }\n' } };
+      const built = await compiler.compile(rv);
+      const refused = await compiler.compile({ ...rv, opt: '-O2' });
+      check('the bundled Worker builds RV32 with DWARF only at -O0',
+        built.ok && new TextDecoder().decode(built.artifact).includes('.debug_line') &&
+        !refused.ok && refused.stage === 'request' && !refused.artifact,
+        { sha256: built.sha256, diagnostics: refused.diagnostics });
+    }
+  }
+  compiler.dispose();
 
   const stale = adapter.createCompiler({ cacheName, manifestSha256: 'e'.repeat(64) });
   const staleErr = await stale.capabilities().catch((e) => e);

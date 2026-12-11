@@ -2,13 +2,13 @@
 // Run the LLVM-01 cases against a package under Node, and against the native
 // reference toolchain built from the same source revision.
 //   node tests/node-qualify.mjs <pkgDir> [--native <nativeDir>] [--report <file>]
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadPackage } from '../packages/core/package-loader.mjs';
-import { buildProject, sha256Hex, TARGETS, DEBUG_FLAGS, CXX_UNIT, objectName } from '../packages/core/llvm-core.mjs';
+import { buildProject, sha256Hex, TARGETS, debugFlagsFor, CXX_UNIT, objectName } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { qualify, FIXTURE_FILES } from './cases.mjs';
 
@@ -16,17 +16,21 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const pkg = resolve(args[0]);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
-const nativeDir = opt('--native') && resolve(opt('--native')); // tools run with cwd = a temp dir
+// Clang resolves symlinks when locating resource headers. Map that same path
+// in the DWARF so a toolchain reached through a symlink gives identical bytes.
+const nativeDir = opt('--native') && realpathSync(opt('--native'));
 const reportPath = opt('--report');
 
 const fixture = Object.fromEntries(FIXTURE_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/two-file', f), 'utf8')]));
-const manifest = JSON.parse(readFileSync(join(pkg, 'manifest.json'), 'utf8'));
+const manifestBytes = readFileSync(join(pkg, 'manifest.json'));
+const manifest = JSON.parse(manifestBytes);
 const tc = await loadPackage(manifest, {
   readBytes: async (p) => new Uint8Array(readFileSync(join(pkg, p))),
   importFactory: async (p) => import(pathToFileURL(join(pkg, p)).href),
 });
 const wasmHosted = await qualify({ fixture, compile: (r) => buildProject(tc, r), run: runExport });
-const report = { host: `node ${process.version}`, package: manifest.version, loadMs: tc.loadMs, wasmHosted };
+const report = { host: `node ${process.version}`, package: manifest.version, manifestSha256: await sha256Hex(manifestBytes),
+  loadMs: tc.loadMs, wasmHosted };
 // LLVM-13: completion and checking through the same compiler and target headers.
 const { qualifyAnalyze } = await import('./analyze-cases.mjs');
 const analyze = await qualifyAnalyze({ compile: (r) => buildProject(tc, r), targets: Object.keys(manifest.targets || {}) });
@@ -43,6 +47,8 @@ if (hasRv32) {
   ({ runRv32Elf } = await import('./rv32-runner.mjs'));
   const { RV32_FILES } = await import('./rv32-cases.mjs');
   rv32Fixture = Object.fromEntries(RV32_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/rv32', f), 'utf8')]));
+  // Use exactly the same source and authored breakpoint as the LabWired test.
+  rv32Fixture['debug.c'] = readFileSync(join(ROOT, 'fixtures/stm32/debug.c'), 'utf8');
   rv32 = await qualifyRv32({ fixture: rv32Fixture, compile: (r) => buildProject(tc, r) });
   report.rv32 = rv32;
 }
@@ -102,7 +108,7 @@ async function nativeBuild(req) {
     const mapRuntime = (args) => args.map((a) => a.replace(/^(--sysroot=|-L|)\/runtime\//, `$1${join(nativeDir, 'runtime')}/`));
     // A debug build records header paths: name them as the browser host does.
     const resourceDir = join(nativeDir, 'lib/clang', readdirSync(join(nativeDir, 'lib/clang'))[0]);
-    const debugArgs = req.debug ? [...DEBUG_FLAGS, `-fdebug-prefix-map=${join(nativeDir, 'runtime')}=/runtime`,
+    const debugArgs = req.debug ? [...debugFlagsFor(target), `-fdebug-prefix-map=${join(nativeDir, 'runtime')}=/runtime`,
       `-fdebug-prefix-map=${resourceDir}=/resource`] : [];
     const objs = [];
     for (const u of req.units) {
@@ -158,6 +164,10 @@ if (nativeDir) {
           pass: r.sha256 === rv32.artifacts[key], native: r.sha256, wasmHosted: rv32.artifacts[key] });
       }
     }
+    const r = await nativeBuild({ target: 'riscv32-console', opt: '-O0', units: ['debug.c'], exports: [], debug: true,
+      files: { 'debug.c': rv32Fixture['debug.c'] } });
+    native.checks.push({ name: 'native rv32 debug-O0-g bytes identical to wasm-hosted (DWARF included)',
+      pass: r.ok && r.sha256 === rv32.artifacts['debug-O0-g'], native: r.sha256, wasmHosted: rv32.artifacts['debug-O0-g'], log: r.log });
   }
   if (hasWasi) {
     const { runWasiConsole } = await import('../packages/runner/wasi-console.mjs');

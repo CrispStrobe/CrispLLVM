@@ -109,11 +109,13 @@ await page.exposeFunction('__harness', async (cmd, arg) => {
 // The offline suite spans page loads: install, then reload with the package
 // server gone, then reload again once it is back.
 const phases = suite === 'offline' ? ['install', 'offline', 'recover'] : [null];
-const report = { suite, storage, pass: true, phases: {} };
+const manifestBytes = await readFile(join(pkg, 'manifest.json'));
+const { name, version } = JSON.parse(manifestBytes);
+const pin = createHash('sha256').update(manifestBytes).digest('hex');
+const report = { suite, storage, pass: true, phases: {}, package: { name, version, manifestSha256: pin } };
 for (const phase of phases) {
   if (phase === 'offline') await stopPackageServer();
   if (phase === 'recover') await startPackageServer();
-  const pin = createHash('sha256').update(await readFile(join(pkg, 'manifest.json'))).digest('hex');
   const q = new URLSearchParams({ suite, pkg: pkgUrl, pin, storage, ...(samples ? { samples } : {}), ...(phase ? { phase } : {}) });
   await page.goto(`${appOrigin}/tests/browser/index.html?${q}`);
   await page.waitForFunction(() => window.__report, null, { timeout: timeoutMs, polling: 1000 });
