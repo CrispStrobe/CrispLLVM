@@ -55,7 +55,8 @@ source and uses the upstream Eater linker script.
   signed division and multiplication through a separate non-inlined call.
   The header edit must change the serial result from `42\n` to `48\n` at
   both optimization levels. A third run uses full LTO at `-Os` and verifies
-  the C units and library sources produced bitcode. Startup stays native. Observe W65C51 output at `$5000` and the W65C22
+  the two C units and the C and C++ library sources produced bitcode.
+  Startup stays native. Observe W65C51 output at `$5000` and the W65C22
   timer interrupt at `$6000`. The fixture terminates with W65C02 STP after
   main returns. A/X retain the low/high result bytes.
 - Reject execution outside program ROM, runaway code, excessive output and a

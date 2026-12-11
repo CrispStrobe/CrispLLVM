@@ -83,9 +83,9 @@ function symbols() {
 function checkOverflow(baseArgs) {
   const refusals = [];
   for (const [region, section, size] of [
-    ['zp', '.zp.bss,"zawR",@nobits', 0xe1],
-    ['ram', '.bss,"awR",@nobits', 0x3e01],
-    ['rom', '.rodata,"aR",@progbits', 0x7ffb],
+    ['zp', '.zp.bss.overflow,"zawR",@nobits', 0xe1],
+    ['ram', '.bss.overflow,"awR",@nobits', 0x3e01],
+    ['rom', '.rodata.overflow,"aR",@progbits', 0x7ffb],
   ]) {
     writeFileSync(join(work, 'overflow.S'), `.section ${section}\n.fill ${size}\n`);
     const args = [...baseArgs, compile('overflow.S'), '-o', 'overflow.bin'];
@@ -99,6 +99,8 @@ function checkOverflow(baseArgs) {
 }
 
 try {
+  const board = loadLock().harness['bw-board'].commit;
+  assert.equal(loadLock('package-lock.json').packages['node_modules/bw-board'].resolved.split('#')[1], board);
   const version = await inputs();
   const startup = [...sdk.startup, 'halt.S'].map(p => compile(p));
   const original = readFileSync(fixture('calc.h'), 'utf8');
@@ -132,7 +134,7 @@ try {
     }
   }
   const report = { schema: 'crispllvm-mos-native/1', compiler: version, oracle: oracle.sha256, sdk: sdk.commit,
-    board: loadLock().harness['bw-board'].commit, cases, refusals, pass: true };
+    board, cases, refusals, pass: true };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {
   rmSync(work, { recursive: true, force: true });
