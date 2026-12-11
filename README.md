@@ -21,9 +21,12 @@ Pin the **v0.3.0 manifest** to
 `527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b`.
 The archive carries adapter 0.5.0.
 
-The next adapter (0.6.0) adds RV32 debug builds at `-O0` and Clang signature
-help for active call parameters. See the [Worker API](docs/WORKER-API.md) and
-[qualification status](PLAN.md).
+Development adapter 0.7.0 adds opt-in **libc++ on the WASI console** to
+0.6.0's RV32 debug builds and signature help. Use the
+[Worker API example](docs/WORKER-API.md#c-standard-library-on-wasi) and
+[qualification status](PLAN.md) before enabling it in a consumer. The new
+profile covers `<vector>`, `<string>` and `<algorithm>`. Omitting
+`cxxLibrary` keeps the smaller language-only runtime.
 
 ## Layout
 
@@ -33,6 +36,7 @@ help for active call parameters. See the [Worker API](docs/WORKER-API.md) and
 | `lock/package-allowlist.json` | The exact file list of the minimal browser pack with per-file license, and the compiler / compiler-host / target-runtime inventories. |
 | `scripts/inputs.mjs` | `fetch`, `verify`, `selftest` (altered inputs are rejected) and `lint` (no moving references, no undeclared downloads). |
 | `scripts/build-native.sh` | Native TableGen generators and a native reference Clang/LLD from the same source. |
+| `scripts/build-wasi-libcxx.sh` | Static libc++ and libc++abi built in two independent roots against the locked WASI sysroot. |
 | `scripts/build-wasm.sh` | Emscripten cross-build of Clang and LLD using those generators. |
 | `scripts/assemble-package.mjs` | Builds the pack from the allowlist and writes `manifest.json` (length + SHA-256 per file). |
 | `packages/core` | Environment-neutral driver: fresh compiler instance per invocation, compile → link, structured diagnostics. Manifest-verifying loader. |
@@ -54,6 +58,7 @@ pinned `emscripten/emsdk` container. Locally, inside that container:
 node scripts/inputs.mjs fetch .cache/inputs
 scripts/build-native.sh .cache/inputs .cache/native-work native-out
 scripts/build-wasm.sh   .cache/inputs native-out .cache/wasm-work wasm-out
+scripts/build-wasi-libcxx.sh .cache/inputs native-out .cache/libcxx-work
 node scripts/assemble-package.mjs wasm-out pkg --native native-out
 npm ci --ignore-scripts --no-audit --no-fund
 node scripts/inputs.mjs harness .cache/harness
@@ -62,7 +67,11 @@ npx playwright install chromium
 node tests/browser/qualify.mjs pkg --browser chromium
 ```
 
-A full build needs several GB of disk and RAM and takes hours on four cores.
+Start with an empty libc++ work directory. A full build needs several GB of
+disk and RAM and takes hours on four cores. For the Linux x86-64 execution
+reference, set `LIBCXX_CXX` to a host clang++ with matching libc++ and
+libc++abi development packages (CI uses version 18). The independent host
+toolchain is a test dependency only.
 
 ## License
 

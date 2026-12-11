@@ -135,12 +135,16 @@ if (suite === 'offline') {
   const manifest = JSON.parse(await readFile(join(pkg, 'manifest.json'), 'utf8'));
   let br = 0;
   let raw = 0;
+  let libcxxBrotliBytes = 0;
   for (const f of manifest.files) {
     const bytes = await readFile(join(pkg, f.path));
     raw += bytes.length;
-    br += (brotliCache.get(join(pkg, f.path)) || brotli(bytes)).length;
+    const compressed = (brotliCache.get(join(pkg, f.path)) || brotli(bytes)).length;
+    br += compressed;
+    if (f.component?.startsWith('wasi-libcxx')) libcxxBrotliBytes += compressed;
   }
-  report.size = { files: manifest.files.length, installedBytes: raw, brotliBytes: br, brotliQuality: BROTLI_QUALITY };
+  console.log('LLVM-12 libc++ Brotli payload bytes', libcxxBrotliBytes);
+  report.size = { libcxxBrotliBytes, files: manifest.files.length, installedBytes: raw, brotliBytes: br, brotliQuality: BROTLI_QUALITY };
 }
 
 if (reportPath) writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);

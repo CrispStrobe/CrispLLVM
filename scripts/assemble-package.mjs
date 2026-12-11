@@ -2,6 +2,7 @@
 // Assemble the minimal browser pack from build-wasm.sh output and this repository,
 // using lock/package-allowlist.json as the exact file list, and write manifest.json.
 //   node scripts/assemble-package.mjs <wasmOut> <pkgDir> [--version <v>]
+import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -18,6 +19,33 @@ const nativeOut = ni > 0 ? resolve(process.argv[ni + 1]) : null;
 const allowRaw = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
 const problems = [];
+const libcxx = {
+  request: { cxxLibrary: 'libc++' },
+  language: 'C++20, static libc++ and libc++abi, no exceptions, RTTI, threads, thread-safe statics, filesystem or localization',
+  scope: ['vector', 'string', 'algorithm'],
+  headers: 'gzip-json-v1',
+  headerCount: 0, headerBytes: 0, encodedBytes: 0,
+};
+
+// One compressed file keeps thousands of small headers out of the sequential
+// installer. Each row holds a relative path and the exact UTF-8 header text.
+function packHeaders(root) {
+  const paths = readdirSync(root, { recursive: true }).filter((p) => statSync(join(root, p)).isFile()).sort();
+  const entries = paths.map((p) => {
+    const data = readFileSync(join(root, p));
+    const text = data.toString('utf8');
+    if (!Buffer.from(text).equals(data)) throw new Error(`libc++ header is not UTF-8: ${p}`);
+    libcxx.headerBytes += data.length;
+    return [p, text];
+  });
+  for (const name of [...libcxx.scope, '__config_site']) {
+    if (!paths.includes(name)) throw new Error(`missing libc++ header: ${name}`);
+  }
+  const encoded = Buffer.from(JSON.stringify(entries));
+  libcxx.headerCount = entries.length;
+  libcxx.encodedBytes = encoded.length;
+  return gzipSync(encoded, { level: 9 });
+}
 
 // A tree is declared once (prefix, source, license) and expanded here into one
 // entry per file, so the manifest still inventories every member individually.
@@ -38,6 +66,11 @@ rmSync(pkgDir, { recursive: true, force: true });
 mkdirSync(pkgDir, { recursive: true });
 for (const f of allow.files) {
   const [kind, rel] = f.from.split(/:(.*)/s);
+  if (kind === 'generated' && rel === 'libcxx-headers' && nativeOut) {
+    mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });
+    writeFileSync(join(pkgDir, f.path), packHeaders(join(nativeOut, 'runtime/wasm32-wasi-console/libcxx/include/c++/v1')));
+    continue;
+  }
   if (kind === 'generated' && rel === 'crispllvm-adapter.js') {
     writeFileSync(join(pkgDir, f.path), bundleAdapter());
     continue;
@@ -129,7 +162,8 @@ const manifest = {
       profile: 'hosted-c (WASI preview1 console)',
       runtime: 'runtime/wasm32-wasi-console: wasi-libc (dlmalloc, static) + compiler-rt builtins; run with wasi-console.mjs',
       imports: 'wasi_snapshot_preview1: args/environ, fd_write (stdout/stderr), fd_read (empty stdin), proc_exit, clocks, random; no filesystem',
-      cxx: 'units .cpp/.cc: C++20 without exceptions, RTTI or a C++ standard library (-fno-exceptions -fno-rtti -fno-threadsafe-statics); global constructors/destructors run; operator new/delete over malloc (exhaustion aborts); a pure virtual call traps',
+      libcxx,
+      cxx: 'default for units .cpp/.cc: C++20 without exceptions, RTTI or a C++ standard library (-fno-exceptions -fno-rtti -fno-threadsafe-statics); global constructors/destructors run; operator new/delete over malloc (exhaustion aborts); a pure virtual call traps',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
   },
@@ -143,6 +177,10 @@ const manifest = {
     sha256: sha(join(pkgDir, f.path)), inventory: f.inventory, license: f.license, ...(f.embeds ? { embeds: f.embeds } : {}),
     ...(f.component ? { component: f.component } : {}) })),
 };
+const added = manifest.files.filter((f) => f.component?.startsWith('wasi-libcxx'));
+libcxx.installedBytes = added.reduce((n, f) => n + f.bytes, 0);
+libcxx.archiveBytes = added.filter((f) => f.path.endsWith('.a')).reduce((n, f) => n + f.bytes, 0);
+console.log('LLVM-12 libc++ sizes', JSON.stringify(libcxx));
 writeFileSync(join(pkgDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 const total = manifest.files.reduce((n, f) => n + f.bytes, 0);
 console.log(`assembled ${manifest.files.length} files, ${total} bytes, ${omittedHeaders} built headers omitted by the allowlist`);

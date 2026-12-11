@@ -7,6 +7,45 @@ export class PackageError extends Error {
   constructor(message, file) { super(message); this.name = 'PackageError'; this.file = file; }
 }
 
+// Decode on first use in this Worker, after the compressed member's integrity
+// check. Bound expansion and validate every path before writing to MEMFS.
+export async function decodeLibcxxHeaders(compressed, info) {
+  const { encodedBytes, headerCount, headerBytes } = info;
+  if (info.headers !== 'gzip-json-v1' || !Number.isSafeInteger(encodedBytes) ||
+      encodedBytes < 1 || encodedBytes > 32 * 1024 * 1024) throw new PackageError('invalid libc++ header envelope');
+  const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const buf = new Uint8Array(encodedBytes);
+  let i = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value.length > encodedBytes - i) {
+      await reader.cancel();
+      throw new PackageError('oversized libc++ header envelope');
+    }
+    buf.set(value, i);
+    i += value.length;
+  }
+  if (i !== encodedBytes) throw new PackageError('truncated libc++ header envelope');
+  const entries = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
+  const headers = new Map();
+  const encoder = new TextEncoder();
+  let size = 0;
+  if (!Array.isArray(entries) || entries.length !== headerCount) throw new PackageError('incorrect libc++ header count');
+  for (const row of entries) {
+    if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || typeof row[1] !== 'string' ||
+        !row[0].split('/').every((name) => /^[A-Za-z0-9_+.-]+$/.test(name) && name !== '.' && name !== '..') ||
+        headers.has(row[0])) throw new PackageError('invalid libc++ header entry');
+    const bytes = encoder.encode(row[1]);
+    headers.set(row[0], bytes);
+    size += bytes.length;
+  }
+  if (size !== headerBytes || ['__config_site', 'vector', 'string', 'algorithm'].some((p) => !headers.has(p))) {
+    throw new PackageError('incomplete libc++ headers');
+  }
+  return headers;
+}
+
 // readBytes(path) -> Uint8Array; importFactory(path, verifiedBytes) -> module namespace
 export async function loadPackage(manifest, { readBytes, importFactory, onStage = () => {} }) {
   if (manifest.schema !== 'crispllvm-package/1') throw new PackageError(`unsupported manifest schema ${manifest.schema}`);
@@ -44,5 +83,15 @@ export async function loadPackage(manifest, { readBytes, importFactory, onStage 
   const [clangNs, lldNs] = await Promise.all([
     importFactory(host.clang.js, clangJs), importFactory(host.lld.js, lldJs)]);
   onStage('compile-modules');
-  return Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles, runtimeFiles });
+  const tc = await Toolchain.load({ clangFactory: clangNs.default, lldFactory: lldNs.default, clangWasm, lldWasm, resourceFiles, runtimeFiles });
+  const info = manifest.targets?.['wasm32-wasi-console']?.libcxx;
+  if (info) {
+    const base = 'wasm32-wasi-console/libcxx/';
+    for (const name of ['headers.bin', 'lib/libc++.a', 'lib/libc++abi.a']) {
+      if (!runtimeFiles[base + name]?.length) throw new PackageError(`missing libc++ member: ${name}`, 'runtime/' + base + name);
+    }
+    let headers;
+    tc.libcxxHeaders = () => (headers ??= decodeLibcxxHeaders(runtimeFiles[base + 'headers.bin'], info));
+  }
+  return tc;
 }

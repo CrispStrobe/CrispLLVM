@@ -23,6 +23,18 @@ for (const f of reports) {
   const verdict = 'pass' in r ? (r.pass ? 'PASS' : 'FAIL') : (r.identical ? 'bit-identical' : `differs in ${r.differing.length} files`);
   lines.push(`- \`${f}\`: **${verdict}**${r.browser ? ` (${r.browser.name} ${r.browser.version})` : ''}`);
 }
+if (reports.includes('node.json')) {
+  const r = JSON.parse(readFileSync(join(dir, 'node.json'), 'utf8'));
+  if (r.libcxx?.measurements) {
+    lines.push('', '#### WASI libc++', '', '| Optimization | Program | Peak tool memory (bytes) | Wasm bytes |',
+      '| --- | --- | ---: | ---: |');
+    for (const [opt, samples] of Object.entries(r.libcxx.measurements)) {
+      for (const [label, m] of Object.entries(samples)) {
+        lines.push(`| ${opt} | ${label} | ${m.peakMemoryBytes} | ${m.artifactBytes} |`);
+      }
+    }
+  }
+}
 // Per-engine support: an engine is supported for a suite only by its own report.
 const engines = {};
 for (const f of reports) {
@@ -45,6 +57,7 @@ for (const f of reports.filter((x) => x.startsWith('offline-') && !x.startsWith(
     const v = get(r);
     lines.push(`| ${name} | ${v == null ? 'n/a' : fmt(v)} | ${fmt(limit)} | ${v == null ? '' : v <= limit ? 'within' : '**over**'} |`);
   }
+  if (r.size?.libcxxBrotliBytes) lines.push('', `Additional libc++ members transferred at Brotli quality ${r.size.brotliQuality} total ${r.size.libcxxBrotliBytes} bytes.`);
   const t = r.phases?.offline?.timing;
   if (t) lines.push('', `Samples: ${t.cold.totalMs.n} cold, ${t.warm.totalMs.n} warm; ${t.fixture}; ${t.hardwareConcurrency} logical CPUs. Transfer: ${JSON.stringify(r.phases.install.install.transfer)}.`);
 }

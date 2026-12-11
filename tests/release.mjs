@@ -65,6 +65,34 @@ try {
     }
   }
   verify();
+  // A pack advertising libc++ needs native output, binary identity and
+  // offline evidence for precisely the same program on each browser.
+  const withLibrary = { ...manifest, targets: { 'wasm32-wasi-console': { libcxx: {} } } };
+  const verifyLibrary = () => verifyReports(tmp, withLibrary, pin);
+  assert.throws(verifyLibrary, /libc\+\+/);
+  const libcxx = { pass: true, hostCompiler: 'test', checks: [], measurements: {} };
+  for (const opt of ['-O0', '-O2']) {
+    const m = libcxx.measurements[opt] = {};
+    for (const label of ['original', 'header-edited']) {
+      const sha = sha256(label + opt);
+      m[label] = { peakMemoryBytes: 1, artifactBytes: 1, sha256: sha };
+      libcxx.checks.push({ pass: true, host: {}, name: `libc++ ${label} ${opt} stdout` },
+        { pass: true, native: sha, hosted: sha });
+    }
+  }
+  write('node.json', { ...node, libcxx });
+  assert.throws(verifyLibrary, /bundle-chromium/);
+  for (const name of ['chromium', 'firefox', 'webkit']) {
+    const file = `bundle-${name}.json`;
+    const browser = JSON.parse(readFileSync(join(tmp, file)));
+    browser.libcxx = { pass: true, exitCode: 42, offline: true, sha256: sha256('original-O0') };
+    write(file, browser);
+  }
+  verifyLibrary();
+  const chrome = JSON.parse(readFileSync(join(tmp, 'bundle-chromium.json')));
+  chrome.libcxx.sha256 = sha256('header-edited-O0');
+  write('bundle-chromium.json', chrome);
+  assert.throws(verifyLibrary, /bundle-chromium/);
   write('node.json', { ...node, native: null });
   assert.throws(verify, /node.json/);
   write('node.json', node);
