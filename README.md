@@ -8,11 +8,11 @@ consumer; the programme roadmap lives in
 The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
 [HISTORY.md](HISTORY.md).
 
-**Status:** v0.1.0 (wasm32 freestanding C) is released and mirrored at
-`https://crispstrobe.github.io/CrispLLVM/packs/<version>/`. v0.2.0 adds
-`riscv32-console`, `atmega328p-console` and `wasm32-wasi-console` (hosted C:
-wasi-libc, stdio, malloc, setjmp); `stm32f103-console` (LabWired) follows.
-Each release's notes and `reports/` carry its qualification evidence.
+**Status (2026-12-11):** v0.1.0 and v0.2.0 are released and mirrored at
+`https://crispstrobe.github.io/CrispLLVM/packs/<version>/`. `main` also carries
+`stm32f103-console`, debug builds, C++ on the WASI console and code completion
+(adapter 0.5.0), to be released as v0.3.0. Start with the checkpoint in
+[PLAN.md](PLAN.md).
 
 ## Layout
 
