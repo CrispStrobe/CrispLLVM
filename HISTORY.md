@@ -35,3 +35,18 @@ artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
   imported from a Blob URL, consumer-named installation) passes in all three.
 
 - 2026-12-10 — Repository created for LLVM-00/01 (not yet complete).
+
+- 2026-12-10 — **v0.2.0 released** (tag run 48649645719, all jobs green; Pages
+  `packs/0.2.0/`). Manifest `50b69d58694e0ccf34fcde072ac4ef4b1acdb563b2e4451dd6c9b55aecd4a669`, 276 files.
+  - New targets: `riscv32-console` (LLVM-05), `atmega328p-console` (LLVM-07, with its own
+    libgcc-convention 32-bit helpers) and `wasm32-wasi-console` (LLVM-12 slice 1).
+  - Every node, native byte-identity and Chromium/Firefox/WebKit report PASS; reproducibility bit-identical.
+  - Brickwright pins it on #2659. Its local browser journeys (LLVM-04/05/07/12/08b) PASS.
+- 2026-12-11 — **PR #2 merged** (CI run 48670447485 green; release pending as v0.3.0).
+  - `stm32f103-console` (LLVM-06) is qualified on LabWired.
+  - `debug` builds (LLVM-14) are bound to LabWired's DWARF debugger.
+  - `includeDirs`.
+  - C++20 on the WASI console (LLVM-12 slice 2).
+  - `operation: check|complete` (LLVM-13).
+  - Adapter 0.5.0.
+  - Supplier probes: CrispLib 47/47 (LLVM-08a) and CrispLogo 15/15 (LLVM-08c).
