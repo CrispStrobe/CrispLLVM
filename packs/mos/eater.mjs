@@ -30,6 +30,7 @@ export function bootEater(rom, cycleLimit = 1_000_000) {
     low = Math.min(low, m.cpu.s);
     if (low < 16) throw new Error('hardware stack guard reached');
   }
+  if (m.mem.subarray(0x3b00, 0x3c00).some(b => b !== 0xa5)) throw new Error('software stack guard changed');
   return {
     vectors, serial, result: (m.cpu.x << 8) | m.cpu.a, cycles: m.cycles, irqEntries,
     acia: { ctrl: m.chips.acia1.ctrl, cmd: m.chips.acia1.cmd },

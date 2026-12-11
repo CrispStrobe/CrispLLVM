@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // LLVM-09 native oracle. Run from the repository root on Linux x86-64.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,7 @@ const run = (cmd, ...args) => execFileSync(cmd, args, { cwd: work, encoding: 'ut
 const bin = (name) => join(work, 'llvm-mos/bin', name);
 const fixture = (name) => new URL('./fixture/' + name, import.meta.url);
 const flags = ['--no-default-config', '--target=mos', '-mcpu=mosw65c02', '-ffreestanding',
-  '-fno-lto', '-ffunction-sections', '-fdata-sections', '-I.', '-Wa,-I.'];
+  '-ffunction-sections', '-fdata-sections', '-I.'];
 
 async function inputs() {
   const archive = join(work, 'oracle.tar.xz');
@@ -29,7 +29,7 @@ async function inputs() {
   const checked = await verifyFile(oracle, archive);
   assert.ok(checked.ok, checked.why);
   run('tar', '-xJf', archive, 'llvm-mos/bin', 'llvm-mos/lib/clang');
-  const version = run(bin('clang'), '--no-default-config', '--version');
+  const version = run(bin('clang'), '--no-default-config', '--version').split('\n')[0];
   console.log(version);
   assert.ok(version.includes(compiler.commit), 'compiler revision mismatch');
 
@@ -48,10 +48,15 @@ async function inputs() {
   return version;
 }
 
-function compile(path, opt = '-Os') {
+function compile(path, opt = '-Os', lto = false) {
   const src = basename(path);
   const obj = src + '.o';
-  run(bin('clang'), ...flags, opt, '-c', src, '-o', obj);
+  const as = src.endsWith('.S');
+  const mode = as ? '-Wa,-I.' : lto ? '-flto' : '-fno-lto';
+  run(bin('clang'), ...flags, opt, mode, '-c', src, '-o', obj);
+  if (!as && lto) {
+    assert.equal(readFileSync(join(work, obj)).subarray(0, 4).toString('hex'), '4243c0de', 'expected LLVM bitcode');
+  }
   return obj;
 }
 
@@ -68,27 +73,52 @@ function symbols() {
   assert.equal(value('__rc0'), 0xe0);
   assert.equal(value('__rc31'), 0xff);
   assert.equal(value('__stack'), 0x4000);
-  assert.ok(value('__heap_start') <= 0x3c00, 'less than 1 KiB reserved for stack');
-  assert.ok(value('calc') >= 0x8000);
+  assert.ok(value('__heap_start') <= 0x3b00, 'static data overlaps stack guard');
+  assert.ok(value('calc') >= 0x8000 && value('calc') < 0xfffa);
   return { staticEnd: value('__heap_start'), reset: value('_start') };
+}
+
+// Use retained sections to exercise the linker regions, independently of
+// the C optimizer. Require the relevant region and an explicit overflow.
+function checkOverflow(baseArgs) {
+  const refusals = [];
+  for (const [region, section, size] of [
+    ['zp', '.zp.bss,"zawR",@nobits', 0xe1],
+    ['ram', '.bss,"awR",@nobits', 0x3e01],
+    ['rom', '.rodata,"aR",@progbits', 0x7ffb],
+  ]) {
+    writeFileSync(join(work, 'overflow.S'), `.section ${section}\n.fill ${size}\n`);
+    const args = [...baseArgs, compile('overflow.S'), '-o', 'overflow.bin'];
+    const result = spawnSync(bin('clang'), args, { cwd: work, encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 1, result.error?.message || `unexpected linker status for ${region}`);
+    assert.match(result.stderr, new RegExp(`region '${region}'.*overflow`));
+    refusals.push(region);
+  }
+  console.log('Rejected overflow in', refusals.join(', '));
+  return refusals;
 }
 
 try {
   const version = await inputs();
   const startup = [...sdk.startup, 'halt.S'].map(p => compile(p));
-  const library = sdk.library.map(p => compile(p));
-  run(bin('llvm-ar'), 'rcsD', 'libeater.a', ...library);
   const original = readFileSync(fixture('calc.h'), 'utf8');
   const cases = [];
-  for (const opt of ['-O0', '-Os']) {
+  let refusals;
+  for (const [opt, lto] of [['-O0', false], ['-Os', false], ['-Os', true]]) {
+    const library = sdk.library.map(p => compile(p, '-Os', lto));
+    const archive = lto ? 'libeater-lto.a' : 'libeater.a';
+    run(bin('llvm-ar'), 'rcsD', archive, ...library);
     for (const [factor, expected] of [[7, 42], [8, 48]]) {
       writeFileSync(join(work, 'calc.h'), original.replace('FACTOR 7', 'FACTOR ' + factor));
-      const units = ['main.c', 'calc.c'].map(p => compile(p, opt));
-      run(bin('clang'), ...flags, opt, '-nostdlib', '-L.', '-Tlink.ld', ...startup, ...units, 'libeater.a', '-o', 'eater.bin');
+      const units = ['main.c', 'calc.c'].map(p => compile(p, opt, lto));
+      // Eater reserves 6 of the 224 allocatable ZP bytes for serial + timer.
+      const mode = lto ? ['-flto', '-mlto-zp=218'] : ['-fno-lto'];
+      const args = [...flags, opt, ...mode, '-nostdlib', '-L.', '-Tlink.ld', ...startup, ...units, archive];
+      run(bin('clang'), ...args, '-o', 'eater.bin');
       const map = symbols();
       const image = join(work, 'eater.bin');
       const result = bootEater(readFileSync(image));
-      const entry = { opt, factor, sha256: await sha256File(image), ...map, ...result };
+      const entry = { opt, lto, factor, sha256: await sha256File(image), ...map, ...result };
       console.log(JSON.stringify(entry));
       assert.equal(result.vectors.reset, map.reset);
       assert.equal(result.result, expected);
@@ -98,10 +128,11 @@ try {
       assert.equal(result.softwareStackFinal, 0x4000);
       assert.ok(result.irqEntries > 0, 'no VIA timer IRQ');
       cases.push(entry);
+      if (!refusals) refusals = checkOverflow(args);
     }
   }
   const report = { schema: 'crispllvm-mos-native/1', compiler: version, oracle: oracle.sha256, sdk: sdk.commit,
-    board: loadLock().harness['bw-board'].commit, cases, pass: true };
+    board: loadLock().harness['bw-board'].commit, cases, refusals, pass: true };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {
   rmSync(work, { recursive: true, force: true });

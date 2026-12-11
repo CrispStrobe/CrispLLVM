@@ -26,5 +26,6 @@ test('bounds, bad vectors, out-of-ROM branch and runaway firmware', () => {
   }
   assert.throws(() => bootEater(image(0x4c, 0, 0x40)), /left code ROM/);
   assert.throws(() => bootEater(image(0x80, 0xfe), 50), /cycle limit/);
+  assert.throws(() => bootEater(image(0x9c, 0, 0x3b, 0xdb)), /software stack guard/);
   assert.throws(() => bootEater(image(0x48, 0x80, 0xfd)), /hardware stack guard/);
 });
