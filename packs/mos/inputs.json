@@ -1,0 +1,48 @@
+{
+  "schema": "crispllvm-mos-reference/1",
+  "compiler": {
+    "repository": "https://github.com/llvm-mos/llvm-mos",
+    "commit": "a40207a371b60ff787ece46817d9c0f62eada719",
+    "tree": "4cb82ffa36f8ec0535fcaacb17c05ed9343d1442",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "notice": "llvm/LICENSE.TXT"
+  },
+  "oracle": {
+    "url": "https://github.com/llvm-mos/llvm-mos-sdk/releases/download/v23.4.0/llvm-mos-linux.tar.xz",
+    "bytes": 115572452,
+    "sha256": "0b1dbc8a2b15db88a1a400a687ea24cf1a38548c5ba9fdd61a473e4580ba00c1",
+    "use": "Native reference harness only. Use the compiler, resource headers, llvm-ar, llvm-nm and linker. No prebuilt SDK runtime."
+  },
+  "sdk": {
+    "repository": "https://github.com/llvm-mos/llvm-mos-sdk",
+    "tag": "v23.4.0",
+    "commit": "327de902ffc49f8455ca5447b7682bc77be5de05",
+    "tree": "a3e99c30db07a12853ee267308149919d591acf0",
+    "notice": "LICENSE",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "startup": [
+      "common/crt0/crt0.S", "common/crt0/init-stack.S",
+      "common/crt0/copy-data.c", "common/crt0/copy-zp-data.c",
+      "common/crt0/zero-bss.c", "common/crt0/zero-zp-bss.c",
+      "eater/crt0/reset.S", "eater/crt0/serial.S", "eater/crt0/systick.S"
+    ],
+    "library": [
+      "common/c/mem.c", "common/crt/const.S", "common/crt/call-indir.S",
+      "common/crt/divmod.cc", "common/crt/mul.cc", "common/crt/shift.cc"
+    ],
+    "include": ["common/include/string.h", "common/asminc/imag.inc", "common/crt/divmod.h"],
+    "linker": [
+      "eater/link.ld",
+      "common/ldscripts/imag-regs.ld", "common/ldscripts/c.ld",
+      "common/ldscripts/text.ld", "common/ldscripts/text-sections.ld",
+      "common/ldscripts/rodata.ld", "common/ldscripts/rodata-sections.ld",
+      "common/ldscripts/data.ld", "common/ldscripts/data-symbols.ld", "common/ldscripts/data-sections.ld",
+      "common/ldscripts/bss.ld", "common/ldscripts/bss-symbols.ld", "common/ldscripts/bss-sections.ld",
+      "common/ldscripts/noinit.ld", "common/ldscripts/noinit-sections.ld",
+      "common/ldscripts/zp.ld",
+      "common/ldscripts/zp-bss.ld", "common/ldscripts/zp-bss-symbols.ld", "common/ldscripts/zp-bss-sections.ld",
+      "common/ldscripts/zp-data.ld", "common/ldscripts/zp-data-symbols.ld", "common/ldscripts/zp-data-sections.ld",
+      "common/ldscripts/zp-noinit.ld", "common/ldscripts/zp-noinit-sections.ld"
+    ]
+  }
+}
