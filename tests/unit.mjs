@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { parseDiagnostics, parseOverload, MAX_COMPLETION_ITEMS, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
-import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
+import { gzipSync } from 'node:zlib';
+import { loadPackage, PackageError, decodeLibcxxHeaders } from '../packages/core/package-loader.mjs';
 import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
@@ -47,6 +48,49 @@ assert.notEqual(await requestDigest({ ...ok, includeDirs: ['include'] }), await 
 const wasi = { target: 'wasm32-wasi-console', opt: '-O0', units: ['a.cpp', 'b.cc', 'c.c'], exports: [],
   files: { 'a.cpp': '', 'b.cc': '', 'c.c': '' } };
 assert.deepEqual(validateRequest(wasi), []);
+{
+  const optIn = { ...wasi, cxxLibrary: 'libc++' };
+  assert.deepEqual(validateRequest(optIn), []);
+  assert.notEqual(await requestDigest(wasi), await requestDigest(optIn));
+  assert.ok(validateRequest({ ...optIn, units: ['c.c'] }).some((m) => /translation unit/.test(m)));
+  assert.ok(validateRequest({ ...m3, cxxLibrary: 'libc++' }).some((m) => /does not support libc/.test(m)));
+  for (const unsupported of [true, null, '', 'libstdc++']) {
+    assert.ok(validateRequest({ ...wasi, cxxLibrary: unsupported }).some((m) => /cxxLibrary/.test(m)));
+  }
+  const absent = await buildProject({}, optIn);
+  assert.equal(absent.stage, 'request');
+  assert.match(absent.log, /pack does not include/);
+  const rows = ['__config_site', 'string', 'algorithm', 'vector'].map((p) => [p, 'λ']);
+  const unpack = (entries, extra = {}) => {
+    const json = Buffer.from(JSON.stringify(entries));
+    return decodeLibcxxHeaders(gzipSync(json), { headers: 'gzip-json-v1', headerCount: entries.length,
+      encodedBytes: json.length, headerBytes: entries.length * 2, ...extra });
+  };
+  assert.equal(new TextDecoder().decode((await unpack(rows)).get('vector')), 'λ');
+  for (const name of ['../x', 'a/../x', '/x', 'a//x', '.', 'vector']) {
+    await assert.rejects(unpack([...rows, [name, 'λ']]), /invalid libc/);
+  }
+  await assert.rejects(unpack(rows, { encodedBytes: 2 }), /oversized/);
+  await assert.rejects(unpack(rows, { encodedBytes: 1000 }), /truncated/);
+  await assert.rejects(unpack(rows, { headerCount: 2 }), /count/);
+  await assert.rejects(unpack(rows.slice(1)), /incomplete/);
+  await assert.rejects(unpack(rows, { headerBytes: 1 }), /incomplete/);
+  const calls = [];
+  const tc = {
+    libcxxHeaders: async () => new Map(),
+    run: async (tool, args, inputs, outputs, opts) => {
+      calls.push({ tool, args, libcxx: opts.libcxx });
+      return { stderr: '', stdout: '', exitCode: 0, files: { [outputs[0]]: new Uint8Array([1]) } };
+    },
+  };
+  assert.ok((await buildProject(tc, optIn)).ok);
+  assert.deepEqual(calls.map((c) => c.libcxx), [true, true, false, true]);
+  assert.ok(calls[0].args.includes('-nostdinc++'));
+  assert.ok(!calls[2].args.includes('-nostdinc++'));
+  assert.deepEqual(calls[3].args.filter((a) => a.includes('libcxx/')).map((a) => a.split('/').pop()),
+    ['libc++.a', 'libc++abi.a']);
+  assert.ok(!calls[3].args.join(' ').includes('libcxxrt-lite'));
+}
 assert.ok(validateRequest({ ...ok, files: { 'a.cpp': '' }, units: ['a.cpp'] }).some((e) => /not a \.c file/.test(e)));
 assert.ok(validateRequest({ ...wasi, files: { 'a.cpp': '', 'a.c': '' }, units: ['a.cpp', 'a.c'] })
   .some((e) => /same object file/.test(e)));

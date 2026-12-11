@@ -58,6 +58,16 @@
       "license": "Apache-2.0",
       "notice": "notices/CrispLLVM-LICENSE.txt",
       "comment": "libcxxrt-lite.a: operator new/delete over wasi-libc malloc and the pure/deleted virtual traps for the C++ profile (runtime/wasm32-wasi-console/cxxrt.cpp, original CrispLLVM code)"
+    },
+    "wasi-libcxx": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "notice": "runtime/wasm32-wasi-console/notices/LIBCXX-LICENSE.TXT",
+      "comment": "Static libc++ and the installed headers, including generated __config_site (LLVM 23.1.7, wasm32-wasip1)"
+    },
+    "wasi-libcxxabi": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "notice": "runtime/wasm32-wasi-console/notices/LIBCXXABI-LICENSE.TXT",
+      "comment": "Static libc++abi, including allocation and termination support (LLVM 23.1.7, wasm32-wasip1)"
     }
   },
   "files": [
@@ -565,6 +575,41 @@
       "from": "wasm:notices/MUSL-COPYRIGHT.txt",
       "inventory": "notice",
       "license": "MIT"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/libcxx/lib/libc++.a",
+      "from": "native:runtime/wasm32-wasi-console/libcxx/lib/libc++.a",
+      "inventory": "target-runtime",
+      "component": "wasi-libcxx",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/LIBCXX-LICENSE.TXT",
+      "from": "native:runtime/wasm32-wasi-console/notices/LIBCXX-LICENSE.TXT",
+      "inventory": "target-runtime",
+      "component": "wasi-libcxx",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/libcxx/headers.bin",
+      "from": "generated:libcxx-headers",
+      "inventory": "target-runtime",
+      "component": "wasi-libcxx",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/libcxx/lib/libc++abi.a",
+      "from": "native:runtime/wasm32-wasi-console/libcxx/lib/libc++abi.a",
+      "inventory": "target-runtime",
+      "component": "wasi-libcxxabi",
+      "license": "Apache-2.0 WITH LLVM-exception"
+    },
+    {
+      "path": "runtime/wasm32-wasi-console/notices/LIBCXXABI-LICENSE.TXT",
+      "from": "native:runtime/wasm32-wasi-console/notices/LIBCXXABI-LICENSE.TXT",
+      "inventory": "target-runtime",
+      "component": "wasi-libcxxabi",
+      "license": "Apache-2.0 WITH LLVM-exception"
     }
   ],
   "trees": [

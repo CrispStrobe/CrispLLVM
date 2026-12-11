@@ -53,6 +53,7 @@ async function init(source, requestedLimits) {
     package: { name: manifest.name, version: manifest.version, manifestSha256 },
     source: source.cacheName ? { cacheName: source.cacheName, storage: source.storage || 'indexeddb' } : { url: source.url },
     targets: Object.keys(TARGETS).filter((t) => !manifest.targets || manifest.targets[t]),
+    cxxLibraries: toolchain.libcxxHeaders ? { 'wasm32-wasi-console': ['libc++'] } : {},
     optLevels: OPT_LEVELS,
     limits,
     maxMemoryBytes: (manifest.host && manifest.host.maxMemoryBytes) || null,

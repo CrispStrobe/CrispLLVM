@@ -13,12 +13,28 @@ export function verifyReports(dir, manifest, manifestSha256) {
   const node = load('node.json');
   if (node.pass !== true || node.package !== manifest.version || node.manifestSha256 !== manifestSha256 ||
       !node.native?.checks?.length) throw new Error('node.json: need passing hosted and native checks for this pack');
+  const libcxx = manifest.targets?.['wasm32-wasi-console']?.libcxx;
+  if (libcxx) {
+    const evidence = node.libcxx;
+    const checks = evidence?.checks;
+    if (!evidence?.pass || !evidence.hostCompiler || !checks?.length || checks.some((c) => !c.pass) ||
+        !['-O0', '-O2'].every((opt) => ['original', 'header-edited'].every((label) => {
+          const m = evidence.measurements?.[opt]?.[label];
+          return m?.peakMemoryBytes > 0 && m.artifactBytes > 0 && /^[a-f0-9]{64}$/.test(m.sha256) &&
+            checks.some((c) => c.host && c.name.includes(`${label} ${opt} stdout`)) &&
+            checks.some((c) => c.native === m.sha256 && c.hosted === m.sha256);
+        }))) throw new Error('node.json: missing libc++ cross-compiler or native execution evidence');
+  }
   for (const engine of ['chromium', 'firefox', 'webkit']) {
     const suites = ['llvm01', 'bundle', 'lifecycle', 'offline'];
     if (engine !== 'webkit') suites.push('offline-cache');
     for (const suite of suites) {
       const file = `${suite}-${engine}.json`;
       const report = load(file);
+      if (libcxx && suite === 'bundle' && (!report.libcxx?.pass || !report.libcxx.offline ||
+          report.libcxx.exitCode !== 42 || report.libcxx.sha256 !== node.libcxx.measurements['-O0'].original.sha256)) {
+        throw new Error(`${file}: missing or different offline libc++ program`);
+      }
       if (report.pass !== true || report.browser?.name !== engine || !sameBuild(report) ||
           report.suite !== (suite === 'offline-cache' ? 'offline' : suite) ||
           (suite.startsWith('offline') && report.storage !== (suite === 'offline-cache' ? 'cache' : 'indexeddb'))) {

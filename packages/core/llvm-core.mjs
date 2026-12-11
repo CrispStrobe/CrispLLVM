@@ -6,7 +6,7 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.6.0';
+export const ADAPTER_VERSION = '0.7.0';
 
 // Request bounds enforced before any tool runs. Wall-clock time is enforced by
 // the host (packages/worker), which terminates the Worker; linear memory is
@@ -58,7 +58,7 @@ export class Toolchain {
 
   // Run one tool invocation in a new instance. Returns exit code, logs and the
   // requested output files (absent outputs are simply missing from the map).
-  async run(toolName, args, inputs, outputs, { argv0, runtime = null, onStage } = {}) {
+  async run(toolName, args, inputs, outputs, { argv0, runtime = null, libcxx = false, onStage } = {}) {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
@@ -88,7 +88,17 @@ export class Toolchain {
       for (const [p, data] of Object.entries(this.resourceFiles)) write(`/resource/${p}`, data);
     }
     if (runtime) {
-      for (const [p, data] of Object.entries(this.runtimeFiles)) if (p.startsWith(`${runtime}/`)) write(`/runtime/${p}`, data);
+      for (const [p, data] of Object.entries(this.runtimeFiles)) {
+        if (!p.startsWith(`${runtime}/`)) continue;
+        // Archives only enter the opting-in linker. Headers are packed on disk
+        // and never mounted in a C, default C++ or unrelated invocation.
+        if (p.startsWith(`${runtime}/libcxx/`) && !(libcxx && toolName === 'lld' && p.endsWith('.a'))) continue;
+        if (libcxx && p.endsWith('/libcxxrt-lite.a')) continue;
+        write(`/runtime/${p}`, data);
+      }
+      if (libcxx && toolName === 'clang') {
+        for (const [p, data] of await this.libcxxHeaders()) write(`/runtime/${runtime}/libcxx/include/c++/v1/${p}`, data);
+      }
     }
     mod.FS.mkdirTree('/work');
     mod.FS.chdir('/work');
@@ -212,6 +222,7 @@ export function elfToIntelHex(elf, { flashLimit = 0x800000 } = {}) {
 // A target profile: Clang arguments, the LLD flavor (argv0) and its arguments
 // around the objects, the output file, and the runtime files it needs
 // (package members under runtime/, mounted at /runtime for both tools).
+const wasiCxxFlags = ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'];
 export const TARGETS = {
   'wasm32-unknown-unknown': {
     // Freestanding: no libc, no start file, explicitly declared exports only.
@@ -254,8 +265,12 @@ export const TARGETS = {
     // LLVM-12 C++: the language without exceptions, RTTI or a C++ standard library;
     // CrispLLVM's cxxrt supplies allocation and the virtual-call traps.
     cxx: {
-      flags: ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics'],
+      flags: wasiCxxFlags,
       lldBefore: ['/runtime/wasm32-wasi-console/lib/libcxxrt-lite.a'],
+    },
+    libcxx: {
+      flags: [...wasiCxxFlags, '-nostdinc++', '-isystem', '/runtime/wasm32-wasi-console/libcxx/include/c++/v1'],
+      lldBefore: ['/runtime/wasm32-wasi-console/libcxx/lib/libc++.a', '/runtime/wasm32-wasi-console/libcxx/lib/libc++abi.a'],
     },
     output: 'out.wasm',
     exports: false,
@@ -364,6 +379,11 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (TARGETS[req.target] && !TARGETS[req.target].exports && (req.exports || []).length) {
     errs.push(`${req.target} runs main(); it takes no exports`);
   }
+  if (req.cxxLibrary !== undefined) {
+    if (req.cxxLibrary !== 'libc++') errs.push('cxxLibrary must be libc++ or omitted');
+    if (!TARGETS[req.target]?.libcxx) errs.push(`${req.target} does not support libc++`);
+    if (!req.units?.some?.((u) => CXX_UNIT.test(u))) errs.push('libc++ needs a C++ translation unit');
+  }
   const objectNames = (req.units || []).map(objectName);
   if (new Set(objectNames).size !== objectNames.length) errs.push('two units would compile to the same object file');
   if (req.includeDirs !== undefined) {
@@ -398,6 +418,7 @@ export async function requestDigest(req) {
   }));
   // debug is recorded only when set, so digests of earlier requests are unchanged.
   const canonical = JSON.stringify({ target: req.target, opt: req.opt, units: req.units, exports: req.exports || [],
+    ...(req.cxxLibrary ? { cxxLibrary: req.cxxLibrary } : {}),
     ...(req.debug ? { debug: true } : {}), ...(req.includeDirs?.length ? { includeDirs: req.includeDirs } : {}), files });
   return sha256Hex(enc.encode(canonical));
 }
@@ -412,6 +433,14 @@ function capLog(text, max) {
 export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage } = {}) {
   const t0 = now();
   const errs = validateRequest(req, limits);
+  const libcxx = req?.cxxLibrary === 'libc++';
+  if (!errs.length && libcxx) {
+    if (!tc?.libcxxHeaders) errs.push('this pack does not include libc++');
+    else {
+      try { await tc.libcxxHeaders(); }
+      catch (e) { errs.push(`cannot load libc++ headers: ${e.message}`); }
+    }
+  }
   if (errs.length) {
     return { ok: false, stage: 'request', artifact: null, sha256: null, log: errs.join('\n'),
       diagnostics: errs.map((message) => ({ stage: 'request', severity: 'error', code: 'bad-request', message })),
@@ -423,17 +452,19 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   const track = (r) => { if (r.memoryBytes > peakBytes) peakBytes = r.memoryBytes; return r; };
   const engineRetries = [];
   // One tool invocation, re-run in a fresh instance after an engine trap.
-  const toolOptions = (tool) => ({ runtime: target.runtime, argv0: tool === 'lld' ? target.linker : undefined });
+  const toolOptions = (tool, label) => ({ runtime: target.runtime,
+    libcxx: libcxx && (tool === 'lld' || CXX_UNIT.test(label)), argv0: tool === 'lld' ? target.linker : undefined });
   const invoke = async (tool, args, inputs, outputs, label) => {
     const stage = (s) => onStage?.(`${tool} ${label} ${s}`);
-    let r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool), onStage: stage }));
+    let r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool, label), onStage: stage }));
     for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
-      r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool), onStage: stage }));
+      r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool, label), onStage: stage }));
     }
     return r;
   };
   const target = TARGETS[req.target];
+  const cxx = libcxx ? target.libcxx : target.cxx;
   const enc = new TextEncoder();
   const inputs = Object.fromEntries(Object.entries(req.files)
     .map(([k, v]) => [k, typeof v === 'string' ? enc.encode(v) : v]));
@@ -447,7 +478,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
     let truncated = false;
     let signaturesTruncated = false;
     for (const unit of complete ? [req.at.file] : req.units) {
-      const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource',
+      const args = [...target.clang, ...(CXX_UNIT.test(unit) ? cxx.flags : []), '-resource-dir', '/resource',
         '-fno-color-diagnostics', ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, '-fsyntax-only',
         ...(complete ? ['-Xclang', `-code-completion-at=${unit}:${req.at.line}:${req.at.column}`, '-Xclang', '-code-completion-macros'] : []),
         unit];
@@ -480,7 +511,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
 
   for (const unit of req.units) {
     const obj = objectName(unit);
-    const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource', '-fno-color-diagnostics',
+    const args = [...target.clang, ...(CXX_UNIT.test(unit) ? cxx.flags : []), '-resource-dir', '/resource', '-fno-color-diagnostics',
       ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? debugFlagsFor(target) : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
@@ -504,7 +535,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   if (compileFailed) return fail('compile');
 
   const lldArgs = [...target.lld, ...(req.exports || []).map((e) => `--export=${e}`),
-    ...Object.keys(objects), ...(req.units.some((u) => CXX_UNIT.test(u)) ? target.cxx.lldBefore : []), ...target.lldAfter,
+    ...Object.keys(objects), ...(req.units.some((u) => CXX_UNIT.test(u)) ? cxx.lldBefore : []), ...target.lldAfter,
     '-o', target.output];
   const r = await invoke('lld', lldArgs, objects, [target.output], target.output);
   logs.push(`$ ${target.linker} ${lldArgs.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);

@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.6.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Development adapter version `0.7.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -29,6 +29,52 @@ with code `stopped` | `timeout` | `failed`. The host offers argv/environ,
 stdout/stderr, an empty stdin, clocks and random — no filesystem — and refuses a
 module that needs any other import. `runWasiConsole` is the same host in the
 calling thread (tests, Node).
+
+## C++ standard library on WASI
+
+Check the capability **before** requesting libc++. Earlier adapters ignore
+unknown fields. Use an installation with a pinned manifest that advertises
+`targets['wasm32-wasi-console'].libcxx`.
+
+```js
+const target = 'wasm32-wasi-console';
+const caps = await compiler.capabilities();
+if (!caps.cxxLibraries?.[target]?.includes('libc++')) throw new Error('libc++ pack required');
+const result = await compiler.compile({
+  target, opt: '-O2', cxxLibrary: 'libc++', units: ['main.cpp'], exports: [],
+  files: { 'main.cpp': `#include <algorithm>
+#include <string>
+#include <vector>
+#include <stdio.h>
+int main() {
+  std::vector<std::string> words{"wasm", "clang"};
+  std::sort(words.begin(), words.end());
+  for (const auto& word : words) puts(word.c_str());
+  return 42;
+}` },
+});
+if (!result.ok) throw new Error(result.log);
+const run = await adapter.runWasiInWorker(result.artifact).result;
+// stdout is "clang\nwasm\n" and exitCode is 42
+```
+
+The default C++20 profile still links only `libcxxrt-lite.a`. Selecting
+`'libc++'` links LLVM's static libc++ and libc++abi instead. This applies to
+WASI projects containing at least one `.cpp` or `.cc` unit. C units keep the
+usual C search paths. Use the same field for `check` and `complete`.
+The tested subset covers vectors, strings and algorithms. The build disables
+C++ exceptions, RTTI, thread-safe statics, threads, filesystem, localization
+and random-device support. Use C stdio for console output. Ordinary throwing
+allocation failure terminates the guest. No additional host services are
+provided by this profile.
+
+All members are installed and verified with the pack. On the first opt-in
+request, the compiler Worker expands the gzip header member with
+`DecompressionStream` and caches the decoded headers for its lifetime. Only
+C++ front-end invocations mount the header tree. Only the linker mounts
+the two archives. `memory.peakBytes` measures tool linear memory, excluding
+the Worker's JavaScript heap and MEMFS. The manifest reports header count,
+decoded header bytes, archive bytes and additional installed payload bytes.
 
 ## Installation
 
@@ -62,7 +108,7 @@ compiler.dispose();
 ```
 
 `capabilities()` → `{ adapter, package: { name, version, manifestSha256 }, targets,
-optLevels, limits, maxMemoryBytes, loadMs }`.
+cxxLibraries, optLevels, limits, maxMemoryBytes, loadMs }`.
 
 A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-timeout`,
 `disposed`, `worker-crashed`, `init-error`) only when it was stopped; a build that
@@ -77,6 +123,7 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 | `files` | `{ relativePath: string \| Uint8Array }`. The complete file set; nothing else is visible to the compiler. No absolute paths, no `.`/`..` segments. |
 | `units` | Source files to compile in order. All targets accept `.c`. The WASI console also accepts `.cpp` and `.cc`. |
 | `exports` | Function names the linked module exports (`--export=`). Nothing is exported implicitly. |
+| `cxxLibrary` | Optional `'libc++'` on `wasm32-wasi-console`. Changes the request digest. Omit for C and for the language-only C++ profile. |
 | `operation` | Optional `'build'` (default), `'check'` or `'complete'`. `check` runs Clang with `-fsyntax-only` over the units. `complete` requests [completion and signature help](#completion-and-signature-help) at `at: {file, line, column}` in a source file supported by the target. Clang counts lines and UTF-8 byte columns from 1. Both operations use the build's flags, include directories and runtime headers. |
 | `includeDirs` | Optional relative directories within `files` searched for `<...>` includes (`-I`), e.g. `["include"]` for a library laid out as `include/crisp/x.h`. At most 16; recorded in the digest only when non-empty. |
 | `debug` | Optional `true`: compile with DWARF (`-g`, sources named under the fixed compilation directory `/src`). Supported for `stm32f103-console` (LabWired) and, from adapter 0.6.0, for `riscv32-console` at `-O0` only (DWARF 4 with frame pointers). Other targets and optimized RV32 debug requests fail at the request stage. Part of the request digest only when `true`. |
