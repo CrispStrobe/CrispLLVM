@@ -15,7 +15,7 @@ read -r file top < <(node -e '
   console.log(l.file, l.topdir)' "$here/../lock/inputs.json")
 XZ_OPT=-T1 tar -xJf "$cache/$file" --strip-components=1 -C "$src" \
   --exclude='*/test' --exclude='*/benchmarks' \
-  "$top"/{libcxx,libcxxabi,runtimes,cmake,llvm/cmake,llvm/include/llvm/Config,libunwind/include}
+  "$top"/{libc,libcxx,libcxxabi,runtimes,cmake,llvm/cmake,llvm/include/llvm/Config,libunwind/include}
 python3 -m zipfile -e "$cache/ninja-linux.zip" "$work/tools"
 chmod +x "$work/tools/ninja"
 export PATH="$work/tools:$PATH"
@@ -23,7 +23,9 @@ export PATH="$work/tools:$PATH"
 # CMake 3.28 in the locked image has no Platform/WASI module. Follow the
 # wasi-sdk-34 runtimes configuration and set UNIX for HandleLLVMOptions.
 # Clang still targets wasm32-wasip1 and uses only the target sysroot.
-flags="-ffile-prefix-map=$work=/crispllvm-cxx -ffile-prefix-map=$native=/native"
+# LLVM 23's charconv.cpp uses shared/fp_bits.h and the LLVM libc support
+# headers. Keep those private to this runtime build, outside the WASI sysroot.
+flags="-I$src/libc -ffile-prefix-map=$work=/crispllvm-cxx -ffile-prefix-map=$native=/native"
 cmake -S "$src/runtimes" -B "$work/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_SYSTEM_NAME=WASI -DCMAKE_SYSTEM_PROCESSOR=wasm32 -DUNIX:BOOL=ON \
   -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_SYSROOT="$wasi/sysroot" \
@@ -42,7 +44,7 @@ cmake -S "$src/runtimes" -B "$work/build" -G Ninja \
   -DLIBCXX_ENABLE_FILESYSTEM=OFF -DLIBCXX_ENABLE_TIME_ZONE_DATABASE=OFF \
   -DLIBCXX_ENABLE_LOCALIZATION=OFF -DLIBCXX_ENABLE_RANDOM_DEVICE=OFF \
   -DLIBCXX_INSTALL_MODULES=OFF -DLIBCXX_ENABLE_ABI_LINKER_SCRIPT=OFF
-ninja -C "$work/build" -j "${JOBS:-$(nproc)}" install
+ninja -C "$work/build" -k 0 -j "${JOBS:-$(nproc)}" install
 for f in lib/libc++.a lib/libc++abi.a include/c++/v1/{__config_site,vector,string,algorithm}; do
   test -s "$out/$f" || { echo "missing libc++ member: $f" >&2; exit 1; }
 done
