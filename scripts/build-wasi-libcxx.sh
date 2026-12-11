@@ -20,10 +20,12 @@ python3 -m zipfile -e "$cache/ninja-linux.zip" "$work/tools"
 chmod +x "$work/tools/ninja"
 export PATH="$work/tools:$PATH"
 
-# Cross configuration must not use host headers, linker or C++ libraries.
+# CMake 3.28 in the locked image has no Platform/WASI module. Follow the
+# wasi-sdk-34 runtimes configuration and set UNIX for HandleLLVMOptions.
+# Clang still targets wasm32-wasip1 and uses only the target sysroot.
 flags="-ffile-prefix-map=$work=/crispllvm-cxx -ffile-prefix-map=$native=/native"
 cmake -S "$src/runtimes" -B "$work/build" -G Ninja \
-  -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_SYSTEM_NAME=WASI -DCMAKE_SYSTEM_PROCESSOR=wasm32 \
+  -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_SYSTEM_NAME=WASI -DCMAKE_SYSTEM_PROCESSOR=wasm32 -DUNIX:BOOL=ON \
   -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_SYSROOT="$wasi/sysroot" \
   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DCMAKE_C_COMPILER="$bin/clang" -DCMAKE_CXX_COMPILER="$bin/clang" \
