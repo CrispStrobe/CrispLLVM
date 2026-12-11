@@ -20,14 +20,14 @@ Neither changes the compiler shipped by v0.3.0.
   - `.cpp`/`.cc` units on `wasm32-wasi-console`;
   - adapter **0.5.0**;
   - consumer probes for CrispLib and CrispLogo.
-- **v0.3.0** is tagged at `82cf6a67c9885cd13ddd1b2164d5f384c9c69dba`.
+- **v0.3.0** was released from `82cf6a67c9885cd13ddd1b2164d5f384c9c69dba`.
   The [main run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48728361365)
   passed all 15 reports. Both complete packages matched (281 files and the manifest).
   Track [publication](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48828459498)
   and [consumer reports](https://github.com/CrispStrobe/CrispLLVM/actions/workflows/consumer-evidence.yml)
-  separately. The expected release manifest SHA-256 is
+  separately. The verified release manifest SHA-256 is
   `527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b`.
-  Confirm it against the release asset and Pages before consumer admission.
+  The Pages workflow compares the mirror with this pin before attaching consumer reports.
 - **Adapter 0.6.0** adds the T3 and T4 supplier work below. It belongs to the next pack.
 - **Brickwright consumer state:** see `lanes/2026-12-10-llvm-04-c-wasm-route.md` on Brickwright `main`.
   - Draft stack #2649 → #2659 → #2660 → #2661 → #2662; v0.2.0 is pinned from #2659 upward.
@@ -48,10 +48,10 @@ Neither changes the compiler shipped by v0.3.0.
 
 | ID | Task | Definition of done |
 | --- | --- | --- |
-| **T1** | Verify the [v0.3.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.3.0) and Pages. | The archive, manifest, NOTES, reports and SHA256SUMS are present. Five targets, passing reports and bit-identical builds. The Pages manifest matches the published bytes. |
+| **T1** | Published the [v0.3.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.3.0). Track [Pages](https://github.com/CrispStrobe/CrispLLVM/actions/workflows/pages.yml) separately. | Downloaded all five assets and verified their hashes. Five targets, passing reports and bit-identical builds. Require the Pages manifest to match the published bytes. |
 | **T2** | Check the [three supplier reports](tests/consumers/README.md) attached after Pages deployment. | Run on the released adapter. CrispLib 47/47, CrispLogo 15/15 plus the known loop timeout, CrispBASIC 1,270 matches plus one expected runtime refusal, no compile, link, run or comparison failures. Consumer admission belongs in the respective repos. |
-| **T3** | Implemented for the next pack. Qualify RV32 DWARF at `-O0` in CI. | Local checks pass with four loop hits, a step into `square`, relocation, signed locals and native byte identity. The test reader handles one DWARF 4 unit with signed 32-bit frame slots. |
-| **T4** | Implemented for the next pack. Qualify Clang signature help in CI. | `complete` returns `signatures` with the active parameter and its display range. Node covers C and C++ overloads. The browser bundle checks `int scale(int v)` across the Worker boundary. |
+| **T3** | RV32 DWARF at `-O0` qualified in PR #6. | Local checks pass with four loop hits, a step into `square`, relocation, signed locals and native byte identity. The test reader handles one DWARF 4 unit with signed 32-bit frame slots. |
+| **T4** | Clang signature help qualified in PR #6. | `complete` returns `signatures` with the active parameter and its display range. Node covers C and C++ overloads. The browser bundle checks `int scale(int v)` across the Worker boundary. |
 | **T5** | LLVM-12 slice 3: a C++ standard-library profile (libc++/libc++abi from the pinned LLVM source on wasi-libc, `-fno-exceptions` first). | `<vector>`, `<string>` and `<algorithm>` programs match a native libc++ reference byte for byte, including a multi-file build. Malformed source and link failures are located. Size and memory growth are recorded in this file. The profile states exactly what it supports (exceptions, RTTI, threads, filesystem). |
 | **T6** | Checked on LLVM 23.1.7 with the pinned LabWired engine. Both frames are present. | The suite now checks the caller location and variables inside the callee. No missing-frame report is warranted on this pair. |
 | **T7** | LLVM-03 receipts for native Safari/iOS and a mobile Chromium host (manual). | A named receipt per host (`reports/` format) for llvm01 + offline (IndexedDB). |
@@ -84,8 +84,10 @@ assemble a local development pack with adapter 0.6.0. Node and native checks
 passed 131/131, including the T6 frame controls. Chromium 158 passed 66/66 across the fixture, lifecycle, bundle
 and both offline backends. One early IndexedDB run lost its renderer after
 17 cold samples. The full repeat passed 20 cold and 20 warm samples on each
-backend with identical output and zero compiler retries. Hosted qualification
-uses the locked engines and two independently assembled packages.
+backend with identical output and zero compiler retries. The [PR #6 run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48830021817)
+passed 131 Node/native checks, 66 Chromium, 66 Firefox and 51 WebKit checks.
+All 281 members and the manifests match across both clean builds.
+The adapter changes are on main at `93eb86e`, after the v0.3.0 tag.
 
 After v0.3.0, comparison fails on missing, extra, altered or different payloads
 and manifest drift. Every required browser, Node and reproducibility report must

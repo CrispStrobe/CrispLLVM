@@ -10,12 +10,16 @@ The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
 
 **Status (2026-12-11)**
 
-The [v0.3.0 tag](https://github.com/CrispStrobe/CrispLLVM/tree/v0.3.0)
+The [v0.3.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.3.0)
 adds STM32F103 to the four existing targets, DWARF for STM32, C++20 on the
 WASI console, header search paths, syntax checks and completion (adapter 0.5.0).
 See the [release build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48828459498)
 and [consumer qualification](tests/consumers/README.md). Published packs have
 a CORS mirror at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
+
+Pin the **v0.3.0 manifest** to
+`527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b`.
+The archive carries adapter 0.5.0.
 
 The next adapter (0.6.0) adds RV32 debug builds at `-O0` and Clang signature
 help for active call parameters. See the [Worker API](docs/WORKER-API.md) and
