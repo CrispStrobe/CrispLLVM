@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { verifyReports } from './verify-reports.mjs';
 
 const [dl, tag, out] = process.argv.slice(2);
 if (!/^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(tag)) throw new Error(`tag ${tag} is not v<semver>`);
@@ -32,13 +33,14 @@ for (const d of readdirSync(dl)) {
   const r = join(dl, d, 'reports');
   if (existsSync(r)) for (const f of readdirSync(r)) cpSync(join(r, f), join(reports, f));
 }
+const manifestSha256 = createHash('sha256').update(readFileSync(join(out, 'manifest.json'))).digest('hex');
+verifyReports(reports, manifest, manifestSha256);
 execFileSync('tar', ['-czf', join(out, `qualification-reports-${version}.tar.gz`), '-C', out, 'reports']);
 const summary = execFileSync('node', [join(import.meta.dirname, 'summarize.mjs'), reports], { encoding: 'utf8' });
 rmSync(reports, { recursive: true });
 
 const sums = readdirSync(out).sort().map((f) => `${createHash('sha256').update(readFileSync(join(out, f))).digest('hex')}  ${f}`);
 writeFileSync(join(out, 'SHA256SUMS'), `${sums.join('\n')}\n`);
-const manifestSha256 = createHash('sha256').update(readFileSync(join(out, 'manifest.json'))).digest('hex');
 writeFileSync(join(out, 'NOTES.md'), [
   `Browser pack: Clang + LLD ${manifest.inputs.llvm.release} (${manifest.inputs.llvm.commit.slice(0, 12)}), targets:`,
   ...Object.entries(manifest.targets || {}).map(([id, t]) => `- \`${id}\` (${t.profile}${t.machine ? `; ${t.machine}` : ''})`),

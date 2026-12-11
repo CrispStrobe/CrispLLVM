@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.5.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.6.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -72,14 +72,14 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 
 | Field | Meaning |
 | --- | --- |
-| `target` | A key of `capabilities().targets`; today only `wasm32-unknown-unknown` (freestanding). |
+| `target` | A member of `capabilities().targets` in the installed pack. |
 | `opt` | One of `capabilities().optLevels`. |
 | `files` | `{ relativePath: string \| Uint8Array }`. The complete file set; nothing else is visible to the compiler. No absolute paths, no `.`/`..` segments. |
-| `units` | `.c` files to compile, in order. |
+| `units` | Source files to compile in order. All targets accept `.c`. The WASI console also accepts `.cpp` and `.cc`. |
 | `exports` | Function names the linked module exports (`--export=`). Nothing is exported implicitly. |
-| `operation` | Optional `'build'` (default), `'check'` or `'complete'`. `check` runs Clang with `-fsyntax-only` over the units: diagnostics only, never an artifact (`ok` is false when any error is reported). `complete` runs Clang's own code completion at `at: {file, line, column}` (1-based; `file` a `.c`/`.cpp`/`.cc` in `files`) and returns `items: [{name, signature, returnType, params, kind}]` (`kind`: `function`, `variable`, `macro` or `pattern`; at most 500, `truncated` says when more existed), plus any diagnostics. Both use the target's own flags, include directories and runtime headers, so what is offered is what the build accepts. `request.digest` names the source state (it excludes `operation` and `at`): a consumer drops a result whose digest is not that of its current document. |
+| `operation` | Optional `'build'` (default), `'check'` or `'complete'`. `check` runs Clang with `-fsyntax-only` over the units. `complete` requests [completion and signature help](#completion-and-signature-help) at `at: {file, line, column}` in a source file supported by the target. Clang counts lines and UTF-8 byte columns from 1. Both operations use the build's flags, include directories and runtime headers. |
 | `includeDirs` | Optional relative directories within `files` searched for `<...>` includes (`-I`), e.g. `["include"]` for a library laid out as `include/crisp/x.h`. At most 16; recorded in the digest only when non-empty. |
-| `debug` | Optional `true`: compile with DWARF (`-g`, sources named under the fixed compilation directory `/src`). Accepted only for targets whose profile qualifies debug information (`stm32f103-console`: LabWired binds breakpoints, steps and reads variables from it); elsewhere the request is refused. Part of the request digest only when `true`. |
+| `debug` | Optional `true`: compile with DWARF (`-g`, sources named under the fixed compilation directory `/src`). Supported for `stm32f103-console` (LabWired) and, from adapter 0.6.0, for `riscv32-console` at `-O0` only (DWARF 4 with frame pointers). Other targets and optimized RV32 debug requests fail at the request stage. Part of the request digest only when `true`. |
 | `sources` | Optional `{ path: { documentId, revision } }`, echoed in the result. |
 | `package` | Optional `{ name, version, manifestSha256 }`. A mismatch with the loaded package is refused (`package-mismatch`). |
 
@@ -88,9 +88,10 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 `{ jobId, ok, stage, artifact, sha256, diagnostics, log, request: { digest, sources },
 timings, memory: { peakBytes }, adapter }`.
 
-- `stage` is `null` on success, otherwise `request`, `compile` or `link`.
-- `artifact` (`Uint8Array`) and `sha256` exist **only** when `ok`. A failed build
-  never carries bytes, so no earlier artifact can stand in for its result.
+- `stage` is `request` for invalid input, `check` or `complete` for analysis, and
+  `null` on build success or `compile` or `link` on build failure.
+- Only a successful build returns an `artifact` (`Uint8Array`) and `sha256`.
+  Analysis and failed builds return `null` for both.
 - `diagnostics[]`: `{ stage, severity, code, message, file?, line?, column?, symbol? }`;
   codes include `missing-include`, `compile-error`, `undefined-symbol`,
   `link-error`, `tool-failure`, `tool-abort`, `artifact-too-large`, `bad-request`,
@@ -99,6 +100,31 @@ timings, memory: { peakBytes }, adapter }`.
   per input file (`requestDigest()`), so a consumer can check that a result belongs
   to the request it is about to display.
 - Compiling never runs the program. `packages/runner` is a separate module.
+
+## Completion and signature help
+
+`operation: 'complete'` returns diagnostics and two independent lists in Clang's
+order. Each holds up to 500 entries.
+
+- `items` contains `{name, signature, returnType, params, kind}`. The kind is
+  `function`, `variable`, `macro` or `pattern`. `truncated` reports omitted items.
+- `signatures` contains one entry for each overload Clang suggests at the
+  cursor. It is empty outside a call when Clang offers no overloads.
+  `signaturesTruncated` reports omitted overloads.
+
+For a declaration `int scale(int v);`, placing the cursor just after `scale(`
+returns the following entry in `signatures`.
+
+```js
+{ signature: 'int scale(int v)', activeParameter: 'int v', activeRange: [10, 15] }
+```
+
+Use `signature.slice(...activeRange)` to highlight the parameter. The offsets
+are zero-based UTF-16 code units in the displayed signature, with the end
+excluded. Both active fields are `null` when Clang marks no current parameter.
+Clang's printed overloads can omit optional parameters and variadic tails.
+Check both `request.digest` and the echoed `at` before displaying a result.
+Moving the cursor alone leaves the source digest unchanged.
 
 ## Limits
 

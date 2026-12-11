@@ -22,6 +22,17 @@ export async function qualifyAnalyze({ compile, targets }) {
   const scale = (fn.items || []).find((i) => i.name === 'scale');
   check('complete: header functions by prefix, with signatures', JSON.stringify(names(fn).sort()) === '["scale","scaled_sum"]' &&
     scale?.signature === 'int scale(int v)' && JSON.stringify(scale.params) === '["int v"]', { items: fn.items });
+  // Signature help uses Clang's active argument, independent of the ordinary completion list.
+  const call = async (line) => compile(base('wasm32-unknown-unknown', withLine(5, line),
+    { operation: 'complete', at: { file: 'main.c', line: 5, column: new TextEncoder().encode(line).length + 1 } }));
+  const highlights = (result, signature, parameter) => result.signatures?.some((s) => s.signature === signature &&
+    s.activeParameter === parameter && s.activeRange && s.signature.slice(...s.activeRange) === parameter);
+  const first = await call('  scale(');
+  check('complete: scale( highlights the first parameter', first.ok && !first.artifact && first.items.length > 0 &&
+    highlights(first, 'int scale(int v)', 'int v'), { signatures: first.signatures, log: first.log });
+  const second = await call('  /* Σ */ scaled_sum(&p.x, ');
+  check('complete: the comma advances signature help', second.ok &&
+    highlights(second, 'int scaled_sum(const int *v, int n)', 'int n'), { signatures: second.signatures, log: second.log });
   const macro = await compile(base('wasm32-unknown-unknown', withLine(5, '  FAC'), { operation: 'complete', at: { file: 'main.c', line: 5, column: 6 } }));
   check('complete: header macros', names(macro).includes('FACTOR') && macro.items.find((i) => i.name === 'FACTOR').kind === 'macro',
     { items: macro.items });
@@ -33,6 +44,12 @@ export async function qualifyAnalyze({ compile, targets }) {
       names(rv).includes('bw_puts') && names(rv).includes('bw_putc'), { items: rv.items, log: rv.log });
   }
   if (targets.includes('wasm32-wasi-console')) {
+    const overload = await compile(base('wasm32-wasi-console', {
+      'main.cpp': 'int pick(int n); double pick(double d);\nint main() {\n  pick(\n}\n',
+    }, { units: ['main.cpp'], operation: 'complete', at: { file: 'main.cpp', line: 3, column: 8 } }));
+    check('complete: C++ overloads retain their own active parameter', overload.ok && !overload.signaturesTruncated &&
+      highlights(overload, 'int pick(int n)', 'int n') && highlights(overload, 'double pick(double d)', 'double d'),
+      { signatures: overload.signatures, log: overload.log });
     const src = { 'main.c': '#include <stdio.h>\nint main(void) {\n  snpr\n  return 0;\n}\n' };
     const wasi = await compile(base('wasm32-wasi-console', src, { operation: 'complete', at: { file: 'main.c', line: 3, column: 7 } }));
     const free = await compile(base('wasm32-unknown-unknown', src, { operation: 'complete', at: { file: 'main.c', line: 3, column: 7 } }));

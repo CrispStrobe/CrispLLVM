@@ -8,11 +8,18 @@ consumer; the programme roadmap lives in
 The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
 [HISTORY.md](HISTORY.md).
 
-**Status (2026-12-11):** v0.1.0 and v0.2.0 are released and mirrored at
-`https://crispstrobe.github.io/CrispLLVM/packs/<version>/`. `main` also carries
-`stm32f103-console`, debug builds, C++ on the WASI console and code completion
-(adapter 0.5.0), to be released as v0.3.0. Start with the checkpoint in
-[PLAN.md](PLAN.md).
+**Status (2026-12-11)**
+
+The [v0.3.0 tag](https://github.com/CrispStrobe/CrispLLVM/tree/v0.3.0)
+adds STM32F103 to the four existing targets, DWARF for STM32, C++20 on the
+WASI console, header search paths, syntax checks and completion (adapter 0.5.0).
+See the [release build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48828459498)
+and [consumer qualification](tests/consumers/README.md). Published packs have
+a CORS mirror at `https://crispstrobe.github.io/CrispLLVM/packs/<version>/`.
+
+The next adapter (0.6.0) adds RV32 debug builds at `-O0` and Clang signature
+help for active call parameters. See the [Worker API](docs/WORKER-API.md) and
+[qualification status](PLAN.md).
 
 ## Layout
 
@@ -43,9 +50,11 @@ pinned `emscripten/emsdk` container. Locally, inside that container:
 node scripts/inputs.mjs fetch .cache/inputs
 scripts/build-native.sh .cache/inputs .cache/native-work native-out
 scripts/build-wasm.sh   .cache/inputs native-out .cache/wasm-work wasm-out
-node scripts/assemble-package.mjs wasm-out pkg
-node tests/node-qualify.mjs pkg --native native-out
-npm ci && npx playwright install chromium
+node scripts/assemble-package.mjs wasm-out pkg --native native-out
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/inputs.mjs harness .cache/harness
+LABWIRED_WASM=.cache/harness/labwired-wasm node tests/node-qualify.mjs pkg --native native-out
+npx playwright install chromium
 node tests/browser/qualify.mjs pkg --browser chromium
 ```
 

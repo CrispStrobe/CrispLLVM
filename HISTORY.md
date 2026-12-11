@@ -50,3 +50,12 @@ artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
   - `operation: check|complete` (LLVM-13).
   - Adapter 0.5.0.
   - Supplier probes: CrispLib 47/47 (LLVM-08a) and CrispLogo 15/15 (LLVM-08c).
+
+- 2026-12-11 — **v0.3.0 tagged** at `82cf6a6` by [run 48827919715](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48827919715).
+  PR #4 checks a successful main build and ancestry before creating an annotated tag
+  and dispatching the regular release pipeline. PR #5 adds LLVM-08 supplier probes
+  against the published pack. Preflight on the original main CI package
+  (`942457499664515833773fa2d3837c919a0b88fb24ea68550db2920f67e5b71b`)
+  passed 47 CrispLib cases, 15 CrispLogo comparisons (GCC reference, one timeout)
+  and 1,270 CrispBASIC anchors. The extra 33 BASIC matches come from selecting
+  individual fixtures in arrays with mixed output formats.

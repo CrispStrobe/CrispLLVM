@@ -107,6 +107,7 @@ const manifest = {
       cpu: 'rv32imac', abi: 'ilp32 (soft-float)', image: 'ELF32 executable, .text at 0x1000, stack top 0x80000',
       machine: 'Brickwright RV32 console (bw-board RiscV32Machine): Linux-style ecall write (64) / exit (93)',
       runtime: 'runtime/riscv32-console: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins',
+      debug: 'DWARF 4 at -O0 only, frame pointers retained, sources under /src',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
     'atmega328p-console': {

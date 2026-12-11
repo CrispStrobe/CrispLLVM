@@ -86,7 +86,7 @@ export async function qualifyStm32({ fixture, compile }) {
   check('stm32 debug: without debug the request digest and artifact differ from the -g build', plainDbg.ok && dbg.ok &&
     plainDbg.sha256 !== dbg.sha256 && plainDbg.request?.digest !== dbg.request?.digest,
     { plain: plainDbg.sha256, debug: dbg.sha256 });
-  const refused = await compile({ target: 'riscv32-console', opt: '-O0', units: ['main.c', 'calc.c'], exports: [], files: fixture, debug: true });
+  const refused = await compile({ target: 'atmega328p-console', opt: '-O0', units: ['main.c', 'calc.c'], exports: [], files: fixture, debug: true });
   check('debug on a target without qualified debug information is refused, not silently ignored', !refused.ok &&
     /no qualified debug information/.test(refused.log || JSON.stringify(refused.diagnostics || [])), { log: refused.log });
 

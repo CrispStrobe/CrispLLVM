@@ -6,7 +6,7 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.5.0';
+export const ADAPTER_VERSION = '0.6.0';
 
 // Request bounds enforced before any tool runs. Wall-clock time is enforced by
 // the host (packages/worker), which terminates the Worker; linear memory is
@@ -235,6 +235,10 @@ export const TARGETS = {
     output: 'out.elf',
     exports: false,
     runtime: 'riscv32-console',
+    // LLVM-14: the console debugger qualification reads DWARF 4 frame slots.
+    debugInfo: true,
+    debugOptLevels: ['-O0'],
+    debugFlags: ['-gdwarf-4', '-fno-omit-frame-pointer'],
   },
   // LLVM-12: hosted C on WASI preview1 (wasi-libc): stdio, malloc, string, math,
   // setjmp/longjmp. Linked as the Clang driver links wasm32-wasip1; run with
@@ -305,10 +309,27 @@ export function parseCompletion(line) {
   const kind = m[1] === 'Pattern' ? 'pattern' : /\(/.test(text) ? 'function' : returnType ? 'variable' : 'macro';
   return { name: m[1] === 'Pattern' ? signature : m[1], signature, returnType, params, kind };
 }
+
+// Clang marks only the current parameter on an OVERLOAD line. Keep its span
+// in the displayed signature: splitting on commas would break callback types,
+// and searching for the parameter text would select the wrong repeated type.
+export function parseOverload(line) {
+  if (!line.startsWith('OVERLOAD: ')) return null;
+  const text = line.slice('OVERLOAD: '.length).replace(/\[#([^#]*)#\]/g, '$1 ').trim();
+  if (!text) return null;
+  const active = /<#([^#]*)#>/.exec(text);
+  if (!active) return { signature: text, activeParameter: null, activeRange: null };
+  const [marker, activeParameter] = active;
+  const start = active.index;
+  return { signature: text.slice(0, start) + activeParameter + text.slice(start + marker.length),
+    activeParameter, activeRange: [start, start + activeParameter.length] };
+}
+
 export const objectName = (unit) => unit.replace(/\.(c|cpp|cc)$/, '.o');
 // A debug build names its sources relative to one fixed directory, so the DWARF
 // is the same wherever it was compiled (and LabWired matches 'main.c' to it).
 export const DEBUG_FLAGS = ['-g', '-fdebug-compilation-dir=/src'];
+export const debugFlagsFor = (target) => [...DEBUG_FLAGS, ...(target.debugFlags || [])];
 const OPT = new Set(OPT_LEVELS);
 
 const byteLength = (v) => (typeof v === 'string' ? new TextEncoder().encode(v).byteLength : v && v.byteLength);
@@ -353,6 +374,7 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (req.operation === 'complete') {
     const at = req.at || {};
     if (!names.includes(at.file) || !(/\.c$/.test(at.file) || CXX_UNIT.test(at.file))) errs.push('complete needs at.file: a .c/.cpp/.cc file in files');
+    else if (CXX_UNIT.test(at.file) && !TARGETS[req.target]?.cxx) errs.push(`${req.target} does not support C++ completion`);
     if (!Number.isInteger(at.line) || at.line < 1 || !Number.isInteger(at.column) || at.column < 1) {
       errs.push('complete needs at.line and at.column (1-based integers)');
     }
@@ -360,6 +382,8 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
   if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
   if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
     errs.push(`${req.target} has no qualified debug information`);
+  } else if (req.debug && TARGETS[req.target]?.debugOptLevels && !TARGETS[req.target].debugOptLevels.includes(req.opt)) {
+    errs.push(`${req.target} debug information requires ${TARGETS[req.target].debugOptLevels.join(' or ')}`);
   }
   return errs;
 }
@@ -419,6 +443,9 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   if (req.operation === 'check' || req.operation === 'complete') {
     const complete = req.operation === 'complete';
     const items = [];
+    const signatures = [];
+    let truncated = false;
+    let signaturesTruncated = false;
     for (const unit of complete ? [req.at.file] : req.units) {
       const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource',
         '-fno-color-diagnostics', ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, '-fsyntax-only',
@@ -429,11 +456,21 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
       timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
       diagnostics.push(...parseDiagnostics('compile', r.stderr));
       if (r.aborted) diagnostics.push({ stage: 'compile', severity: 'error', code: 'tool-abort', file: unit, message: 'clang aborted' });
-      if (complete) for (const line of r.stdout.split('\n')) { const item = parseCompletion(line); if (item) items.push(item); }
+      if (complete) for (const line of r.stdout.split('\n')) {
+        const signature = parseOverload(line);
+        if (signature) {
+          if (signatures.length < MAX_COMPLETION_ITEMS) signatures.push(signature);
+          else signaturesTruncated = true;
+          continue;
+        }
+        const item = parseCompletion(line);
+        if (!item) continue;
+        if (items.length < MAX_COMPLETION_ITEMS) items.push(item);
+        else truncated = true;
+      }
     }
-    const truncated = items.length > MAX_COMPLETION_ITEMS;
     return { ok: !diagnostics.some((d) => d.severity === 'error'), stage: req.operation, operation: req.operation, artifact: null,
-      sha256: null, ...(complete ? { items: items.slice(0, MAX_COMPLETION_ITEMS), truncated, at: req.at } : {}),
+      sha256: null, ...(complete ? { items, truncated, signatures, signaturesTruncated, at: req.at } : {}),
       request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics, engineRetries,
       timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION };
   }
@@ -444,7 +481,7 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   for (const unit of req.units) {
     const obj = objectName(unit);
     const args = [...target.clang, ...(CXX_UNIT.test(unit) ? target.cxx.flags : []), '-resource-dir', '/resource', '-fno-color-diagnostics',
-      ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? DEBUG_FLAGS : []), '-c', unit, '-o', obj];
+      ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, ...(req.debug ? debugFlagsFor(target) : []), '-c', unit, '-o', obj];
     const r = await invoke('clang', args, inputs, [obj], unit);
     logs.push(`$ clang ${args.join(' ')}\n${r.stderr}${r.stdout}[exit ${r.exitCode}]`);
     timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });

@@ -2,7 +2,7 @@
 // Compiler-free unit checks for the adapter: diagnostics parsing, request
 // validation and the runner's refusals. Runs before any LLVM build exists.
 import assert from 'node:assert/strict';
-import { parseDiagnostics, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
+import { parseDiagnostics, parseOverload, MAX_COMPLETION_ITEMS, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { loadPackage, PackageError } from '../packages/core/package-loader.mjs';
 import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
@@ -53,6 +53,46 @@ assert.ok(validateRequest({ ...wasi, files: { 'a.cpp': '', 'a.c': '' }, units: [
 assert.ok(validateRequest({ ...ok, exports: ['f; rm'] }).length);
 assert.ok(validateRequest({ ...ok, target: 'riscv32-console', exports: ['f'] }).some((e) => /takes no exports/.test(e)));
 assert.deepEqual(validateRequest({ ...ok, target: 'riscv32-console', exports: [] }), []);
+const rv32 = { ...ok, target: 'riscv32-console', exports: [], debug: true };
+assert.deepEqual(validateRequest(rv32), []);
+for (const opt of ['-O1', '-O2', '-Os', '-Oz']) {
+  assert.ok(validateRequest({ ...rv32, opt }).some((e) => /debug information requires -O0/.test(e)));
+  assert.deepEqual(validateRequest({ ...rv32, opt, debug: false }), []);
+}
+assert.ok(validateRequest({ ...rv32, target: 'atmega328p-console' }).some((e) => /no qualified debug information/.test(e)));
+
+// LLVM-13: only OVERLOAD lines mark a single active parameter. Its span is in
+// the cleaned signature, even with nested commas and repeated argument types.
+assert.equal(parseOverload('COMPLETION: scale : [#int#]scale(<#int v#>)'), null);
+assert.deepEqual(parseOverload('OVERLOAD: [#int#]scale(<#int v#>)'),
+  { signature: 'int scale(int v)', activeParameter: 'int v', activeRange: [10, 15] });
+assert.deepEqual(parseOverload('OVERLOAD: [#void#]f(int, <#int#>)'),
+  { signature: 'void f(int, int)', activeParameter: 'int', activeRange: [12, 15] });
+assert.deepEqual(parseOverload('OVERLOAD: Widget()'),
+  { signature: 'Widget()', activeParameter: null, activeRange: null });
+const callback = parseOverload('OVERLOAD: [#int#]visit(int n, <#void (*cb)(int, int)#>)');
+assert.equal(callback.signature.slice(...callback.activeRange), 'void (*cb)(int, int)');
+{
+  const at = { file: 'a.c', line: 1, column: 1 };
+  const complete = { ...ok, operation: 'complete', at };
+  const wrongLanguage = await buildProject(null, { ...complete, at: { ...at, file: 'x.cpp' }, files: { 'a.c': '', 'x.cpp': '' } });
+  assert.equal(wrongLanguage.stage, 'request');
+  const run = (stdout) => buildProject({ run: async () => ({ exitCode: 0, stderr: '', stdout }) }, complete);
+  const many = 'COMPLETION: TOKEN\n'.repeat(MAX_COMPLETION_ITEMS + 1);
+  const overload = 'OVERLOAD: [#int#]scale(<#int v#>)\n';
+  const result = await run(many + 'OPENING_PAREN_LOC: a.c:1:1\n' + overload);
+  assert.equal(result.items.length, MAX_COMPLETION_ITEMS);
+  assert.equal(result.truncated, true);
+  assert.equal(result.signatures.length, 1);
+  assert.equal(result.signatures[0].activeParameter, 'int v');
+  assert.equal(result.signaturesTruncated, false);
+  const overloaded = await run(overload.repeat(MAX_COMPLETION_ITEMS + 1) + 'COMPLETION: TOKEN\n');
+  assert.equal(overloaded.signatures.length, MAX_COMPLETION_ITEMS);
+  assert.equal(overloaded.signaturesTruncated, true);
+  assert.equal(overloaded.items.length, 1);
+  assert.equal(overloaded.truncated, false);
+  assert.deepEqual((await run('COMPLETION: TOKEN\n')).signatures, []);
+}
 
 await assert.rejects(runExport(null, 'f'), /no artifact/);
 // (module (func (export "f") (result i32) i32.const 42))
@@ -119,4 +159,5 @@ assert.equal(r.ok, false, 'retries can be disabled');
   assert.equal(words[0], 0x0201);
   assert.equal(words[9], 0x1413);
 }
+await import('./release.mjs');
 console.log('unit: ok');
