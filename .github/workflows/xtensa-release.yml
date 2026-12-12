@@ -1,0 +1,124 @@
+name: Verify and publish the ESP32 pack
+
+on:
+  pull_request:
+    paths:
+      - '.github/xtensa-release.json'
+      - '.github/workflows/xtensa-release.yml'
+      - 'scripts/xtensa-release*.mjs'
+      - 'scripts/build-pages*.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/xtensa-release.json'
+      - '.github/workflows/xtensa-release.yml'
+      - 'scripts/xtensa-release*.mjs'
+      - 'scripts/build-pages*.mjs'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: xtensa-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.assets.outputs.artifact }}
+      digest: ${{ steps.assets.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the release and mirror controls
+        run: |
+          node scripts/inputs.mjs lint
+          node --test scripts/xtensa-release.test.mjs scripts/build-pages.test.mjs
+      - name: Verify a changed request against the original browser run
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          request=.github/xtensa-release.json
+          # Updating the controls must never replay a previous release request.
+          if [[ ! -f "$request" ]] || git diff --quiet "$BASE_SHA" HEAD -- "$request"; then exit 0; fi
+          test ! -L "$request"
+          test "$(git diff --name-only "$BASE_SHA" HEAD)" = "$request"
+          run=$(jq -er '.run | select(type == "number" and . > 0 and . == floor)' "$request")
+          work=$(mktemp -d)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$work/run.json"
+          gh run download "$run" -n xtensa-development -D "$work/candidate"
+          gh run download "$run" -n xtensa-browser-comparison -D "$work/evidence"
+          XTENSA_CANDIDATE="$work/candidate" XTENSA_EVIDENCE="$work/evidence" \
+            XTENSA_REQUEST="$request" XTENSA_RUN="$work/run.json" XTENSA_OUTPUT=release \
+            node scripts/xtensa-release.mjs
+          (cd release && sha256sum -c SHA256SUMS)
+          digest=$(sha256sum release/* | sha256sum | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "artifact=xtensa-distribution-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.assets.outputs.artifact
+        with:
+          name: ${{ steps.assets.outputs.artifact }}
+          path: release
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'CrispStrobe/CrispLLVM' && needs.verify.outputs.artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.verify.outputs.artifact }}
+          path: release
+      - name: Publish the verified files and update the mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          request=.github/xtensa-release.json
+          sha=$(jq -er .commit "$request")
+          tag=$(jq -er '.tag | select(test("^xtensa-v[0-9]+[.][0-9]+[.][0-9]+$"))' "$request")
+          run=$(jq -er .run "$request")
+          pin=$(jq -er .manifestSha256 "$request")
+          test "$(sha256sum release/* | sha256sum | cut -d' ' -f1)" = "$DIGEST"
+          (cd release && sha256sum -c SHA256SUMS)
+          echo "$pin  release/manifest.json" | sha256sum -c -
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha"
+          else
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              tag -a "$tag" "$sha" -m "CrispLLVM ESP32 (qualified run $run)"
+            git push origin "refs/tags/$tag"
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" release/* --verify-tag --latest=false \
+              --title "LLVM-Xtensa · Classic ESP32 ${tag#xtensa-v}" \
+              --notes "Optional freestanding C11 compiler for the RAM-loaded classic ESP32 simulator profile. [Installation and scope](https://github.com/$GITHUB_REPOSITORY/blob/$sha/packs/xtensa/README.md). [Browser qualification](https://github.com/$GITHUB_REPOSITORY/actions/runs/$run). Manifest SHA-256 \`$pin\`. Hardware, ESP-IDF and Arduino acceptance are separate."
+          fi
+          test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease)')" = false
+          gh release download "$tag" -D published
+          diff -qr release published
+          gh workflow run pages.yml --ref main

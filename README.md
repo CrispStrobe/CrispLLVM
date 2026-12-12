@@ -134,6 +134,14 @@ passed the same images in all three engines. No public ESP32 release
 or editor route is selected yet. Hardware, ESP8266, ESP32-S3, ESP-IDF
 and Arduino acceptance remain outside this profile.
 
+[Release preparation](docs/XTENSA-RELEASE.md) now checks the exact package,
+tool digests and native/three-browser evidence before creating reproducible
+distribution files. The publication workflow accepts a separate, stable
+`xtensa-v<version>` request and the mirror keeps an independent Xtensa index.
+The current `0.1.0-dev` artifact can be inspected but cannot be published by
+this workflow. Stable qualification and a live Pages install/boot receipt
+remain the next acceptance steps.
+
 ## Layout
 
 | Path | Contents |
