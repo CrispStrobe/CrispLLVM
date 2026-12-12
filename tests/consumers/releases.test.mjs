@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sha256 } from './pack.mjs';
-import { selectRelease, verifyRelease, verifyCandidateManifest } from './releases.mjs';
+import { selectDeployment, selectRelease, verifyRelease, verifyCandidateManifest } from './releases.mjs';
 
 const old = selectRelease('0.3.0');
 const current = selectRelease('0.4.0');
@@ -31,6 +31,24 @@ assert.throws(() => verifyCandidateManifest(bytes, { ...pins, commit: current.co
 assert.throws(() => verifyCandidateManifest(releaseBytes, { ...pins, candidatePin: pins.pin }), /CI version/);
 assert.throws(() => selectRelease('auto', { ...request, commit: old.commit }), /source commit/);
 assert.throws(() => selectRelease('', { ...request, run: old.run }), /main run/);
+
+// Simulate a MOS-only mirror refresh while the general tag is building.
+const proposal = { tag: 'v0.5.0', commit: next.commit, run: next.run };
+const index = (...packs) => JSON.stringify({ schema: 'crispllvm-pack-index/1',
+  packs: packs.map(({ version, pin }) => ({ version, tag: 'v' + version,
+    url: 'packs/' + version + '/', manifestSha256: pin })) });
+const previous = index(old, current);
+const deployed = index(current, next, old);
+assert.deepEqual(selectDeployment(previous, sha256(previous), proposal),
+  { indexSha256: sha256(previous), requested: '0.5.0', published: '0.4.0' });
+assert.deepEqual(selectDeployment(deployed, sha256(deployed), proposal),
+  { indexSha256: sha256(deployed), requested: '0.5.0', published: '0.5.0' });
+assert.throws(() => selectDeployment(previous, sha256(deployed), proposal), /differs from deployment/);
+const select = text => selectDeployment(text, sha256(text), proposal);
+assert.throws(() => select(index()), /empty release index/);
+assert.throws(() => select(index(current, { ...next, pin: next.candidatePin })), /unreviewed mirror digest/);
+assert.throws(() => select(index(next, { ...next, version: '0.10.0' })), /no reviewed release pin/);
+assert.throws(() => select(deployed.replace('packs/0.5.0/', 'packs/mos/0.5.0/')), /packs\/0.5.0/);
 
 const tmp = mkdtempSync(join(tmpdir(), 'crispllvm-release-'));
 try {

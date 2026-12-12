@@ -38,6 +38,26 @@ export function selectRelease(version, request) {
   return { version, ...release };
 }
 
+// A Pages refresh can run while a proposed tag is still building. Bind
+// selection to the exact index staged by this deployment, so a stale copy
+// from the CDN cannot turn a missing new release into a passing old one.
+export function selectDeployment(text, indexSha256, request) {
+  assert.equal(sha256(text), indexSha256, 'live index differs from deployment');
+  const index = JSON.parse(text);
+  assert.equal(index.schema, 'crispllvm-pack-index/1');
+  assert.ok(Array.isArray(index.packs) && index.packs.length, 'empty release index');
+  const requested = selectRelease('auto', request);
+  for (const entry of index.packs) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(entry.tag, 'v' + entry.version);
+    assert.equal(entry.url, 'packs/' + entry.version + '/');
+  }
+  const [published] = index.packs.sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }));
+  const release = selectRelease(published.version);
+  assert.equal(published.manifestSha256, release.pin, 'unreviewed mirror digest');
+  return { indexSha256, requested: requested.version, published: release.version };
+}
+
 // A main build and a tagged pack have distinct pins. Verify the original
 // bytes before projection and never install a rewritten manifest.
 export function verifyCandidateManifest(bytes, { version, commit, candidatePin, pin }) {

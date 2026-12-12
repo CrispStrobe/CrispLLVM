@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       artifact: ${{ steps.package.outputs.name }}
+      index: ${{ steps.mirror.outputs.index }}
     steps:
       - id: package
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
@@ -30,9 +31,12 @@ jobs:
         with:
           node-version: 22.12.0
       - name: Rebuild the site from all releases
+        id: mirror
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/build-pages.mjs site
+        run: |
+          node scripts/build-pages.mjs site
+          echo "index=$(sha256sum site/packs/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: site
@@ -63,3 +67,36 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/consumer-evidence.yml
+
+  # A fresh install is independent of LLVM-08's reusable supplier reports.
+  # Run it after every deployment, including mirror-only refreshes.
+  live-install:
+    needs: [prepare, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - name: Test release selection and prepare Chromium
+        run: |
+          node tests/consumers/releases.test.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps --only-shell chromium
+      - name: Install from the deployed mirror and reload offline
+        id: live
+        env:
+          INDEX_SHA256: ${{ needs.prepare.outputs.index }}
+        run: |
+          node tests/consumers/verify-pages.mjs --index-sha256 "$INDEX_SHA256" > pages-chromium.json
+          jq -r '"version=" + .installation.version' pages-chromium.json >> "$GITHUB_OUTPUT"
+          jq -r '"Requested v\(.deployment.requested). Installed v\(.deployment.published) from Pages. Chromium \(.browserVersion) reloaded offline with \(.offlineRequests) HTTP requests outside the app shell."' pages-chromium.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pages-v${{ steps.live.outputs.version }}-chromium-${{ github.run_attempt }}
+          path: pages-chromium.json
+          if-no-files-found: error
