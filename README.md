@@ -108,6 +108,15 @@ The harness checks a two-file program, an edit from 42 to 48, a reload
 with the compiler server stopped, damage detection and recovery. Native
 Safari, iOS and mobile Chromium still need device-specific reports.
 
+## Testing CrispLib on two targets
+
+The [LLVM-08a supplier checks](tests/consumers/README.md#strict-c89-and-shared-vectors)
+run CrispLib under strict C89 on WASI and compare 284 shared test vectors
+on WASI and the RV32 simulator. The separate report covers the BMP280
+fixed-point build, a header edit and a failed compilation. The published
+[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crisplib.json)
+covers the original 47 programs with the default compiler settings.
+
 ## Build
 
 CI (`.github/workflows/build.yml`) is the reference build: it runs inside the
