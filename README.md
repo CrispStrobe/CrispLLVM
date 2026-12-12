@@ -106,7 +106,9 @@ Compare the digest to the pin above. To try an installed browser, follow
 the [manual browser instructions](reports/README.md#llvm-03-device-runs).
 The harness checks a two-file program, an edit from 42 to 48, a reload
 with the compiler server stopped, damage detection and recovery. Native
-Safari, iOS and mobile Chromium still need device-specific reports.
+Safari, iOS and mobile Chromium still need device-specific reports. Use the
+[receipt verifier](reports/README.md#validate-a-receipt-pair) to check a pair
+against the reviewed release pin before comparing device measurements.
 
 ## Build
 

@@ -40,6 +40,30 @@ or early failure can leave an incomplete pair. The test uses a unique
 A successful run removes the test database. Closing the browser mid-run may
 leave that database on the test origin.
 
+
+### Validate a receipt pair
+
+Supply the SHA-256 pin from the reviewed release (not from the receipts),
+and the exact extracted manifest. The verifier checks the manifest bytes,
+the matching session and package, all 25 named cases, artifact identity,
+install inventory, cold/warm sample counts and timing quantiles, and retry
+accounting. It prints a JSON comparison summary. For example, with v0.4.0:
+
+```sh
+node tests/browser/verify-manual.mjs pkg/manifest.json \
+  a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987 \
+  mac-safari-run/llvm01-mac-safari.json mac-safari-run/offline-mac-safari.json
+```
+
+The normal command requires at least 20 cold and 20 warm samples and an
+explicitly false WebDriver flag. Use `--allow-smoke` to validate short or
+automated reports structurally without treating them as device evidence.
+The flag `eligibleForDeviceReview` is **not** device authentication: the
+operator must still verify the actual OS, browser and device independently.
+Only compare timing summaries for the same manifest, fixture and sample count.
+Synthetic controls are available with
+`node tests/browser/verify-manual.test.mjs` (no compiler pack required).
+
 ### USB-connected Android device
 
 With an authorized test device, forward **both** printed ports using

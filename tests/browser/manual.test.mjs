@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createHash } from 'node:crypto';
+import { readPinnedManifest, verifyManualReceipts } from './verify-manual.mjs';
 
 const [pkg, executablePath, samples = '1'] = process.argv.slice(2);
 const root = mkdtempSync(join(tmpdir(), 'crispllvm-external-'));
@@ -72,6 +74,11 @@ try {
   assert.equal(offline.phases.offline.timing.cold.totalMs.n, Number(samples));
   assert.equal(offline.phases.offline.timing.warm.totalMs.n, Number(samples));
   assert.ok(offline.size.brotliBytes > 0);
+  const manifestPath = join(pkg, 'manifest.json');
+  const pin = createHash('sha256').update(readFileSync(manifestPath)).digest('hex');
+  const summary = verifyManualReceipts(online, offline, readPinnedManifest(manifestPath, pin), pin);
+  assert.equal(summary.checks, 25);
+  assert.equal(summary.eligibleForDeviceReview, false);
   console.log('External Chromium smoke passed', online.package, online.browser, offline.size,
     offline.phases.offline.timing, offline.phases.offline.engineRetries);
 } finally {
