@@ -146,6 +146,23 @@ jobs:
           mkdir -p out/reports
       - name: Two clean builds compared
         run: node scripts/compare-packages.mjs a/pkg b/pkg --report out/reports/reproducibility.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: CrispStrobe/crispbasic
+          ref: ea1bcb14638a647c337194be4b7d02694b21e1df
+          path: consumers/crispbasic
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src/
+            /tests/compiler-lowercase-cases.mjs
+            /tests/compiler-regression-helpers.mjs
+      - name: LLVM-08b CrispBASIC INPUT on the packaged WASI runner
+        run: |
+          set -euo pipefail
+          pin=$(jq -er .manifestSha256 out/reports/reproducibility.json)
+          node tests/consumers/crispbasic-input.mjs consumers/crispbasic a/pkg \
+            --manifest-sha256 "$pin" --report out/crispbasic-input.json
       - name: Test dependencies (bw-board) and the locked LabWired engine
         run: npm ci --ignore-scripts --no-audit --no-fund && node scripts/inputs.mjs harness .cache/harness
       - name: Independent x86-64 libc++ reference (test only)

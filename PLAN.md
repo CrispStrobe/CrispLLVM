@@ -73,6 +73,22 @@ the active document. The companion files used by symbol queries are temporary.
 | **LLVM-13** language service (supplier half) | syntax and completion in v0.3.0, signature help in v0.4.0, navigation on main | No separate clangd pack: the request field `operation` (`check` = `-fsyntax-only` diagnostics; `complete` = Clang's own `-code-completion-at` with macros) runs the pack's Clang with the target's real flags, include directories and runtime headers; results carry the source-state digest so stale ones can be dropped. `tests/analyze-cases.mjs` (in node-qualify): struct members, header functions with signatures and parameters, header macros, `riscv32-console` offering its runtime's `bw_puts`/`bw_putc`, wasi-libc's `snprintf` versus a located missing `<stdio.h>` on the freestanding profile, located `check` errors and a clean check, the offered call building for real, a new digest after a header edit, an out-of-unit position refused — 10/10 on the v0.2.0 candidate's hosted compiler. Measured in Node (warm, median of 5, wasi with stdio/stdlib/string): complete 148 ms, check 112 ms, build 218 ms; peak Wasm memory 147 MiB in all three (the same Clang instance). Signature help includes the active parameter and range. See the navigation and consumer work above. |
 | **LLVM-14** debug info (supplier half) | merged, STM32 in v0.3.0, RV32 in v0.4.0 | Request `debug: true` (only targets declaring `debugInfo`; others refuse): `-g -fdebug-compilation-dir=/src`. First target `stm32f103-console` at -O0, bound to LabWired's own DWARF debugger (`source_line_to_pc`, breakpoints, `frame_variables`, `step_source_line`). Qualification: `fixtures/stm32/debug.c` binds `debug.c:10`, stops per iteration with `total`/`i` 0/1, 1/2, 5/3, 14/4, steps into `square()` with `x = 4`; the native -g build (runtime/resource dirs mapped) must be byte-identical including DWARF. Validated locally (Clang 18 + LabWired) 14/14. The earlier single-frame observation did not reproduce with the locked tools. Read the callee after its prologue on line 4. The `square(i + 10)` control checks distinct values for callee `x = 14` and caller `i = 4`, `total = 434`. |
 
+## LLVM-12 and LLVM-08b · Buffered input in development
+
+The [WASI runner](docs/WORKER-API.md#buffered-standard-input) can read a
+fixed buffer per run. The previous release results above still describe
+empty stdin. Check the verified pack’s `stdin` capability before using
+this option. The compiler protocol and the shared MOS and Z80 sources are
+unchanged. Live terminal input and filesystem access remain outside scope.
+
+Local checks cover a [vectored read program](tests/wasi-input-cases.mjs)
+in Node and the bundled Chromium, Firefox and WebKit Workers. The
+[CrispBASIC probe](tests/consumers/README.md#crispbasic-input) covers the
+previously skipped program, edited input, edited source, premature EOF
+and an exporter diagnostic. Release qualification requires identical
+native and hosted Wasm plus all three browser reports for any package
+advertising this capability. Publication and editor adoption are pending.
+
 ## WASI libc++ profile in v0.4.0
 
 [PR #8](https://github.com/CrispStrobe/CrispLLVM/pull/8) builds libc++ and
