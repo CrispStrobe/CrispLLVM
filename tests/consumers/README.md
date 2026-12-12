@@ -71,6 +71,44 @@ the job warns and records both versions. The `pages-v<version>-chromium-<attempt
 artifact identifies the version actually installed. Its JSON receipt covers
 that release alone. Supplier report publication runs independently.
 
+### Optional compilers after deployment
+
+Run the same Chromium check for an optional compiler once its version
+appears in the [MOS](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json)
+or [Z80](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json) index.
+Use the dependencies above and run from the repository root.
+
+```sh
+node tests/consumers/verify-pages.mjs --family mos --version 0.1.0
+node tests/consumers/verify-pages.mjs --family z80 --version 0.1.0
+```
+
+To test before publication, add `--pack /path/to/extracted/pack` to either
+command. Point it at the directory containing `manifest.json`. The harness
+requires the same reviewed manifest digest and serves the package from
+a separate loopback origin. It closes both servers before the offline
+reload. The JSON receipt records `source: "local-pack"` for this run.
+
+Each profile builds the original two-file C program at `-Os`, diagnoses
+an undeclared identifier in `bad.c` and compiles a header edit on the
+same Worker. Node checks each image against the native SHA-256 from
+the corresponding [MOS](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
+or [Z80](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
+qualification run, then boots the image in the pinned simulator.
+
+| Profile | Observations before and after the edit |
+| --- | --- |
+| Eater W65C02 with full LTO | Serial output and result change from 42 to 48. |
+| Z80 bench | The output latch and result change from 42 to 48. |
+| CP/M 2.2 | `PROBE 6` prints 42 then 48. `PROBE 7` prints 35 then 40. `PROBE 0` prints `?`. Each command returns to the prompt. |
+
+The Pages job passes the SHA-256 of each staged family index to the
+browser check. An empty Z80 index is allowed only before the first
+release request. The `pages-optional-chromium-<attempt>` artifact contains
+a separate JSON receipt for each successful installation. Run
+`node --test tests/consumers/optional-pages.test.mjs` for the index,
+inventory and output checks without a browser.
+
 ## Check the adapter 0.8.0 candidate offline
 
 [Main run 48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)

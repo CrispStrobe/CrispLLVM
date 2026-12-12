@@ -1,4 +1,4 @@
-// Install the whole package from Pages or a reviewed main build on loopback.
+// Install the whole package from Pages or verified local files on loopback.
 // Both cases load only the selected package's own adapter and compilers.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,8 @@ import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from 'playwright';
 import { selectDeployment, selectRelease, verifyCandidateManifest } from './releases.mjs';
+import { sha256 } from './pack.mjs';
+import { optionalRelease, optionalDeployment, checkOptional } from './optional-pages.mjs';
 import { qualifyNavigation } from '../navigation-cases.mjs';
 
 const { values } = parseArgs({ options: {
@@ -15,13 +17,23 @@ const { values } = parseArgs({ options: {
   version: { type: 'string' },
   'index-sha256': { type: 'string' },
   candidate: { type: 'string' },
+  family: { type: 'string' },
+  pack: { type: 'string' },
   'use-proxy': { type: 'boolean' },
 } });
 const engines = { chromium, firefox, webkit };
 assert.ok(Object.hasOwn(engines, values.browser), 'expected chromium, firefox or webkit');
 const serverURL = values['use-proxy'] && (process.env.HTTPS_PROXY || process.env.https_proxy);
 if (values['use-proxy']) assert.ok(serverURL, 'set HTTPS_PROXY before using --use-proxy');
-const local = values.candidate !== undefined;
+const { family } = values;
+const select = version => family ? optionalRelease(family, version) : selectRelease(version ?? '0.4.0');
+if (family !== undefined) assert.ok(['mos', 'z80'].includes(family), 'expected mos or z80');
+const local = values.candidate ?? values.pack;
+if (local !== undefined) {
+  assert.ok(local && !serverURL, 'expected a local directory without a proxy');
+  if (values.candidate !== undefined) assert.ok(!family && values.pack === undefined,
+    '--candidate only accepts a general main build');
+}
 const indexSha256 = values['index-sha256'];
 if (indexSha256 !== undefined) {
   assert.match(indexSha256, /^[a-f0-9]{64}$/);
@@ -29,16 +41,20 @@ if (indexSha256 !== undefined) {
 }
 let mirror, candidate;
 if (local) {
-  const release = selectRelease(values.version ?? '0.4.0');
-  assert.ok(values.candidate && release.candidatePin && !serverURL, 'expected a reviewed main build without a proxy');
-  const bytes = readFileSync(join(values.candidate, 'manifest.json'));
-  candidate = verifyCandidateManifest(bytes, release);
-  const files = new Map(candidate.files.map(f => ['/' + f.path, f.path]));
+  const release = select(values.version);
+  const bytes = readFileSync(join(local, 'manifest.json'));
+  if (values.candidate) {
+    assert.ok(release.candidatePin, 'expected a reviewed main build');
+    candidate = verifyCandidateManifest(bytes, release);
+  } else {
+    assert.equal(sha256(bytes), release.pin, 'local package differs from the reviewed pin');
+  }
+  const files = new Map(JSON.parse(bytes).files.map(f => ['/' + f.path, f.path]));
   mirror = createServer((req, res) => {
     const path = files.get(req.url);
     if (!path && req.url !== '/manifest.json') return res.writeHead(404).end();
     try {
-      const data = path ? readFileSync(join(values.candidate, path)) : bytes;
+      const data = path ? readFileSync(join(local, path)) : bytes;
       res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }).end(data);
     } catch { res.writeHead(404).end(); }
   });
@@ -72,7 +88,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('http://127.0.0.1:' + server.address().port + '/');
-  const packs = 'https://crispstrobe.github.io/CrispLLVM/packs/';
+  const packs = 'https://crispstrobe.github.io/CrispLLVM/packs/' + (family ? family + '/' : '');
   let deployment;
   if (indexSha256) {
     const text = await page.evaluate(async url => {
@@ -80,17 +96,17 @@ try {
       if (!response.ok) throw new Error('Pages index HTTP ' + response.status);
       return response.text();
     }, packs + 'index.json?sha256=' + indexSha256);
-    deployment = selectDeployment(text, indexSha256);
-    if (deployment.requested !== deployment.published) {
+    deployment = family ? optionalDeployment(family, text, indexSha256) : selectDeployment(text, indexSha256);
+    if (!family && deployment.requested !== deployment.published) {
       console.error('::warning::Release request v' + deployment.requested +
         ' differs from the mirror. Verifying only published v' + deployment.published + '.');
     }
   }
-  const release = selectRelease(deployment?.published ?? values.version ?? '0.4.0');
-  assert.ok(['0.4.0', '0.5.0'].includes(release.version), 'expected a WASI libc++ release');
-  const navigation = release.version === '0.5.0';
+  const release = select(deployment?.published ?? values.version);
+  if (!family) assert.ok(['0.4.0', '0.5.0'].includes(release.version), 'expected a WASI libc++ release');
+  const navigation = !family && release.version === '0.5.0';
   const version = candidate?.version ?? release.version;
-  const pin = local ? release.candidatePin : release.pin;
+  const pin = candidate ? release.candidatePin : release.pin;
   const base = local ? 'http://127.0.0.1:' + mirror.address().port + '/' : packs + version + '/';
   const { record: installation, adapterSha256 } = await page.evaluate(async ({ base, pin }) => {
     // Check the adapter before executing any code from the package.
@@ -120,8 +136,6 @@ try {
   assert.equal(installation.manifestSha256, pin);
   assert.equal(installation.version, version);
   assert.equal(installation.storage, 'indexeddb');
-  assert.equal(installation.files, navigation ? 287 : 286);
-  assert.equal(installation.installedBytes, navigation ? 104096725 : 104056555);
   if (mirror) await new Promise(resolve => mirror.close(resolve));
   // Inject only the shared test cases. The adapter is imported from the
   // independently verified package again after the page reload.
@@ -146,15 +160,33 @@ try {
   await page.reload();
   reloading = false;
   assert.equal(await page.title(), 'Offline shell');
-  const results = await page.evaluate(async ({ cacheName, manifestSha256, adapterSha256, navigation }) => {
+  await page.evaluate(async adapterSha256 => {
     if (navigator.onLine) throw new Error('expected offline execution');
     const bytes = new TextEncoder().encode(sessionStorage.getItem('adapter'));
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     const hex = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
     if (hex !== adapterSha256) throw new Error('saved adapter changed across reload');
     const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
-    let adapter;
-    try { adapter = await import(url); } finally { URL.revokeObjectURL(url); }
+    try { window.adapter = await import(url); } finally { URL.revokeObjectURL(url); }
+  }, adapterSha256);
+  const results = family ? await checkOptional(page, installation, release) :
+    await checkGeneral(page, installation, navigation);
+  assert.deepEqual(unexpected, [], 'offline HTTP requests: ' + unexpected.join(', '));
+  const source = candidate ? 'main-build' : local ? 'local-pack' : 'pages';
+  console.log(JSON.stringify({ source, family, sourceRevision: release.commit, deployment,
+    browser: values.browser, browserVersion: browser.version(), installation,
+    offlineReload: true, offlineRequests: unexpected.length, results, pass: true }, null, 2));
+} finally {
+  if (mirror?.listening) mirror.close();
+  if (server.listening) server.close();
+  await browser.close();
+}
+
+async function checkGeneral(page, installation, navigation) {
+  assert.equal(installation.files, navigation ? 287 : 286);
+  assert.equal(installation.installedBytes, navigation ? 104096725 : 104056555);
+  const results = await page.evaluate(async ({ cacheName, manifestSha256, navigation }) => {
+    const { adapter } = window;
     const compiler = adapter.createCompiler({ cacheName, manifestSha256 });
     async function compile(request) {
       const result = await compiler.compile({ exports: [], ...request });
@@ -199,8 +231,7 @@ int main() {
       return { adapter: adapter.ADAPTER_VERSION, targets, examples, symbols, signatures: completion.signatures,
         debugLine: new TextDecoder().decode(rv.artifact).includes('.debug_line') };
     } finally { compiler.dispose(); }
-  }, { ...installation, adapterSha256, navigation });
-  assert.deepEqual(unexpected, [], 'offline HTTP requests: ' + unexpected.join(', '));
+  }, { ...installation, navigation });
   assert.equal(results.adapter, navigation ? '0.8.0' : '0.7.0');
   if (navigation) {
     assert.equal(results.symbols.checks.length, 21);
@@ -214,11 +245,5 @@ int main() {
   assert.deepEqual(results.examples.map(p => [p.stdout, p.stderr, p.exitCode]),
     [['clang\nwasm\n', '', 42], ['browser\nclang\n', '', 54]]);
   assert.notEqual(results.examples[0].sha256, results.examples[1].sha256);
-  console.log(JSON.stringify({ source: local ? 'main-build' : 'pages', sourceRevision: release.commit, deployment,
-    browser: values.browser, browserVersion: browser.version(), installation,
-    offlineReload: true, offlineRequests: unexpected.length, results, pass: true }, null, 2));
-} finally {
-  if (mirror?.listening) mirror.close();
-  if (server.listening) server.close();
-  await browser.close();
+  return results;
 }
