@@ -7,6 +7,8 @@ on:
       - 'tests/consumers/crisplib-*'
       - 'tests/consumers/check-evidence*.mjs'
       - 'tests/consumers/pack.mjs'
+      - 'tests/consumers/releases.mjs'
+      - 'tests/consumers/verify-release.mjs'
       - '.github/workflows/consumer-replay.yml'
   workflow_dispatch:
 
@@ -17,6 +19,9 @@ jobs:
   replay:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # A proposed tag may still be building. Replay a published pack.
+      REPLAY_VERSION: '0.5.0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -30,34 +35,34 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.12.0
-      - name: Verify the published reports and fetch the v0.4.0 compiler
+      - name: Verify the published reports and download the compiler
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p pkg dl
-          for version in 0.3.0 0.4.0; do
+          for version in 0.3.0 0.4.0 "$REPLAY_VERSION"; do
             pin=$(node tests/consumers/verify-release.mjs --select "$version" | sed -n 's/^PACK_SHA256=//p')
             gh release download "v$version" -R CrispStrobe/CrispLLVM -D "dl/$version" \
               -p crisplib.json -p crisplogo.json -p crispbasic.json
             node tests/consumers/check-evidence.mjs "dl/$version" "$pin" "$version"
           done
-          node tests/consumers/check-evidence.test.mjs dl/0.3.0 dl/0.4.0
-          archive=crispllvm-wasm-minimal-0.4.0.tar.gz
-          gh release download v0.4.0 -R CrispStrobe/CrispLLVM -D dl -p "$archive" -p SHA256SUMS
+          node tests/consumers/check-evidence.test.mjs dl/*/
+          archive="crispllvm-wasm-minimal-$REPLAY_VERSION.tar.gz"
+          gh release download "v$REPLAY_VERSION" -R CrispStrobe/CrispLLVM -D dl -p "$archive" -p SHA256SUMS
           (cd dl && sha256sum --check --ignore-missing SHA256SUMS)
           tar -xzf "dl/$archive" -C pkg
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compare the default report and run the strict and cross-target probes
         run: |
           set -euo pipefail
-          pin=$(node tests/consumers/verify-release.mjs --select 0.4.0 | sed -n 's/^PACK_SHA256=//p')
+          pin=$(node tests/consumers/verify-release.mjs --select "$REPLAY_VERSION" | sed -n 's/^PACK_SHA256=//p')
           node tests/consumers/crisplib-cases.mjs consumers/CrispLib pkg --manifest-sha256 "$pin" --report default.json
-          cmp default.json dl/0.4.0/crisplib.json
+          cmp default.json "dl/$REPLAY_VERSION/crisplib.json"
           node tests/consumers/crisplib-strict.mjs consumers/CrispLib pkg --manifest-sha256 "$pin" --report strict.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: crisplib-v0.4.0
+          name: crisplib-v${{ env.REPLAY_VERSION }}
           path: |
             default.json
             strict.json

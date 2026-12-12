@@ -10,47 +10,45 @@ Board targets use the consuming application's simulator.
 | Goal | Package and scope |
 | --- | --- |
 | Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Integrate the released compiler | [Adapter 0.7.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json) with the digest below. |
-| Inspect a symbol or find a definition | [Development adapter 0.8.0](docs/WORKER-API.md#source-navigation) adds bounded Clang queries and reports failed tool initialization immediately. These operations need a newer package than v0.4.0. |
+| Integrate the released compiler | [Adapter 0.8.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json) with the digest below. |
+| Inspect a symbol or find a definition | [Source navigation](#source-navigation) in v0.5.0 supports hover and go-to-definition in C and C++ projects. |
 | Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Test Z80 code or a CP/M 2.2 command | The [Linux reference](packs/z80/README.md#repeat-the-linux-reference) builds ROMs and COM files. The [separate browser package](packs/z80/README.md#try-a-development-build) is in development. |
+| Test Z80 code or a CP/M 2.2 command | The [Linux reference](packs/z80/README.md#repeat-the-linux-reference) builds ROMs and COM files. The [separate browser package](packs/z80/README.md#try-a-development-build) passed the [three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323). |
 
 See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
 
-## [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
+## [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0)
 
-Adapter **0.7.0** adds Clang signature help, RV32 DWARF at `-O0` and
-opt-in WASI libc++ and libc++abi. The five compiler targets are freestanding
-Wasm, WASI, RV32, Arduino Uno and STM32F103. The [W65C02 work](packs/mos/README.md)
-uses a separate LLVM fork.
+Adapter **0.8.0** adds source navigation and reports compiler initialization
+failures immediately. The five targets remain freestanding Wasm, WASI,
+RV32, Arduino Uno and STM32F103. The W65C02 and Z80 use separate compilers.
 
-Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json)
-to SHA-256 `a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987`.
-The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispllvm-wasm-minimal-0.4.0.tar.gz)
-contains 286 members totaling 99.2 MiB installed and 28.3 MiB
-at Brotli quality 9, excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48861535264),
-[Pages and consumer evidence](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48873154920) and the
+Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json)
+to SHA-256 `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
+The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)
+contains 287 payload files totaling 104,096,725 bytes (99.3 MiB) installed,
+excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719),
+[Pages and consumer evidence](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525) and the
 [repeat instructions](tests/consumers/README.md).
-The [post-deployment check](tests/consumers/README.md#install-v040-from-the-live-mirror)
-installs the package from Pages and runs two C++20 programs offline.
+The [post-deployment check](tests/consumers/README.md#install-v050-from-the-live-mirror)
+installs from Pages, reloads offline, checks navigation and runs two C++20 programs.
 
-Use the [Worker API for v0.4.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md#c-standard-library-on-wasi).
+Use the [Worker API for v0.5.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md#c-standard-library-on-wasi).
 The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
 for the tested `<vector>`, `<string>` and `<algorithm>` profile.
 Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
 
-## Preview source navigation
+## Source navigation
 
-[Adapter 0.8.0](docs/WORKER-API.md#source-navigation) supports hover and
-go-to-definition across C and C++ project files. To try it before the
-next general release, [test the main build offline](tests/consumers/README.md#check-the-adapter-080-candidate-offline).
-The [qualified build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
-uses its own manifest pin. Existing v0.4.0 installations keep adapter 0.7.0.
+[Hover and go-to-definition](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md#source-navigation)
+use the installed Clang and the files in the request. Check for `hover`
+and `definition` in the compiler's advertised operations before enabling
+the commands. Existing v0.4.0 installations keep adapter 0.7.0.
 
 ## Eater W65C02 with LLVM-MOS 0.1.0
 
-This separate compiler installs independently of v0.4.0. It supports
+This separate compiler installs independently of the general compiler. It supports
 freestanding C with 16-bit integers and pointers. Supply 1–16 C files
 plus headers. Choose `-O0`, `-Os` or `-Os` with full LTO. The result is a
 32 KiB ROM mapped at `$8000` on the Eater W65C02.
@@ -84,13 +82,12 @@ freestanding C11 source files and headers. Choose `bench` for a ROM that
 reads and writes port 0 or `cpm` for a CP/M 2.2 command loaded at `$0100`.
 The compiler returns the image bytes and exported symbol addresses.
 
-The [browser workflow](.github/workflows/z80-browser.yml) builds LLVM-Z80
-independently of the released packages. It compares each browser's output
-with the [native fixtures](packs/z80/README.md#bench-checks) and runs the
-results on the bench and CP/M simulators. The [release preflight](docs/Z80-RELEASE.md)
-checks the 0.1.0 candidate and its evidence before packaging. Browser
-qualification is pending. No public Z80 download or Brickwright Code tab
-option is available yet.
+[Two builds and three browsers](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
+qualified the 0.1.0 package. Chromium, Firefox and WebKit each matched
+12 native images and two builds with the bundled adapter, with zero
+unexpected offline requests. See the [release checks](docs/Z80-RELEASE.md)
+and [standalone release request](https://github.com/CrispStrobe/CrispLLVM/pull/29)
+for the reviewed hashes and publication status. Brickwright adoption is separate.
 
 ## Classic ESP32 native reference
 
@@ -128,19 +125,18 @@ The development runner accepts a string or up to 1 MiB of raw bytes at
 the start of a run. For example, pass `{ stdin: '7 6\n' }` to
 `runWasiInWorker` for a C program that reads two integers. Omit the option
 to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffered-standard-input)
-first. The v0.4.0 release and the proposed v0.5.0 build both read empty
-input. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
+first. Both v0.4.0 and v0.5.0 start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
 uses the new runner to reproduce an interpreter transcript.
 
 ## Check a download
 
-Download the [v0.4.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispllvm-wasm-minimal-0.4.0.tar.gz)
+Download the [v0.5.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)
 and run these commands in the download directory on macOS or Linux.
 
 ```sh
-echo '0a357e6bd6488ea2013c7b6df12808af6a89a50ecbf00e6fbe99ad51e72dbcd2  crispllvm-wasm-minimal-0.4.0.tar.gz' | shasum -a 256 -c -
+echo '6ecc1013a1084575197f3b67cc7b0c275ed01470fda46c34c86386144e4497df  crispllvm-wasm-minimal-0.5.0.tar.gz' | shasum -a 256 -c -
 mkdir -p pkg
-tar -xzf crispllvm-wasm-minimal-0.4.0.tar.gz -C pkg
+tar -xzf crispllvm-wasm-minimal-0.5.0.tar.gz -C pkg
 shasum -a 256 pkg/manifest.json
 ```
 
@@ -156,7 +152,7 @@ The [LLVM-08a supplier checks](tests/consumers/README.md#strict-c89-and-shared-v
 run CrispLib under strict C89 on WASI and compare 284 shared test vectors
 on WASI and the RV32 simulator. The separate report covers the BMP280
 fixed-point build, a header edit and a failed compilation. The published
-[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crisplib.json)
+[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crisplib.json)
 covers the original 47 programs with the default compiler settings.
 
 ## Build
