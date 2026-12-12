@@ -221,6 +221,8 @@ jobs:
       # ("no longer signed"), failing apt for unrelated browser deps.
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - run: npm ci && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: LLVM-03 concurrent installation and removal in two tabs
+        run: node tests/browser/concurrent-installs.mjs --browser ${{ matrix.browser }}
       - name: LLVM-01 two-file fixture in a Worker
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite llvm01 --report out/reports/llvm01-${{ matrix.browser }}.json
       - name: LLVM-02 lifecycle
