@@ -3,6 +3,59 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — Classic ESP32 browser compiler
+
+- [#31](https://github.com/CrispStrobe/CrispLLVM/pull/31) merged the
+  Espressif Clang/LLD WebAssembly build, standalone adapter and offline
+  comparison. Both independent tool builds in [run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394)
+  matched. The 15-file development package at `7afe4c2` has manifest
+  SHA-256 `f58eaecbe9817952e6fc533286c3eb47b416061179b6ae39cf2efd9dbe9153d6`.
+- Hosted Chromium 159, Firefox 159 and WebKit 27.2 each reproduced six
+  native results at three optimization levels, with zero unexpected
+  offline requests. The browser ELFs agree across engines. Loaded
+  IRAM and DRAM, exported symbols, relocations, UART0 output and
+  execution matched the Linux oracle. The browser ELFs contain
+  88 additional bytes of non-loaded metadata.
+- A local repeat with the downloaded toolchains, package and reports
+  reproduced the complete package, native report and all image and
+  execution results. The combined source tree with the installer
+  change from [#25](https://github.com/CrispStrobe/CrispLLVM/pull/25)
+  passed again in all three browsers and carries a separate package
+  pin. The [general PR build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516125)
+  passed. The compiler remains a development profile pending a separate
+  release and downstream admission.
+
+## 2026-12-12 — Z80 0.1.0 publication and offline checks
+
+- [#29](https://github.com/CrispStrobe/CrispLLVM/pull/29) published
+  [z80-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0)
+  from `c05add21775c26c0e800cdce02c52b82086c824f`. The
+  [publication run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654)
+  passed. The tag and all five downloaded assets were independently
+  checked against the reviewed request and distribution. The compiler
+  archive is 25,285,426 bytes, SHA-256
+  `2f688a7fc03e8edb8763f4ec2785760b075385118b52fbe63f67f4d77d815641`.
+- The [Pages deployment](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015830176)
+  added the independent Z80 index. Its manifest matched the release
+  byte for byte. A local Chromium 158 run of [#32](https://github.com/CrispStrobe/CrispLLVM/pull/32)
+  installed all 18 files from Pages and reloaded offline. Four
+  compiled images matched the native digests and ran on the bench
+  and CP/M machines. Both header edits changed 42 to 48. The test
+  observed zero unexpected HTTP requests.
+- [#25](https://github.com/CrispStrobe/CrispLLVM/pull/25) serializes installs
+  and removals across tabs and checks cancellation before activation.
+  It merged after Z80 publication. The existing releases keep their
+  original adapters. A combined local tree passed all 25 cross-tab
+  scenarios on Chromium 158, Firefox 159 and WebKit 27.2, plus the full
+  MOS and Z80 browser suites and the ESP32 development comparison.
+- [#28](https://github.com/CrispStrobe/CrispLLVM/pull/28) added paired
+  browser receipt validation with 44 controls. Its [full build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49007397083)
+  passed. Native Safari, iOS and Android still require operator runs.
+- [#30](https://github.com/CrispStrobe/CrispLLVM/pull/30) replayed the
+  published v0.5.0 supplier reports and strict CrispLib tests. Both the
+  [consumer checks](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49007678597)
+  and [general build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49007678569) passed.
+
 ## 2026-12-12 — [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0) and optional targets
 
 - [Main](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097) and

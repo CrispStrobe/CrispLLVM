@@ -7,18 +7,23 @@ The **cpm** profile creates a COM file for the 64 KiB CP/M 2.2 machine.
 Each profile has its own startup, linker script and memory map.
 
 The Linux reference is [qualified](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314).
-Version `0.1.0` identifies the browser candidate under test. Use the [browser workflow](../../.github/workflows/z80-browser.yml)
-for the build and comparison results. There is no public Z80 release or
-Brickwright editor route yet. The general compiler and LLVM-MOS install independently.
+The [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0)
+passed the [two-build and three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323).
+Follow the [archive verification instructions](../../README.md#z80-bench-and-cpm-with-llvm-z80-010)
+and use the client example below. A current development build carries
+its own manifest pin. Brickwright editor adoption remains separate.
+The general compiler and LLVM-MOS install independently.
 
 ## Try a development build
 
-Use the `z80-development` artifact from a successful **Z80 browser** run.
-Extract it into an empty directory, then run `shasum -a 256 -c SHA256SUMS`
-there. Check the SHA-256 of `pack/manifest.json` against
-`record.manifestSha256` in the same run's `z80-browser-chromium.json`
-from `z80-browser-comparison`. Serve the directory on localhost or HTTPS.
-The modular client includes this manifest pin.
+Use the release archive, or the `z80-development` artifact from a
+successful **Z80 browser** run. Extract it into an empty directory,
+then run `shasum -a 256 -c SHA256SUMS` there. For the release, compare
+`pack/manifest.json` with the [published manifest pin](../../README.md#z80-bench-and-cpm-with-llvm-z80-010).
+For a development artifact, compare it with `record.manifestSha256`
+in the same run's `z80-browser-chromium.json` from
+`z80-browser-comparison`. Serve the directory on localhost or HTTPS.
+The modular client includes the package's manifest pin.
 
 Run the following code in a page module at the root of that directory.
 Installation requires network access to the package only once. On later

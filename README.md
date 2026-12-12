@@ -13,7 +13,8 @@ Board targets use the consuming application's simulator.
 | Integrate the released compiler | [Adapter 0.8.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json) with the digest below. |
 | Inspect a symbol or find a definition | [Source navigation](#source-navigation) in v0.5.0 supports hover and go-to-definition in C and C++ projects. |
 | Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Test Z80 code or a CP/M 2.2 command | The [Linux reference](packs/z80/README.md#repeat-the-linux-reference) builds ROMs and COM files. The [separate browser package](packs/z80/README.md#try-a-development-build) passed the [three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323). |
+| Compile Z80 C or a CP/M 2.2 command | [LLVM-Z80 0.1.0](#z80-bench-and-cpm-with-llvm-z80-010) builds bench ROMs and COM files with a separate offline compiler. |
+| Test C on the classic ESP32 | The [development compiler](#classic-esp32-development-compiler) produces ELF images for the Xtensa LX6 simulator. |
 
 See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
@@ -79,7 +80,7 @@ To check an installation, [run the optional compiler tests](tests/consumers/READ
 They fetch the package from Pages, reload offline and run the compiled
 images on the pinned simulators. You can also check an extracted archive.
 
-## Z80 development package
+## Z80 bench and CP/M with LLVM-Z80 0.1.0
 
 The [Z80 project API](packs/z80/README.md#try-a-development-build) accepts
 freestanding C11 source files and headers. Choose `bench` for a ROM that
@@ -87,19 +88,51 @@ reads and writes port 0 or `cpm` for a CP/M 2.2 command loaded at `$0100`.
 The compiler returns the image bytes and exported symbol addresses.
 
 [Two builds and three browsers](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
-qualified the 0.1.0 package. Chromium, Firefox and WebKit each matched
+qualified the [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0). Chromium, Firefox and WebKit each matched
 12 native images and two builds with the bundled adapter, with zero
-unexpected offline requests. See the [release checks](docs/Z80-RELEASE.md)
-and [standalone release request](https://github.com/CrispStrobe/CrispLLVM/pull/29)
-for the reviewed hashes and publication status. Brickwright adoption is separate.
+unexpected offline requests. The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654)
+verified all five release assets. Brickwright adoption is separate.
 
-## Classic ESP32 native reference
+Download the [compiler archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz)
+into an empty directory and run
 
-The [LLVM-11 reference](packs/xtensa/README.md) builds a two-file C program
-with Espressif Clang and LLD on Linux x86-64. The LabWired Xtensa LX6
-simulator prints 42 and then 48 after a header edit. The test checks the
-windowed calling convention, linked instructions and literal pools. Browser
-compilation for this target remains open.
+```sh
+echo '2f688a7fc03e8edb8763f4ec2785760b075385118b52fbe63f67f4d77d815641  crispllvm-z80-0.1.0.tar.gz' | shasum -a 256 -c -
+mkdir z80
+tar -xzf crispllvm-z80-0.1.0.tar.gz -C z80
+(cd z80 && shasum -a 256 -c SHA256SUMS)
+```
+
+The archive is 25,285,426 bytes. The browser payload contains 18 files
+totaling 69,620,433 bytes. Pin its manifest to
+`02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408`.
+Serve `z80/` over localhost or HTTPS and use the [client example](packs/z80/README.md#try-a-development-build)
+with its embedded pin. The [Z80 mirror index](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json)
+lists the independently installed pack. The [mirror manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json)
+matches the release digest above. Chromium installed all 18 files from
+Pages, reloaded offline and reproduced four native images with zero
+unexpected HTTP requests. See [the repeat instructions](tests/consumers/README.md#optional-compilers-after-deployment)
+and [mirror verification](docs/Z80-RELEASE.md#check-the-public-mirror).
+
+## Classic ESP32 development compiler
+
+The [separate WebAssembly compiler](packs/xtensa/README.md#browser-development-build)
+builds freestanding C11 with the locked Espressif Clang and LLD. Use the
+`xtensa-development` artifact from the [qualified run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
+The two tool builds matched byte for byte. Chromium, Firefox and WebKit
+each installed the package, reloaded offline and compiled six programs.
+Their loaded bytes, symbols, relocations and LabWired execution matched
+the independent Linux reference. A header edit changed UART0 output
+and return values from 42 to 48 at `-O0`, `-Os` and `-O2`.
+
+The qualified artifact at `7afe4c2` has 15 payload files totaling
+69,818,171 bytes, with manifest SHA-256
+`f58eaecbe9817952e6fc533286c3eb47b416061179b6ae39cf2efd9dbe9153d6`.
+Current source builds include the later installer change and carry
+their own pin. [The combined local check](https://github.com/CrispStrobe/CrispLLVM/pull/25)
+passed the same images in all three engines. No public ESP32 release
+or editor route is selected yet. Hardware, ESP8266, ESP32-S3, ESP-IDF
+and Arduino acceptance remain outside this profile.
 
 ## Layout
 
