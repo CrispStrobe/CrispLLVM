@@ -173,6 +173,12 @@ to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffer
 first. Both v0.4.0 and v0.5.0 start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
 uses the new runner to reproduce an interpreter transcript.
 
+The development console host also enforces a shared byte limit for stdout
+and stderr, rejects undeclared imports, and supports large random-byte
+requests. See [console output limits](docs/WORKER-API.md#console-output-limits)
+for truncation and UTF-8 behavior. These corrections require a new qualified
+general release before applications can consume them from a published pack.
+
 ## Check a download
 
 Download the [v0.5.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)

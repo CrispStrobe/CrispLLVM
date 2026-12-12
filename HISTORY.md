@@ -3,6 +3,22 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — WASI console host boundaries
+
+- Corrected three reproduced host defects: UTF-8 output was counted as
+  JavaScript characters, inherited property names passed the import gate,
+  and random requests above WebCrypto's per-call limit threw. Capture now
+  preserves a bounded byte prefix across both output streams, the import
+  gate requires declared functions, and random filling uses bounded chunks.
+- Invalid `fd_write` and `random_get` memory ranges return WASI `FAULT`;
+  invalid output limits reject. Final decoded text is also delivered to
+  the output callback, including an incomplete UTF-8 prefix at termination.
+- Thirty-six small real-Wasm regressions passed against the source host
+  and freshly bundled general adapter. The general unit suite, input-lock
+  lint and whitespace checks passed. The standalone ESP32 adapter's digest
+  is unchanged by the patch. Hosted qualification and general release
+  publication remain pending.
+
 ## 2026-12-12 — Classic ESP32 release controls
 
 - [The release verifier](scripts/xtensa-release.mjs) reconstructs the exact

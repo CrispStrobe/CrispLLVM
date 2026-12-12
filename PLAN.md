@@ -89,6 +89,14 @@ and an exporter diagnostic. Release qualification requires identical
 native and hosted Wasm plus all three browser reports for any package
 advertising this capability. Publication and editor adoption are pending.
 
+The development WASI host now counts captured output in guest bytes across
+both streams, validates write/random memory ranges, chunks large random
+requests and refuses inherited or non-function imports. The
+[console contract](docs/WORKER-API.md#console-output-limits) and
+[36 real-Wasm regressions](tests/wasi-host.mjs) cover these corrections in
+the source host and generated general adapter. Hosted package qualification
+and release are pending; the standalone ESP32 adapter is unchanged.
+
 ## WASI libc++ profile in v0.4.0
 
 [PR #8](https://github.com/CrispStrobe/CrispLLVM/pull/8) builds libc++ and
