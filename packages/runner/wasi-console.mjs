@@ -1,11 +1,26 @@
 // A minimal WASI preview1 console host for programs built with the
 // wasm32-wasi-console profile (LLVM-12). It provides exactly what a console
-// program needs: argv/environ, stdout/stderr via fd_write, proc_exit, clocks and
-// random. There is no filesystem and no stdin: fd_read returns EOF on fd 0 and
-// every path call returns ENOSYS/EBADF, so the program fails visibly instead of
-// touching anything. Browser and Node compatible; no dependencies.
+// program needs: argv/environ, buffered stdin, stdout/stderr, proc_exit, clocks
+// and random. No filesystem. Browser and Node compatible.
 
 const ERRNO = { SUCCESS: 0, BADF: 8, INVAL: 28, NOSYS: 52 };
+
+export const WASI_STDIN = Object.freeze({ mode: 'buffered', maxBytes: 1 << 20 });
+
+// Snapshot before the first await or Worker transfer. Never transfer the
+// caller's buffer (which may also back other views, including Node Buffers).
+export function snapshotStdin(stdin = '') {
+  if (typeof stdin !== 'string' && !(stdin instanceof Uint8Array)) {
+    throw new TypeError('stdin must be a string or Uint8Array');
+  }
+  const limit = WASI_STDIN.maxBytes;
+  if (stdin.length <= limit) {
+    if (typeof stdin !== 'string') return new Uint8Array(stdin);
+    const bytes = new TextEncoder().encode(stdin);
+    if (bytes.length <= limit) return bytes;
+  }
+  throw new RangeError(`stdin exceeds ${limit} bytes`);
+}
 
 class ProcExit extends Error {
   constructor(code) { super(`exit ${code}`); this.code = code; }
@@ -14,9 +29,12 @@ class ProcExit extends Error {
 // stdoutEncoding: 'utf-8' (default) or 'latin1' (one character per byte, for
 // programs that write binary bytes).
 // onOutput(fd, text): called for every write as it happens (fd 1 or 2).
-export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxOutputBytes = 1 << 20, stdoutEncoding = 'utf-8', onOutput,
+export async function runWasiConsole(bytes, { args = ['program'], env = {}, stdin, maxOutputBytes = 1 << 20, stdoutEncoding = 'utf-8', onOutput,
   now = () => Date.now(), random = (buf) => crypto.getRandomValues(buf) } = {}) {
   if (!bytes || !bytes.byteLength) throw new Error('no artifact: refusing to run');
+  const input = snapshotStdin(stdin);
+  let cursor = 0;
+  let inputClosed = false;
   const module = await WebAssembly.compile(bytes);
   let memory = null;
   let stdout = '';
@@ -60,14 +78,27 @@ export async function runWasiConsole(bytes, { args = ['program'], env = {}, maxO
       return ERRNO.SUCCESS;
     },
     fd_read: (fd, iovs, iovsLen, nread) => {
-      if (fd !== 0) return ERRNO.BADF;
-      view().setUint32(nread, 0, true); // stdin is empty: EOF
+      if (fd !== 0 || inputClosed) return ERRNO.BADF;
+      const mem = u8(), fields = view();
+      const start = cursor;
+      for (let i = 0; i < iovsLen && cursor < input.length; i++) {
+        const ptr = fields.getUint32(iovs + 8 * i, true);
+        const len = fields.getUint32(iovs + 8 * i + 4, true);
+        const count = Math.min(len, input.length - cursor);
+        if (!count) continue;
+        mem.set(input.subarray(cursor, cursor + count), ptr);
+        cursor += count;
+      }
+      fields.setUint32(nread, cursor - start, true);
       return ERRNO.SUCCESS;
     },
-    fd_close: (fd) => (fd <= 2 ? ERRNO.SUCCESS : ERRNO.BADF),
+    fd_close: (fd) => {
+      if (fd === 0 && !inputClosed) { inputClosed = true; return ERRNO.SUCCESS; }
+      return fd === 1 || fd === 2 ? ERRNO.SUCCESS : ERRNO.BADF;
+    },
     fd_seek: () => ERRNO.BADF,
     fd_fdstat_get: (fd, out) => {
-      if (fd > 2) return ERRNO.BADF;
+      if (fd < 0 || fd > 2 || (fd === 0 && inputClosed)) return ERRNO.BADF;
       u8().fill(0, out, out + 24);
       view().setUint8(out, 2); // character device
       return ERRNO.SUCCESS;

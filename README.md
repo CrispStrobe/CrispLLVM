@@ -122,6 +122,16 @@ compilation for this target remains open.
 LLVM sources are never committed; they are fetched by digest into a build cache.
 Release assets carry the compiler payloads. CI artifacts hold development builds.
 
+## Supplying input to a WASI program
+
+The development runner accepts a string or up to 1 MiB of raw bytes at
+the start of a run. For example, pass `{ stdin: '7 6\n' }` to
+`runWasiInWorker` for a C program that reads two integers. Omit the option
+to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffered-standard-input)
+first. The v0.4.0 release and the proposed v0.5.0 build both read empty
+input. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
+uses the new runner to reproduce an interpreter transcript.
+
 ## Check a download
 
 Download the [v0.4.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispllvm-wasm-minimal-0.4.0.tar.gz)

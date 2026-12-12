@@ -5,6 +5,29 @@ in Node. The consumer sources stay in their own repositories. Results from CI
 packages are preflight checks. Release evidence requires the downloaded release
 archive, its manifest pin and a byte-identical Pages manifest.
 
+## CrispBASIC INPUT
+
+The original probe skips one program that reads four lines. This separate
+check runs the same fixture from [CrispBASIC at ea1bcb1](https://github.com/CrispStrobe/crispbasic/blob/ea1bcb14638a647c337194be4b7d02694b21e1df/tests/compiler-lowercase-cases.mjs).
+Its expected output comes from BBCSDL. The probe exports the BASIC source
+as binary64 C, compiles it with the verified pack, checks the `fd_read`
+import and runs the Wasm in a Worker with a 20-second timeout.
+
+Use a clean checkout at that commit and the unpacked development pack.
+Take `PACK_SHA256` from the same build’s `reproducibility.json`.
+
+```sh
+node tests/consumers/crispbasic-input.mjs consumers/crispbasic pkg \
+  --manifest-sha256 "$PACK_SHA256" --report crispbasic-input.json
+```
+
+The original program prints 600 for `6e2`. Changing only the input to
+`8e2` prints 800. Editing the BASIC expression adds one and prints 601
+with the original input. Early EOF must preserve the preceding prompts
+and identify BASIC line 6. A missing parenthesis must stop the exporter
+at `input.bas:7:13`. CI saves `crispbasic-input.json` alongside the pack in
+`llvm-01-qualification`. Historical release reports retain their input skip.
+
 ## Install v0.4.0 from the live mirror
 
 This browser test downloads the entire five-target pack, about

@@ -66,6 +66,11 @@ if (hasWasi) {
   wasiFixture = Object.fromEntries(WASI_FILES.map((f) => [f, readFileSync(join(ROOT, 'fixtures/wasi', f), 'utf8')]));
   wasiResult = await qualifyWasi({ fixture: wasiFixture, compile: (r) => buildProject(tc, r) });
   report.wasi = wasiResult;
+  if (manifest.targets['wasm32-wasi-console'].stdin) {
+    const { qualifyStdin } = await import('./wasi-input-cases.mjs');
+    const { runWasiConsole } = await import('../packages/runner/wasi-console.mjs');
+    report.stdin = await qualifyStdin(req => buildProject(tc, req), runWasiConsole);
+  }
   // LLVM-12 C++ on the same profile, where the pack carries its runtime.
   if (manifest.files.some((f) => f.path === 'runtime/wasm32-wasi-console/lib/libcxxrt-lite.a')) {
     const { qualifyWasiCxx, CXX_FILES } = await import('./wasi-cxx-cases.mjs');
@@ -165,12 +170,20 @@ async function nativeBuild(req) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-let pass = wasmHosted.pass && analyze.pass && report.navigation.pass &&
+let pass = wasmHosted.pass && analyze.pass && report.navigation.pass && (!report.stdin || report.stdin.pass) &&
   (!rv32 || rv32.pass) && (!avrResult || avrResult.pass) && (!wasiResult || wasiResult.pass) &&
   (!stm32Result || stm32Result.pass) && (!cxxResult || cxxResult.pass) && (!report.libcxx || report.libcxx.pass);
 if (nativeDir) {
   if (!existsSync(join(nativeDir, 'bin/clang'))) throw new Error(`no native toolchain in ${nativeDir}`);
   const native = { checks: [], artifacts: {} };
+  if (report.stdin) {
+    const { inputRequest } = await import('./wasi-input-cases.mjs');
+    const reference = await nativeBuild(inputRequest());
+    native.artifacts.stdin = reference.sha256;
+    native.checks.push({ name: 'native WASI stdin bytes identical to wasm-hosted',
+      pass: reference.ok && reference.sha256 === report.stdin.sha256, log: reference.log,
+      native: reference.sha256, wasmHosted: report.stdin.sha256 });
+  }
   const edited = { ...fixture, 'scale.h': fixture['scale.h'].replace('#define FACTOR 7', '#define FACTOR 8') };
   for (const optLevel of ['-O0', '-O2']) {
     for (const [label, files, want] of [['original', fixture, 42], ['header-edited', edited, 48]]) {
@@ -276,6 +289,7 @@ for (const c of [...wasmHosted.checks, ...(rv32 ? rv32.checks : []), ...(avrResu
   ...(stm32Result ? stm32Result.checks : []),
   ...(cxxResult ? cxxResult.checks : []),
   ...(report.libcxx?.checks || []),
+  ...(report.stdin?.checks || []).map(c => ({ ...c, name: 'WASI stdin ' + c.name })),
   ...analyze.checks,
   ...report.navigation.checks,
   ...(report.native ? report.native.checks : [])]) {

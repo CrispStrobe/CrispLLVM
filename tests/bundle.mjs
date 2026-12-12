@@ -76,12 +76,12 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
   check('a cached installation with another manifest is refused', staleErr?.name === 'PackageError', { error: staleErr?.message });
 
   // LLVM-12: hosted C on the WASI console, run in its own Worker (packs that declare it).
-  let libcxx, navigation;
+  let libcxx, navigation, stdin;
   const wasi = manifest.targets?.['wasm32-wasi-console'];
   if (wasi) {
     if (!wasiFixture) throw new Error('missing WASI fixture');
     // Boot a fresh compiler from IndexedDB with the pack origin shut down.
-    if (wasi.libcxx) await window.__harness('stopPackageServer');
+    if (wasi.libcxx || wasi.stdin) await window.__harness('stopPackageServer');
     // Check the small budget before starting the full compiler. Keeping both
     // Workers resident needlessly doubles the live compiler footprint.
     if (manifest.navigation) {
@@ -130,6 +130,14 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
       check('libc++ multi-file program runs in a Worker with sorted words and exit 42', libcxx.pass,
         { ...libcxx, result, log: program.ok ? undefined : program.log?.slice(0, 3000) });
     }
+    if (wasi.stdin) {
+      const { qualifyStdin } = await import('./wasi-input-cases.mjs');
+      stdin = await qualifyStdin(req => wasiCompiler.compile(req),
+        (bytes, options) => adapter.runWasiInWorker(bytes, options).result);
+      stdin.offline = true;
+      check('buffered stdin reaches the run Worker with the package server stopped', stdin.pass,
+        { failures: stdin.checks.filter(c => !c.pass) });
+    }
     const loop = await wasiCompiler.compile({ target: 'wasm32-wasi-console', opt: '-O0', units: ['loop.c'], exports: [],
       files: { 'loop.c': '#include <stdio.h>\nint main(void){ puts(\"started\"); fflush(stdout); for(volatile int i=1;i;) {} return 0; }\n' } });
     const seen = [];
@@ -143,5 +151,5 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
 
   await adapter.removePackage(cacheName);
   check('remove deletes it', !(await adapter.inspectPackage(cacheName)).installed);
-  return { pass: checks.every((c) => c.pass), checks, libcxx, navigation };
+  return { pass: checks.every((c) => c.pass), checks, libcxx, navigation, stdin };
 }
