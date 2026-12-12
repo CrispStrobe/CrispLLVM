@@ -1,0 +1,80 @@
+# LLVM-11 · Classic ESP32 native reference
+
+This is a Linux x86-64 reference for the original ESP32 (Xtensa LX6). It
+builds a freestanding C11 program and runs it on Brickwright's LabWired
+simulator. Editing one header changes the UART0 output and the return value
+from 42 to 48. The [workflow](../../.github/workflows/xtensa.yml) uploads
+only the JSON results. The browser compiler and editor route remain open.
+
+## Repeat the checks
+
+Use Node 22.12 or newer, npm, GNU tar and xz from the repository root.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+node scripts/inputs.mjs harness
+node packs/xtensa/qualify.mjs
+node --test packs/xtensa/*.test.mjs
+```
+
+The last command needs the first linked fixture left by qualification in
+`.cache/xtensa-reference/program.elf`. The six runs and the refusal
+diagnostics are in `.cache/xtensa-reference/report.json`.
+
+For an offline repeat, retain the npm dependencies and the two verified
+[LabWired files](../../lock/inputs.json) in `.cache/harness/labwired-wasm`
+or set `LABWIRED_WASM` to their directory. Set `XTENSA_INPUTS` to the
+directory containing the original [Linux archive](inputs.json). Run only
+the last two commands. Both modes check the byte count and SHA-256 before
+using the archive or loading the simulator.
+
+## Inputs and ABI
+
+[Espressif LLVM esp-22.1.4_20260825](https://github.com/espressif/llvm-project/releases/tag/esp-22.1.4_20260825)
+has a [separate source pin](inputs.json) and
+[license](https://github.com/espressif/llvm-project/blob/3f19539fb25df04eb74664ddf9dc81574953192c/LICENSE.TXT).
+This check runs the release binaries. A future source build must verify
+the commit and tree against the pin.
+
+| Input | Role |
+| --- | --- |
+| Espressif Linux Clang archive, 430,529,640 bytes | Only Clang, LLD, llvm-nm and llvm-readelf and their executable targets are extracted. All are test tools. |
+| [Compiler flags](flags.mjs) | Clang `-cc1` and `-cc1as` with `xtensa-esp-elf`, `esp32` and static relocation for C. Direct invocation avoids driver discovery of a GNU toolchain. |
+| [Startup](fixture/boot.s) and [linker script](fixture/esp32.ld) | Original assembly sets the stack, clears BSS, issues `call8 main` and loops at `bw_halt`. LLD takes only the startup and two C objects. |
+| [Simulator](esp32.mjs) | The pinned bw-board classic ESP32 chip and LabWired engine load the ELF directly into RAM. The experiment uses one core and the simulated UART0 FIFO at `0x3ff40000`. |
+
+The fixture requires little-endian 32-bit pointers and integers and the
+windowed ABI. Before the callee's `entry`, the caller passes the argument
+in `a10`. On return, the caller reads the result in `a10`. No vendor
+headers, C library, compiler runtime, ROM image or SDK enters the link.
+
+## What the reference checks
+
+- IRAM starts at `0x40080000` and spans 128 KiB. DRAM starts at
+  `0x3ffb0000` with 188 KiB for data and a 4 KiB stack ending at
+  `0x3ffe0000`. The ELF entry is `0x4008000c`, after three startup words.
+- The [ELF checker](elf.mjs) decodes the linked instruction fields and
+  literal words against the relocation records retained by `--emit-relocs`.
+  It checks the exact targets of the direct call, halt jump and backward
+  literal loads. The native tools independently report the exported symbols
+  and relocation counts. The checker is specific to this fixture.
+- Each boot starts with a displaced stack pointer and dirty BSS. It must
+  enter `main` with the stack set and BSS clear. Nine cross-file calls
+  check eight signed products and the final multiplication by six. The
+  harness reads RAM, the return register and the UART, checks the stack
+  guard and allows time for the FIFO to drain after return.
+- Negative controls include an undefined function, oversized code and
+  data, and an attempt to include a system header. The tests also alter
+  instructions, relocation records, startup and UART output.
+
+Local results for each version of the header follow. The initialized
+data changes while the instruction bytes stay identical within each pair.
+
+| Mode | IRAM bytes | Initialized DRAM bytes | Relocations | Steps to halt | Peak stack bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `-O0` | 288 | 36 | 21 | 326 | 96 |
+| `-Os` | 212 | 36 | 19 | 197 | 64 |
+| `-O2` | 328 | 4 | 33 | 170 | 64 |
+
+These measurements apply to the simulator fixture. They do not establish
+hardware boot, ESP-IDF, Arduino, ESP8266, ESP32-S3 or RISC-V support.
