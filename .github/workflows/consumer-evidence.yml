@@ -45,21 +45,28 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$PACK_VERSION"
+          # The manifest decides which receipts are required, including on a
+          # resumed upload. Three historical reports do not cover buffered INPUT.
+          gh release download "$tag" -D dl -p manifest.json
+          node tests/consumers/check-evidence.mjs --required dl/manifest.json "$PACK_SHA256" "$PACK_VERSION" > required.txt
+          if grep -Fxq crispbasic-input required.txt; then
+            echo "input=true" >> "$GITHUB_OUTPUT"
+          fi
           gh release view "$tag" --json assets --jq '.assets[].name' > assets.txt
           # A partial upload can be resumed. Check retained reports against
           # this version and pin as well as the newly generated reports.
           mkdir existing
-          for name in crisplib crispbasic crisplogo; do
+          while IFS= read -r name; do
             if grep -Fxq "$name.json" assets.txt; then
               gh release download "$tag" -D existing -p "$name.json"
             fi
-          done
-          if [[ -f existing/crisplib.json && -f existing/crispbasic.json && -f existing/crisplogo.json ]]; then
-            node tests/consumers/check-evidence.mjs existing "$PACK_SHA256" "$PACK_VERSION"
+          done < required.txt
+          complete=$(node tests/consumers/check-evidence.mjs --complete existing "$PACK_SHA256" "$PACK_VERSION" dl/manifest.json)
+          if [[ "$complete" == true ]]; then
             echo "done=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh release download "$tag" -D dl -p 'SHA256SUMS' -p 'manifest.json' -p '*.tar.gz' -p 'NOTES.md'
+          gh release download "$tag" -D dl -p 'SHA256SUMS' -p '*.tar.gz' -p 'NOTES.md'
           (cd dl && sha256sum -c SHA256SUMS)
           echo "$PACK_SHA256  dl/manifest.json" | sha256sum -c -
           mkdir pkg evidence
@@ -88,8 +95,10 @@ jobs:
           ref: ea1bcb14638a647c337194be4b7d02694b21e1df
           path: consumers/crispbasic
           persist-credentials: false
-      - name: Run the three probes on release bytes
+      - name: Run the required probes on release bytes
         if: steps.release.outputs.done != 'true'
+        env:
+          INPUT_REQUIRED: ${{ steps.release.outputs.input }}
         run: |
           set -euo pipefail
           logo=consumers/CrispLogo/docs/qualification/receipts/2026-12-05-logoc-linux/logoc-linux-x86_64.zip
@@ -100,11 +109,15 @@ jobs:
           node tests/consumers/crisplib-cases.mjs consumers/CrispLib pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplib.json
           node tests/consumers/crisplogo-cases.mjs consumers/CrispLogo ./logoc pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplogo.json
           node tests/consumers/crispbasic-cases.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic.json
-          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
+          if [[ "$INPUT_REQUIRED" == true ]]; then
+            node tests/consumers/crispbasic-input.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic-input.json
+          fi
+          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION" dl/manifest.json
           if compgen -G 'existing/*.json' > /dev/null; then
             cp existing/*.json evidence/
-            node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
+            node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION" dl/manifest.json
           fi
+          cp dl/manifest.json evidence/manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.release.outputs.done != 'true'
         with:
@@ -123,6 +136,12 @@ jobs:
       contents: write
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: llvm08-v${{ needs.qualify.outputs.version }}
@@ -134,12 +153,21 @@ jobs:
           PACK_SHA256: ${{ needs.qualify.outputs.pin }}
         run: |
           set -euo pipefail
+          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION" evidence/manifest.json
+          node tests/consumers/check-evidence.mjs --required evidence/manifest.json "$PACK_SHA256" "$PACK_VERSION" > required.txt
           gh release view "v$PACK_VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > assets.txt
-          for name in crisplib crispbasic crisplogo; do
-            file="evidence/$name.json"
-            jq -e --arg pin "$PACK_SHA256" --arg v "$PACK_VERSION" \
-              '.pass == true and .package == $v and .manifestSha256 == $pin' "$file"
-            if ! grep -Fxq "$name.json" assets.txt; then
-              gh release upload "v$PACK_VERSION" "$file" -R "$GITHUB_REPOSITORY"
+          # Another run may have completed an upload since qualification.
+          # Validate its retained bytes too before adding any missing receipt.
+          mkdir existing
+          while IFS= read -r name; do
+            if grep -Fxq "$name.json" assets.txt; then
+              gh release download "v$PACK_VERSION" -R "$GITHUB_REPOSITORY" -D existing -p "$name.json"
+              cp "existing/$name.json" "evidence/$name.json"
             fi
-          done
+          done < required.txt
+          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION" evidence/manifest.json
+          while IFS= read -r name; do
+            if ! grep -Fxq "$name.json" assets.txt; then
+              gh release upload "v$PACK_VERSION" "evidence/$name.json" -R "$GITHUB_REPOSITORY"
+            fi
+          done < required.txt

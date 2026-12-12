@@ -89,6 +89,14 @@ and an exporter diagnostic. Release qualification requires identical
 native and hosted Wasm plus all three browser reports for any package
 advertising this capability. Publication and editor adoption are pending.
 
+The [release evidence workflow](.github/workflows/consumer-evidence.yml) now
+uses the verified manifest to require `crispbasic-input.json` alongside the
+three historical consumer reports. It validates the four recorded input
+journeys, exporter diagnostic and package/source identities before completion
+or attachment, including resumed uploads. Local validation replayed the actual
+INPUT package and all three historical release cohorts; hosted integration and
+the next general release remain separate acceptance steps.
+
 ## WASI libc++ profile in v0.4.0
 
 [PR #8](https://github.com/CrispStrobe/CrispLLVM/pull/8) builds libc++ and

@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openConsumerPack, option, runLimited, sha256 } from './pack.mjs';
+import { verifyCrispBasicInput } from './input-evidence.mjs';
 
 const argv = process.argv.slice(2);
 const cb = resolve(argv[0]);
@@ -70,5 +71,6 @@ assert.throws(() => compileSource(source.replace('VAL(l$)', 'VAL(l$'), options),
 const report = { package: pack.manifest.version, manifestSha256: pack.manifestSha256, adapter: pack.manifest.adapter,
   sourceRevision: pack.manifest.inputs.sourceRevision, crispBasic: revision, target, numericProfile: 'binary64',
   case: name, original: original.evidence, edited: edited.evidence, runs, diagnostic, pass: true };
+verifyCrispBasicInput(report, pack.manifest, pack.manifestSha256);
 if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 console.log('LLVM-08b: ' + runs.length + ' INPUT runs and one expected source diagnostic passed');

@@ -3,6 +3,25 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — Buffered-input release evidence
+
+- The LLVM-08 release workflow derives required receipts from the verified
+  release manifest. A buffered-stdin package requires the real exported
+  CrispBASIC INPUT fixture as a fourth companion report. Complete and resumed
+  uploads validate its exact transcripts, source/exporter identity, artifact
+  relationships, EOF failure and located diagnostic before attachment.
+- Twelve compiler-free test groups cover receipt tampering, unsupported
+  capabilities and incomplete uploads. The full consumer control suite and
+  retained v0.3.0, v0.4.0 and v0.5.0 report cohorts passed. The general unit
+  suite, input-lock lint, actionlint and whitespace checks passed locally.
+- A fresh replay of the actual [PR #27 package](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48982226125)
+  (`bc4d7749b3b4c5e09ab2856c192eddfa8769f0a49c79a62a0193cdfb7528f0c0`)
+  with the pinned exporter passed four INPUT runs and the source diagnostic.
+  Its receipt matched the retained report byte for byte. The memory-constrained
+  local replay used Node 24.24.0 with `--liftoff-only`; compiler and package
+  bytes were unchanged. Hosted integration and general release publication
+  are still pending.
+
 ## 2026-12-12 — Classic ESP32 release controls
 
 - [The release verifier](scripts/xtensa-release.mjs) reconstructs the exact
