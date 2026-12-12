@@ -21,14 +21,42 @@ are mirrored with CORS at `https://crispstrobe.github.io/CrispLLVM/packs/<versio
 
 ## Running WASI console programs
 
-`runWasiInWorker(bytes, { onOutput(fd, text), timeoutMs, args, env, stdoutEncoding })`
-(single-file adapter) runs a `wasm32-wasi-console` artifact in its own Worker:
-output streams as it is written, `stop()` and the time limit terminate the
-Worker, and `result` resolves `{ exitCode, stdout, stderr, truncated }` or rejects
-with code `stopped` | `timeout` | `failed`. The host offers argv/environ,
-stdout/stderr, an empty stdin, clocks and random — no filesystem — and refuses a
-module that needs any other import. `runWasiConsole` is the same host in the
-calling thread (tests, Node).
+Use `runWasiInWorker(bytes, options)` in the single-file adapter to run a
+`wasm32-wasi-console` artifact. The handle exposes `stop()` and a `result`
+promise. The promise resolves to `{ exitCode, stdout, stderr, truncated }`
+or rejects with code `stopped`, `timeout` or `failed`. Options include
+`onOutput(fd, text)`, `timeoutMs`, `args`, `env` and `stdoutEncoding`.
+The host provides standard streams, arguments, environment, clocks and
+random bytes. It has no filesystem and rejects unsupported imports.
+`runWasiConsole(bytes, options)` runs on the calling thread and returns the
+result promise directly. Use the Worker to enforce a time limit.
+
+### Buffered standard input
+
+Check the verified manifest and runner before sending input. Earlier
+packages ignore the `stdin` option. The compiler adapter version alone
+cannot distinguish these runners.
+
+```js
+const input = manifest.targets['wasm32-wasi-console']?.stdin;
+if (input?.mode !== 'buffered' || adapter.WASI_STDIN?.mode !== 'buffered') {
+  throw new Error('This program needs a pack with buffered stdin');
+}
+// For a compiled program that reads two integers from standard input.
+const run = adapter.runWasiInWorker(result.artifact, { stdin: '7 6\n' });
+const { stdout, stderr, exitCode } = await run.result;
+```
+
+Both hosts accept a string encoded as UTF-8 or a `Uint8Array` of raw bytes.
+They copy the input when the run starts. Each run has its own cursor.
+Pass newlines explicitly. No newline or terminator is added. Omitted or
+empty input gives immediate EOF. After the last byte, further reads return
+EOF. The program cannot wait for live keystrokes.
+
+The limit is `input.maxBytes` (1,048,576 bytes after encoding). The Worker
+handle factory throws `RangeError` for oversized input and `TypeError` for
+unsupported types before creating a Worker. The direct host rejects its
+promise with the same errors. Output decoding is independent of input.
 
 ## C++ standard library on WASI
 

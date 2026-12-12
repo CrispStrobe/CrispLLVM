@@ -14,6 +14,11 @@ const releases = {
     commit: 'e0f6f4d26daa6726a1182ef1d2cdc2ad0c3c863f', run: 48857514162,
     pin: 'a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987',
   },
+  '0.5.0': {
+    commit: '48205f55395781db45ad6d8fa37dd7f240ba590b', run: 48941474097,
+    candidatePin: 'c2020bc8214b024583fd094916420ad68f8196709a62dd293a28aecea548f269',
+    pin: 'fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff',
+  },
 };
 
 export function selectRelease(version, request) {
@@ -31,6 +36,38 @@ export function selectRelease(version, request) {
     assert.equal(request.run, release.run, 'different main run');
   }
   return { version, ...release };
+}
+
+// A Pages refresh can run while a proposed tag is still building. Bind
+// selection to the exact index staged by this deployment, so a stale copy
+// from the CDN cannot turn a missing new release into a passing old one.
+export function selectDeployment(text, indexSha256, request) {
+  assert.equal(sha256(text), indexSha256, 'live index differs from deployment');
+  const index = JSON.parse(text);
+  assert.equal(index.schema, 'crispllvm-pack-index/1');
+  assert.ok(Array.isArray(index.packs) && index.packs.length, 'empty release index');
+  const requested = selectRelease('auto', request);
+  for (const entry of index.packs) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(entry.tag, 'v' + entry.version);
+    assert.equal(entry.url, 'packs/' + entry.version + '/');
+  }
+  const [published] = index.packs.sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }));
+  const release = selectRelease(published.version);
+  assert.equal(published.manifestSha256, release.pin, 'unreviewed mirror digest');
+  return { indexSha256, requested: requested.version, published: release.version };
+}
+
+// A main build and a tagged pack have distinct pins. Verify the original
+// bytes before projection and never install a rewritten manifest.
+export function verifyCandidateManifest(bytes, { version, commit, candidatePin, pin }) {
+  assert.equal(sha256(bytes), candidatePin, 'different main build manifest');
+  const manifest = JSON.parse(bytes);
+  assert.equal(manifest.inputs.sourceRevision, commit, 'different source revision');
+  assert.equal(manifest.version, '0.0.0-ci.' + commit.slice(0, 12), 'expected CI version');
+  const projected = JSON.stringify({ ...manifest, version }, null, 2) + '\n';
+  assert.equal(sha256(projected), pin, 'projected release pin differs');
+  return manifest;
 }
 
 // The v0.3.0 tag predates full manifest pins on every qualification report.
@@ -57,6 +94,10 @@ export async function verifyRelease(dir, { version, pin, commit }, fetchMirror =
   assert.equal(manifest.version, version);
   assert.equal(manifest.inputs.sourceRevision, commit);
   assert.equal(Object.keys(manifest.targets).length, 5);
+  if (version === '0.5.0') {
+    assert.equal(manifest.adapter, '0.8.0', 'expected navigation adapter');
+    assert.deepEqual(manifest.navigation?.operations, ['hover', 'definition'], 'missing navigation operations');
+  }
   const notes = readFileSync(join(dir, 'NOTES.md'), 'utf8');
   for (const name of Object.keys(manifest.targets)) assert.ok(notes.includes('`' + name + '`'), name);
   assert.ok(notes.includes(pin));

@@ -64,9 +64,16 @@ export function verifyManualReceipts(online, offline, manifest, pin) {
     sha(online.artifacts[name]) && onlineCases[i].sha256 === online.artifacts[name] &&
     onlineCases[i].got === (i % 2 ? 48 : 42) && Number.isSafeInteger(onlineCases[i].bytes) &&
     onlineCases[i].bytes > 0), 'Online artifact or fixture result mismatch');
+  // The optimizer may emit identical bytes at both levels, but the same
+  // two-file program cannot change its length or answer for a given digest.
+  const seen = new Map();
+  for (const c of onlineCases.slice(0, 4)) {
+    const prior = seen.get(c.sha256);
+    require(!prior || (prior.got === c.got && prior.bytes === c.bytes), 'Conflicting artifact evidence');
+    seen.set(c.sha256, c);
+  }
   const original = online.artifacts['original-O0'];
-  require(original !== online.artifacts['header-edited-O0'] && onlineCases[9].got === 42 &&
-    onlineCases[9].sha256 === original, 'Header edit or recovery artifact mismatch');
+  require(onlineCases[9].got === 42 && onlineCases[9].sha256 === original, 'Recovery artifact mismatch');
   for (const [i, code] of ['missing-include', 'compile-error', 'undefined-symbol'].entries()) {
     const c = onlineCases[6 + i];
     const stage = i === 2 ? 'link' : 'compile';
@@ -102,6 +109,8 @@ export function verifyManualReceipts(online, offline, manifest, pin) {
     `a truncated member is a package error naming ${header}`,
     'a missing member is a package error naming clang.mjs',
   ]);
+  // offlinePhase records status for every HTTP response, including errors.
+  require(measuredCases[0].status === undefined, 'Package server responded during the offline phase');
   require(measuredCases.slice(2, 4).every((c) => Array.isArray(c.failures) && c.failures.length === 0),
     'Cold or warm sample failures are present');
   require(keys(measuredCases[4].artifacts, [original]) && measuredCases[4].artifacts[original] === 2 * samples,
@@ -114,6 +123,17 @@ export function verifyManualReceipts(online, offline, manifest, pin) {
   const retries = measured.engineRetries;
   require(retries?.builds === 2 * samples && Array.isArray(retries.retries) && retries.count === retries.retries.length,
     'Inconsistent engine retry evidence');
+  // The manual fixture invokes each of these tools once per input per
+  // measured build. The default limit permits one retry per invocation.
+  const remaining = new Map([['clang main.c', retries.builds], ['clang scale.c', retries.builds],
+    ['lld out.wasm', retries.builds]]);
+  for (const retry of retries.retries) {
+    require(typeof retry?.trap === 'string' && retry.trap.trim() &&
+      typeof retry.tool === 'string' && typeof retry.input === 'string', 'Malformed engine retry');
+    const key = retry.tool + ' ' + retry.input;
+    require(remaining.get(key) > 0, 'Unexpected or excessive engine retries');
+    remaining.set(key, remaining.get(key) - 1);
+  }
   checkCases(offline.phases.recover, [
     'the damaged installation is still refused', 'reinstalling repairs it', 'remove deletes the installation',
   ]);

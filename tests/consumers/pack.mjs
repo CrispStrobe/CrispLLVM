@@ -41,14 +41,14 @@ export async function openConsumerPack(dir, expectedSha256) {
 
 // Keep a looping guest from blocking the rest of the corpus. Both consumers
 // compare byte strings so high-bit characters must survive output collection.
-export function runLimited(adapterUrl, bytes, ms = 20_000) {
+export function runLimited(adapterUrl, bytes, ms = 20_000, stdin = undefined) {
   return new Promise((resolve) => {
     const worker = new Worker(`
       const { parentPort, workerData } = require('node:worker_threads');
       import(workerData.adapterUrl)
-        .then(({ runWasiConsole }) => runWasiConsole(workerData.bytes, { stdoutEncoding: 'latin1' }))
+        .then(({ runWasiConsole }) => runWasiConsole(workerData.bytes, { stdoutEncoding: 'latin1', stdin: workerData.stdin }))
         .then((result) => parentPort.postMessage(result));
-    `, { eval: true, workerData: { adapterUrl, bytes } });
+    `, { eval: true, workerData: { adapterUrl, bytes, stdin } });
     const finish = (result) => {
       clearTimeout(timer);
       worker.terminate();

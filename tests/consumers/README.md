@@ -5,31 +5,113 @@ in Node. The consumer sources stay in their own repositories. Results from CI
 packages are preflight checks. Release evidence requires the downloaded release
 archive, its manifest pin and a byte-identical Pages manifest.
 
+## CrispBASIC INPUT
+
+The original probe skips one program that reads four lines. This separate
+check runs the same fixture from [CrispBASIC at ea1bcb1](https://github.com/CrispStrobe/crispbasic/blob/ea1bcb14638a647c337194be4b7d02694b21e1df/tests/compiler-lowercase-cases.mjs).
+Its expected output comes from BBCSDL. The probe exports the BASIC source
+as binary64 C, compiles it with the verified pack, checks the `fd_read`
+import and runs the Wasm in a Worker with a 20-second timeout.
+
+Use a clean checkout at that commit and the unpacked development pack.
+Take `PACK_SHA256` from the same build’s `reproducibility.json`.
+
+```sh
+node tests/consumers/crispbasic-input.mjs consumers/crispbasic pkg \
+  --manifest-sha256 "$PACK_SHA256" --report crispbasic-input.json
+```
+
+The original program prints 600 for `6e2`. Changing only the input to
+`8e2` prints 800. Editing the BASIC expression adds one and prints 601
+with the original input. Early EOF must preserve the preceding prompts
+and identify BASIC line 6. A missing parenthesis must stop the exporter
+at `input.bas:7:13`. CI saves `crispbasic-input.json` alongside the pack in
+`llvm-01-qualification`. Historical release reports retain their input skip.
+
 ## Install v0.4.0 from the live mirror
 
-This optional browser test downloads the entire five-target pack, about
+This browser test downloads the entire five-target pack, about
 99 MiB before HTTP compression. Use a host with Playwright browser
 dependencies. At the repository root run
 
 ```sh
 npm ci --ignore-scripts
-npx playwright install webkit
-node tests/consumers/verify-pages.mjs --browser webkit
+npx playwright install chromium
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.4.0
 ```
 
 Choose `chromium`, `firefox` or `webkit` with `--browser`. Use `--executable`
 for an explicit browser path or `--use-proxy` to opt into `HTTPS_PROXY`.
-The only local page is an empty loopback document. A fresh browser context
-verifies the manifest pin and single-file adapter, installs from Pages via
-CORS, checks IndexedDB, reloads the empty page and goes offline **before**
-reimporting the verified adapter and starting the compiler.
-The check requires zero subsequent HTTP requests, two different libc++
+A fresh browser context verifies the manifest pin and single-file adapter,
+installs from Pages via CORS and checks IndexedDB. The test closes its
+loopback server and goes offline **before reloading**. A service worker
+supplies only the empty HTML document. The new page verifies the saved
+adapter again and starts a fresh compiler Worker. Any HTTP request outside
+the shell navigation fails the test, including a blocked fetch.
+
+The check requires two different libc++
 builds printing sorted words and exiting with 42 and 54, the second active
 parameter of a C call and an RV32 ELF with a DWARF line section.
 
 The test prints a JSON receipt on success. It checks the deployed package
 separately from the full browser reload suites and hardware-specific
 debugger tests. Linux WebKit is a separate host from native Safari.
+
+### Pages deployment receipts
+
+After each deployment the [Pages workflow](../../.github/workflows/pages.yml)
+runs this check in Chromium, even when the supplier reports already exist.
+The read-only `live-install` job checks the public general index against
+the SHA-256 of the index built for this deployment. It selects the highest
+published version and requires its reviewed manifest digest. A stale index,
+unknown version or mismatched pin fails the check.
+
+If the [release request](../../.github/release.json) still awaits publication,
+the job warns and records both versions. The `pages-v<version>-chromium-<attempt>`
+artifact identifies the version actually installed. Its JSON receipt covers
+that release alone. Supplier report publication runs independently.
+
+## Check the adapter 0.8.0 candidate offline
+
+[Main run 48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
+built commit `48205f55395781db45ad6d8fa37dd7f240ba590b` twice. Both packs
+contain 287 payload files totaling 104,096,725 bytes. The CI package version
+is `0.0.0-ci.48205f553957`. Its pin and the projected v0.5.0 pin differ.
+
+| Manifest | SHA-256 |
+| --- | --- |
+| Original CI build | `c2020bc8214b024583fd094916420ad68f8196709a62dd293a28aecea548f269` |
+| Projection with only the version set to 0.5.0 | `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff` |
+
+With the [GitHub CLI](https://cli.github.com/), Node 22.12 or newer and
+Playwright available, run from the repository root while the artifacts
+are retained. Use a new output directory.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npx playwright install chromium
+work=$(mktemp -d)
+for slot in a b; do
+  gh run download 48941474097 -R CrispStrobe/CrispLLVM -n "pkg-$slot" -D "$work/$slot"
+  tar -xf "$work/$slot/pkg-$slot.tar" -C "$work/$slot" pkg
+done
+node scripts/compare-packages.mjs "$work/a/pkg" "$work/b/pkg"
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.5.0 --candidate "$work/a/pkg"
+```
+
+The verifier checks the original CI manifest, source revision and projected
+release digest. It installs the unmodified CI build from a second loopback
+origin. The package server closes before reload. After switching offline,
+the browser runs all 21 [source navigation cases](../navigation-cases.mjs)
+against the installed adapter. They cover cross-file calls, UTF-8 positions,
+changes to the defining file, overloads, ambiguity and invalid source.
+C++ execution, signature help and RV32 debug information must also pass.
+
+A local result has `source: "main-build"`. It cannot stand in for a Pages
+result. After publication, omit `--candidate` and keep `--version 0.5.0`
+to check the deployed compiler and its release digest. The default version
+remains 0.4.0. The release workflow still follows the selected tag in
+[the release request](../../.github/release.json).
 
 ## Repeat a published release run
 
@@ -66,7 +148,8 @@ node tests/consumers/crispbasic-cases.mjs consumers/crispbasic pkg --manifest-sh
 node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
 ```
 
-- **CrispLib** requires all 47 C programs to exit successfully.
+- **CrispLib** requires 47 successful programs with the reviewed file names,
+  translation units and stdout.
 - **CrispLogo** compares stdout, stderr and exit status with 15 native programs.
   Only the nonterminating `occupied-loop.lgo` may time out on the native side.
 - **CrispBASIC** checks 1,270 binary64 outputs and diagnostics, plus the exact
@@ -82,3 +165,82 @@ checks. A complete set skips the probes. A partial set triggers a fresh
 read-only run and a check of the combined reports. The separate attachment
 job uploads only missing files. The individual consumer projects own final
 admission of the compiler route.
+
+## Strict C89 and shared vectors
+
+The [release replay](../../.github/workflows/consumer-replay.yml) checks
+the three published reports for both v0.3.0 and v0.4.0. It regenerates
+the ordinary v0.4.0 CrispLib report and compares it byte for byte with the
+published file. It then saves a separate strict report in the
+`crisplib-v0.4.0` Actions artifact. No release asset changes.
+
+For a local repeat, use the extracted `pkg/` and `PACK_SHA256` above.
+Use a clean [CrispLib checkout](https://github.com/CrispStrobe/CrispLib/tree/299575392106af5ddc13319bd00033cd95522065)
+at the pinned revision. Run from the CrispLLVM repository root.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+node tests/consumers/crisplib-strict.mjs consumers/CrispLib pkg \
+  --manifest-sha256 "$PACK_SHA256" --report strict.json
+```
+
+The probe passes `-std=c89 -pedantic-errors -Wall -Wextra -Werror`
+directly to the packaged Clang in Node. The released Worker API stays
+unchanged. Three failing compilations check strict syntax, unused variables
+and unused parameters. Every successful test must exit as expected with
+empty stderr and complete output.
+
+- **WASI** runs the same 47 programs, then enables the eight `WITH_*`
+  size fixtures and checks their actual output. The ninth variant defines
+  `CRISP_BMP280_FIXED32` for the device test and its library sources.
+  CrispLib's assertions check 10,065 daPa in the default build and
+  10,066 daPa in the fixed-point build. Both expect 25.08 °C.
+- **WASI and simulated RV32** link ten CrispLib modules to the same
+  [C89 client](crisplib-vectors.c). It checks 284 known answers from
+  eleven TSV files, including the calendar and GCD rows that an empty
+  stdin cannot exercise. It checks the widths and signedness of the
+  public C types. Both targets use ILP32. Plain `char` is signed on
+  WASI and unsigned on RV32. Changing the BCD input in a header must
+  change the exit code from 42 to 48. A bad edit must point to the
+  header and leave no executable.
+
+The [general build](../../.github/workflows/build.yml) also writes
+`crisplib-strict.json` at the root of the `llvm-01-qualification`
+artifact. Its package digest comes from the comparison of both build
+roots. The report records the compiler, CrispLib and board revisions,
+program hashes, target results and failure diagnostics.
+
+### Local comparison on 2026-12-12
+
+Node 22.12.0 on Linux x86-64 ran the same probe against the
+[v0.4.0 archive](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
+and the original `llvm-01-qualification` package from
+[main run 48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097).
+The latter is a preflight of commit `48205f5`. The release version and
+manifest were left unchanged.
+
+| Input | SHA-256 of the strict JSON report |
+| --- | --- |
+| v0.4.0, adapter 0.7.0 | `531330446310d0faea9632d953b339d1d7947b167929b92ad89bb8759f5337ac` |
+| 0.0.0-ci.48205f553957, adapter 0.8.0 | `0221d87a205e0ab59323dda18c473ac1ded96b58b68a890f3ca9e4c39fdbaf41` |
+
+All 60 executable hashes matched between the two packages. These cover
+47 original programs, nine additional builds and four vector runs.
+Each vector run checked 284 answers. The two RV32 runs took 26,322
+simulated instructions each. Both targets diagnosed the invalid edit
+at line 1, column 2 of `edit.h`. The default v0.4.0 report matched
+the published file byte for byte.
+
+### Checking a saved set of reports
+
+`check-evidence.mjs` checks the package and adapter identities, the Logo
+compiler hash and the cases and outcomes in each report. The sorted
+case digests agree across v0.3.0 and v0.4.0. Review them again when
+changing the consumer revisions. Logo's native and Wasm results must
+agree byte for byte before removing the checkout prefix from diagnostic
+paths for comparison across machines.
+
+Run `node tests/consumers/check-evidence.test.mjs` for synthetic controls.
+Append directories containing the three published JSON files to repeat
+the same tests on each real set. The controls cover reordered results,
+changed cases, duplicates, incorrect outcomes and mismatched identities.

@@ -4,9 +4,27 @@
 import assert from 'node:assert/strict';
 import { parseDiagnostics, parseOverload, MAX_COMPLETION_ITEMS, validateRequest, requestDigest } from '../packages/core/llvm-core.mjs';
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
+import { snapshotStdin, WASI_STDIN } from '../packages/runner/wasi-console.mjs';
 import { gzipSync } from 'node:zlib';
 import { loadPackage, PackageError, decodeLibcxxHeaders } from '../packages/core/package-loader.mjs';
 import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex, Toolchain } from '../packages/core/llvm-core.mjs';
+
+// Bound the encoded bytes and own the supplied view, including pooled Buffers.
+{
+  const { maxBytes } = WASI_STDIN;
+  assert.equal(maxBytes, 1 << 20);
+  assert.equal(snapshotStdin().byteLength, 0);
+  assert.equal(snapshotStdin('é'.repeat(maxBytes / 2)).byteLength, maxBytes);
+  assert.equal(snapshotStdin(new Uint8Array(maxBytes)).byteLength, maxBytes);
+  const b = Buffer.from([1, 128, 255, 2]);
+  const copy = snapshotStdin(b.subarray(1, 3));
+  b.fill(0);
+  assert.deepEqual(copy, Uint8Array.of(128, 255));
+  for (const s of ['a'.repeat(maxBytes + 1), 'é'.repeat(maxBytes / 2 + 1), new Uint8Array(maxBytes + 1)])
+    assert.throws(() => snapshotStdin(s), RangeError);
+  for (const s of [null, 0, [1], new Uint16Array(1), new ArrayBuffer(1)])
+    assert.throws(() => snapshotStdin(s), TypeError);
+}
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
 assert.deepEqual(d, [{ stage: 'compile', severity: 'error', code: 'missing-include', file: 'main.c', line: 1, column: 10,

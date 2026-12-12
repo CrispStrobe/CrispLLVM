@@ -63,11 +63,27 @@ function fixture(samples = 20, webdriver = false) {
 
 function runTests(verify, assert) {
   const invoke = (f) => verify(f.online, f.offline, f.manifest, f.pin);
+  const retry = (tool, input) => ({ tool, input, trap: 'unreachable' });
+  const setRetries = (f, retries) => Object.assign(f.offline.phases.offline.engineRetries,
+    { count: retries.length, retries });
+  const reuseArtifact = (f, name, index, digest) => {
+    f.online.artifacts[name] = f.online.checks[index].sha256 = digest;
+  };
   const cases = [
     ['full run', () => { const r = invoke(fixture()); assert(r.checks === 25 && r.eligibleForDeviceReview && r.samples.cold === 20); }],
     ['short run', () => assert(!invoke(fixture(1)).eligibleForDeviceReview)],
     ['automated full run', () => assert(!invoke(fixture(20, true)).eligibleForDeviceReview)],
     ['unknown webdriver', () => assert(!invoke(fixture(20, null)).eligibleForDeviceReview)],
+    ['consistent artifact reuse across levels', () => {
+      const f = fixture();
+      reuseArtifact(f, 'original-O2', 2, f.online.artifacts['original-O0']);
+      assert(invoke(f).eligibleForDeviceReview);
+    }],
+    ['retries for both units and linker', () => {
+      const f = fixture(1);
+      setRetries(f, [retry('clang', 'main.c'), retry('clang', 'scale.c'), retry('lld', 'out.wasm')]);
+      assert(invoke(f).engineRetries === 3);
+    }],
   ];
   const bad = [
     ['wrong pin', (f) => { f.pin = 'f'.repeat(64); }],
@@ -81,6 +97,12 @@ function runTests(verify, assert) {
     ['duplicate check', (f) => { f.online.checks[1] = f.online.checks[0]; }],
     ['failed check', (f) => { f.online.checks[5].pass = false; }],
     ['wrong exit value', (f) => { f.online.checks[0].got = 48; }],
+    ['unchanged O2 artifact after edit', (f) => reuseArtifact(f, 'header-edited-O2', 3, f.online.artifacts['original-O2'])],
+    ['same artifact with different exit values across levels', (f) => reuseArtifact(f, 'original-O2', 2, f.online.artifacts['header-edited-O0'])],
+    ['same artifact with different sizes', (f) => {
+      reuseArtifact(f, 'original-O2', 2, f.online.artifacts['original-O0']);
+      f.online.checks[2].bytes++;
+    }],
     ['stale error artifact', (f) => { f.online.checks[6].artifact = true; }],
     ['missing recovery phase', (f) => { delete f.offline.phases.recover; }],
     ['wrong storage backend', (f) => { f.offline.phases.install.storage = 'cache'; }],
@@ -88,6 +110,8 @@ function runTests(verify, assert) {
     ['wrong install pin', (f) => { f.offline.phases.install.install.manifestSha256 = 'f'.repeat(64); }],
     ['wrong installed byte count', (f) => { f.offline.phases.install.install.installedBytes++; }],
     ['incorrect damage target', (f) => { f.offline.phases.offline.checks[6].name += 'x'; }],
+    ['manifest still reachable', (f) => { f.offline.phases.offline.checks[0].status = 200; }],
+    ['offline server returned an error', (f) => { f.offline.phases.offline.checks[0].status = 503; }],
     ['offline artifact mismatch', (f) => { f.offline.phases.offline.checks[4].artifacts = { ['d'.repeat(64)]: 40 }; }],
     ['extra artifact', (f) => { f.offline.phases.offline.checks[4].artifacts['d'.repeat(64)] = 1; }],
     ['missing measured build', (f) => { f.offline.phases.offline.checks[4].artifacts[f.online.artifacts['original-O0']]--; }],
@@ -96,6 +120,10 @@ function runTests(verify, assert) {
     ['invalid timing quantiles', (f) => { f.offline.phases.offline.timing.cold.totalMs.p95 = 10; }],
     ['missing timing field', (f) => { delete f.offline.phases.offline.timing.cold.moduleCompileMs; }],
     ['wrong retry count', (f) => { f.offline.phases.offline.engineRetries.count = 1; }],
+    ['empty retry', (f) => setRetries(f, [null])],
+    ['missing trap', (f) => setRetries(f, [{ tool: 'clang', input: 'scale.c' }])],
+    ['incorrect retry input', (f) => setRetries(f, [retry('lld', 'main.c')])],
+    ['too many retries of one unit', (f) => setRetries(f, Array(41).fill(retry('clang', 'main.c')))],
     ['wrong package inventory', (f) => { f.offline.size.files++; }],
   ];
   for (const [name, mutate] of bad) cases.push([name, () => {

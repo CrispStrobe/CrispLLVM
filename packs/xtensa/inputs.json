@@ -1,0 +1,14 @@
+{
+  "compiler": {
+    "repository": "https://github.com/espressif/llvm-project.git",
+    "tag": "esp-22.1.4_20260825",
+    "commit": "3f19539fb25df04eb74664ddf9dc81574953192c",
+    "tree": "0c4754b5fdb9851f83b8d4956c4e36a1539151c9",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  },
+  "oracle": {
+    "url": "https://github.com/espressif/llvm-project/releases/download/esp-22.1.4_20260825/clang-esp-22.1.4_20260825-x86_64-linux-gnu.tar.xz",
+    "bytes": 430529640,
+    "sha256": "4700ed4eb331d70d2e8b0846a233b299f43f958d2ab824ce886764d8bd6eb0a1"
+  }
+}

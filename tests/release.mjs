@@ -78,6 +78,30 @@ try {
   }
   verifyNavigation();
   write('node.json', node);
+  const buffered = { mode: 'buffered', maxBytes: 1 << 20 };
+  const verifyInput = () => verifyReports(tmp, { ...manifest,
+    targets: { 'wasm32-wasi-console': { stdin: buffered } } }, pin);
+  assert.throws(verifyInput, /node.json:.*stdin/);
+  const stdin = { pass: true, bytes: 42, sha256: sha256('read'),
+    checks: ['utf8', 'binary', 'empty', 'default', 'type', 'limit'].map(name => ({ name, pass: true })) };
+  write('node.json', { ...node, stdin });
+  assert.throws(verifyInput, /node.json:.*stdin/);
+  write('node.json', { ...node, stdin, native: { ...node.native, artifacts: { stdin: stdin.sha256 } } });
+  assert.throws(verifyInput, /node.json:.*stdin/);
+  write('node.json', { ...node, stdin, native: { artifacts: { stdin: stdin.sha256 },
+    checks: [{ pass: true, native: stdin.sha256, wasmHosted: stdin.sha256 }] } });
+  for (const name of ['chromium', 'firefox', 'webkit']) {
+    const file = `bundle-${name}.json`;
+    const browser = JSON.parse(readFileSync(join(tmp, file)));
+    for (const change of [{ offline: false }, { sha256: sha256('wrong') }, { bytes: 1 },
+      { checks: Array(6).fill(stdin.checks[0]) }, { checks: stdin.checks.slice(1) }]) {
+      write(file, { ...browser, stdin: { ...stdin, offline: true, ...change } });
+      assert.throws(verifyInput, new RegExp(file + ':.*stdin'));
+    }
+    write(file, { ...browser, stdin: { ...stdin, offline: true } });
+  }
+  verifyInput();
+  write('node.json', node);
   // A pack advertising libc++ needs native output, binary identity and
   // offline evidence for precisely the same program on each browser.
   const withLibrary = { ...manifest, targets: { 'wasm32-wasi-console': { libcxx: {} } } };
