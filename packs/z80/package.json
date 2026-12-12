@@ -1,0 +1,7 @@
+{
+  "name": "crispllvm-z80",
+  "version": "0.1.0-dev",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true
+}
