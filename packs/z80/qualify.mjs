@@ -7,12 +7,15 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { loadLock, sha256File, verifyFile } from '../../scripts/inputs.mjs';
+import { compileZ80, runtimeMembers, target } from './compiler.mjs';
+import { readZ80Image } from './image.mjs';
 import { bootBench } from './bench.mjs';
 import { bootCpm } from './cpm.mjs';
 
 const { compiler, oracle, builtins } = loadLock(new URL('./inputs.json', import.meta.url));
 const work = mkdtempSync(join(tmpdir(), 'llvm-z80-'));
 const reportPath = resolve('.cache/z80-reference.json');
+const runtime = resolve('.cache/z80-runtime');
 const top = basename(oracle.url, '.tar.xz');
 const bin = name => join(work, top, 'bin', name);
 const cwd = { cwd: work, encoding: 'utf8', timeout: 30_000 };
@@ -105,8 +108,38 @@ function linkImage(link, entry, output) {
   return { addr, bytes: readFileSync(join(work, output)) };
 }
 
+// Run the exact project driver with the native tools as a second path.
+// Each invocation has a fresh directory with only its declared input files,
+// matching the isolated filesystem the Emscripten host gives the driver.
+async function checkProject(profile, opt, output, addr) {
+  const runtimeFiles = Object.fromEntries(runtimeMembers.map(name =>
+    [target + '/' + name, readFileSync(join(work, name))]));
+  const tc = {
+    runtimeFiles,
+    run(tool, args, inputs, [path], { argv0 }) {
+      assert.equal(argv0, tool === 'lld' ? 'ld.lld' : 'clang');
+      const dir = mkdtempSync(join(work, 'project-'));
+      for (const [name, data] of Object.entries(inputs)) writeFileSync(join(dir, name), data);
+      execFileSync(bin(argv0), args, { ...cwd, cwd: dir });
+      return { exitCode: 0, files: { [path]: readFileSync(join(dir, path)) } };
+    },
+  };
+  const files = ['calc.h', 'calc.c', profile === 'bench' ? 'main.c' : 'cpm.c'];
+  const sources = Object.fromEntries(files.map(name => [name, readFileSync(join(work, name), 'utf8')]));
+  const { elf } = await compileZ80(tc, sources, { profile, opt });
+  const { bytes, symbols } = readZ80Image(elf, profile);
+  assert.deepEqual(Buffer.from(bytes), output, profile + ' differs from native llvm-objcopy');
+  const names = profile === 'bench'
+    ? ['_start', '_calc', '_boot', '_halt', '___divhi3', '___udivhi3', '___mulhi3', '_scale', '_count',
+      '__data_load', '__data_start', '__data_size', '__bss_start', '__bss_size']
+    : ['_start', '_calc', '_result', '_scale', '_putch', '_exit', '__bss_start', '__bss_size'];
+  for (const name of names) assert.equal(symbols[name], addr(name), name + ' differs from llvm-nm');
+  return Object.fromEntries(names.map(name => [name, addr(name)]));
+}
+
 async function qualifyBench(opt, factor) {
   const { addr, bytes: rom } = linkImage(benchLink, 0, 'bench.bin');
+  const symbols = await checkProject('bench', opt, rom, addr);
   const romPath = join(work, 'bench.bin');
   assert.equal(addr('__data_load') + addr('__data_size'), rom.length);
   assert.equal(addr('__data_start'), 0x8000);
@@ -125,13 +158,14 @@ async function qualifyBench(opt, factor) {
   assert.equal(vectors, 10);
   assert.deepEqual(boot.entries, { calc: 11, div: 11, udiv: 11, mul: 11 });
   assert.ok(boot.stackLow < boot.stackFinal);
-  const result = { opt, factor, bytes: rom.length, sha256: await sha256File(romPath), vectors, ...boot };
+  const result = { opt, factor, symbols, bytes: rom.length, sha256: await sha256File(romPath), vectors, ...boot };
   console.log(JSON.stringify(result));
   return result;
 }
 
 async function qualifyCpm(opt, factor) {
   const { addr, bytes: com } = linkImage(cpmLink, 0x100, 'probe.com');
+  const symbols = await checkProject('cpm', opt, com, addr);
   const bss = addr('_result');
   assert.equal(bss, addr('__bss_start'));
   assert.ok(bss >= 0x100 + Math.ceil(com.length / 128) * 128);
@@ -150,7 +184,7 @@ async function qualifyCpm(opt, factor) {
     assert.deepEqual([r.result, r.output, r.calls, r.bssAfter], expected[i]);
     before = r.bssAfter;
   }
-  const result = { opt, factor, bytes: com.length, sha256: await sha256File(join(work, 'probe.com')), runs };
+  const result = { opt, factor, symbols, bytes: com.length, sha256: await sha256File(join(work, 'probe.com')), runs };
   console.log(JSON.stringify(result));
   return result;
 }
@@ -167,6 +201,7 @@ function overflow(link, region, section, size = 32768) {
 try {
   mkdirSync('.cache', { recursive: true });
   rmSync(reportPath, { force: true });
+  rmSync(runtime, { recursive: true, force: true });
   const board = loadLock().harness['bw-board'].commit;
   assert.equal(loadLock('package-lock.json').packages['node_modules/bw-board'].resolved.split('#')[1], board);
   const tools = await prepare();
@@ -186,7 +221,15 @@ try {
     overflow(benchLink, 'ROM', '.text,"ax",@progbits'),
     overflow(cpmLink, 'TPA', '.bss,"aw",@nobits', 0xde00),
   ];
-  const report = { schema: 'crispllvm-z80-native/1', ...tools, oracle: oracle.sha256,
+  // Publish only freshly assembled code and the two reviewed linker scripts.
+  // The native tools and CP/M test machine files never enter this directory.
+  mkdirSync(runtime);
+  const runtimeHashes = {};
+  for (const file of runtimeMembers) {
+    copyFileSync(join(work, file), join(runtime, file));
+    runtimeHashes[file] = await sha256File(join(runtime, file));
+  }
+  const report = { schema: 'crispllvm-z80-native/2', runtimeHashes, projectMatches: cases.length + cpm.length, ...tools, oracle: oracle.sha256,
     board, cases, cpm, refusals, pass: true };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {

@@ -2,7 +2,7 @@ name: Z80 browser
 
 on:
   pull_request:
-    paths: ['packs/z80/**', '.github/workflows/z80-browser.yml', 'scripts/inputs.mjs', 'lock/inputs.json']
+    paths: ['packs/z80/**', '.github/workflows/z80-browser.yml', 'scripts/inputs.mjs', 'lock/inputs.json', 'scripts/bundle-adapter.mjs', 'packages/core/**', 'package-lock.json']
   workflow_dispatch:
 
 permissions:
@@ -42,7 +42,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  compare:
+  offline:
     needs: tools
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -66,9 +66,28 @@ jobs:
           diff -qr z80-wasm repeat
           mkdir -p .cache
           (cd z80-wasm && sha256sum *.wasm *.mjs revision.txt notices/*) | tee .cache/z80-tools.sha256
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/z80/*.test.mjs
+      - run: node packs/z80/qualify.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node packs/z80/check-browser.mjs chromium
+      - run: node packs/z80/check-browser.mjs firefox
+      - run: node packs/z80/check-browser.mjs webkit
+      - name: Stage the compiler and the reports separately
+        run: |
+          mkdir z80-reports
+          cp .cache/z80-reference.json .cache/z80-tools.sha256 .cache/z80-browser-{chromium,firefox,webkit}.json z80-reports/
+          (cd .cache/z80-candidate && sha256sum -c SHA256SUMS)
+          mv .cache/z80-candidate z80-development
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: z80-reproducibility
-          path: .cache/z80-tools.sha256
-          include-hidden-files: true
+          name: z80-browser-comparison
+          path: z80-reports
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: z80-development
+          path: z80-development
+          retention-days: 14
           if-no-files-found: error

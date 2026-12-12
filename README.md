@@ -9,13 +9,13 @@ Board targets use the consuming application's simulator.
 
 | Goal | Package and scope |
 | --- | --- |
-| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/11edfb9550908a3ccccdbccff26a76bace3ad7bf/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
+| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
 | Integrate the released compiler | [Adapter 0.7.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json) with the digest below. |
 | Inspect a symbol or find a definition | [Development adapter 0.8.0](docs/WORKER-API.md#source-navigation) adds bounded Clang queries and reports failed tool initialization immediately. These operations need a newer package than v0.4.0. |
-| Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2684). |
-| Test Z80 code or a CP/M 2.2 command | The [Linux native reference](packs/z80/README.md) builds ROMs and COM files. A browser Z80 pack is still open. |
+| Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
+| Test Z80 code or a CP/M 2.2 command | The [Linux reference](packs/z80/README.md#repeat-the-linux-reference) builds ROMs and COM files. The [separate browser package](packs/z80/README.md#try-a-development-build) is in development. |
 
-See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/11edfb9550908a3ccccdbccff26a76bace3ad7bf/docs/LLVM-WASM-ROADMAP.md),
+See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
 
 ## [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
@@ -62,29 +62,43 @@ tar -xzf crispllvm-mos-eater-0.1.0.tar.gz -C eater
 (cd eater && shasum -a 256 -c SHA256SUMS)
 ```
 
-To run C in the editor, follow the [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/077e77bd2f363d505c2f9dc9dff771e3c53311f9/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02).
+To run C in the editor, follow the [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02).
 For your own app, serve `eater/` on localhost or HTTPS. The [two-file example](packs/mos/README.md#modular-client)
 uses the supplied client and a header. An app that loads the adapter on
 demand only needs [the pinned pack](packs/mos/README.md#manifest-pinned-single-file-adapter).
 Compare the [native and browser results](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
 and the [published evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0-evidence.tar.gz).
 
+## Z80 development package
+
+The [Z80 project API](packs/z80/README.md#try-a-development-build) accepts
+freestanding C11 source files and headers. Choose `bench` for a ROM that
+reads and writes port 0 or `cpm` for a CP/M 2.2 command loaded at `$0100`.
+The compiler returns the image bytes and exported symbol addresses.
+
+The [browser workflow](.github/workflows/z80-browser.yml) builds LLVM-Z80
+independently of the released packages. It compares each browser's output
+with the [native fixtures](packs/z80/README.md#bench-checks) and runs the
+results on the bench and CP/M simulators. Z80 is pending browser qualification
+and has no public download or Brickwright Code tab option yet.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `lock/inputs.json` | Every build input with an immutable identity: LLVM release + commit + archive SHA-256, ninja, the build container by digest, harness versions, GitHub Actions by commit. |
+| `lock/inputs.json` | General compiler inputs with immutable identities, including LLVM release + commit + archive SHA-256, ninja, the build container by digest, harness versions, GitHub Actions by commit. |
 | `lock/package-allowlist.json` | The exact file list of the minimal browser pack with per-file license, and the compiler / compiler-host / target-runtime inventories. |
 | `scripts/inputs.mjs` | `fetch`, `verify`, `selftest` (altered inputs are rejected) and `lint` (no moving references, no undeclared downloads). |
 | `scripts/build-native.sh` | Native TableGen generators and a native reference Clang/LLD from the same source. |
 | `scripts/build-wasi-libcxx.sh` | Static libc++ and libc++abi built in two independent roots against the locked WASI sysroot. |
 | `scripts/build-wasm.sh` | Emscripten cross-build of Clang and LLD using those generators. |
-| `scripts/assemble-package.mjs` | Builds the pack from the allowlist and writes `manifest.json` (length + SHA-256 per file). |
+| `scripts/assemble-package.mjs` | Builds the general pack from the allowlist and writes `manifest.json` (length + SHA-256 per file). |
 | `packages/core` | Environment-neutral driver: fresh compiler instance per invocation, compile → link, structured diagnostics. Manifest-verifying loader. |
 | `packages/worker` | Module Worker and main-thread handle. |
 | `packages/runner` | Separate runner for freestanding modules; refuses missing artifacts and undeclared imports. |
 | `fixtures/two-file` | Original two-unit + header C fixture: returns 42, 48 after the header edit. |
 | `tests/` | Unit checks, the shared LLVM-01 cases, Node + native-reference harness, browser (Playwright) harness. |
+| `packs/` | Independent MOS and Z80 compilers, target runtimes and machine tests. |
 | `patches/` | Ordered patch series against the pins (currently empty). |
 
 LLVM sources are never committed; they are fetched by digest into a build cache.
