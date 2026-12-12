@@ -24,8 +24,9 @@ async function fixture(t, version = '0.1.0') {
   }
   const recipe = join(cwd, 'packs/xtensa/package.mjs');
   const code = readFileSync(recipe, 'utf8');
-  assert.ok(code.includes("version = '0.1.0-dev'"));
-  writeFileSync(recipe, code.replace("version = '0.1.0-dev'", "version = '" + version + "'"));
+  const versionAssignment = /\bversion\s*=\s*(['"])[^'"]+\1/g;
+  assert.equal([...code.matchAll(versionAssignment)].length, 1, 'expected one literal package version');
+  writeFileSync(recipe, code.replace(versionAssignment, 'version = ' + JSON.stringify(version)));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   git('init', '-q');
   git('add', '.');
