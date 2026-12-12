@@ -79,11 +79,28 @@ decoded header bytes, archive bytes and additional installed payload bytes.
 ## Installation
 
 `installPackage(url, { cacheName?, manifestSha256?, storage?, signal?, onProgress? })`
-stages and verifies every member, then activates; `inspectPackage(name, { storage })`
-re-verifies offline (`{ installed, complete, missing, invalid }`);
-`onProgress` receives `{ file, done, total, bytes, totalBytes }`; aborting `signal`
-discards the staged members and leaves any existing installation untouched;
-`removePackage(name, { storage })`. Pass the same `storage` to `createCompiler`.
+stages and verifies every member before activation. The `onProgress` callback
+receives `{ file, done, total, bytes, totalBytes }`. A cancellation through the
+last progress callback discards the staged members and preserves the previous
+installation. Activation itself runs to completion.
+
+Use `inspectPackage(name, { storage })` to verify the saved files offline.
+It reports `{ installed, complete, missing, invalid }`. Use
+`removePackage(name, { storage })` to delete the installation. Pass the same
+`storage` to `createCompiler`.
+
+The development installer uses Web Locks to serialize installs and removals
+across same-origin tabs using this adapter. The lock is specific to the storage
+backend and installation name. A request can fetch and check its manifest
+before waiting. It acquires the lock before staging its first member. Aborting
+a queued request leaves the running install alone. On hosts without Web Locks
+the queue covers only callers sharing an adapter instance. Coordinate writes
+in the application on those hosts or when using older adapters.
+
+The [two-tab test](../tests/browser/concurrent-installs.mjs) exercises both
+backends in Chromium. Run `node tests/browser/concurrent-installs.mjs` after
+installing Playwright and Chromium. It uses two small synthetic files and
+the real adapter bundle.
 
 | `storage` | Layout | Notes |
 | --- | --- | --- |

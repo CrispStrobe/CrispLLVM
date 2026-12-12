@@ -199,6 +199,31 @@ function backend(storage = DEFAULT_STORAGE) {
 
 // ---- installation API ------------------------------------------------------
 
+// Both stores clean abandoned staging data. Another writer must not start
+// its cleanup while a live install still owns that staging area. The lock
+// spans begin through commit/abort, including across tabs and adapter copies.
+const localWriters = new Map();
+async function withWriter(storage = DEFAULT_STORAGE, name, signal, action) {
+  signal?.throwIfAborted();
+  const key = `crispllvm:writer:${storage}:${name}`;
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request(key, signal ? { signal } : {}, action);
+
+  // Older hosts can still serialize callers of this adapter instance.
+  const previous = localWriters.get(key) || Promise.resolve();
+  const job = previous.then(() => {
+    signal?.throwIfAborted();
+    return action();
+  });
+  const finished = job.catch(() => {});
+  localWriters.set(key, finished);
+  try {
+    return await job;
+  } finally {
+    if (localWriters.get(key) === finished) localWriters.delete(key);
+  }
+}
+
 // sourceUrl: package base URL (ends with '/').
 // options.cacheName: install under this name (one installation per name).
 // options.manifestSha256: refuse a manifest with any other digest (a consumer's pin).
@@ -220,41 +245,49 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
     if (!res.ok) throw new PackageError(`${path}: download failed: HTTP ${res.status}`, path);
     return new Uint8Array(await res.arrayBuffer());
   };
-  let manifestBytes;
-  try { manifestBytes = await get('manifest.json'); } catch (e) { transfer.stop(); throw e; }
-  const manifestSha256 = await sha256Hex(manifestBytes);
-  if (pinned && manifestSha256 !== pinned) {
-    transfer.stop();
-    throw new PackageError(`manifest.json: sha256 ${manifestSha256} is not the pinned ${pinned}`, 'manifest.json');
-  }
-  const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
-  if (manifest.schema !== 'crispllvm-package/1') { transfer.stop(); throw new PackageError(`unsupported manifest schema ${manifest.schema}`); }
-  const cacheName = requestedName || cacheNameFor(manifestSha256);
-  const staged = await store.begin(cacheName);
-  const totalBytes = manifest.files.reduce((n, f) => n + f.bytes, 0);
-  let installedBytes = 0;
   try {
-    let done = 0;
-    for (const f of manifest.files) {
-      signal?.throwIfAborted();
-      const bytes = await get(f.path);
-      if (bytes.byteLength !== f.bytes) throw new PackageError(`${f.path}: ${bytes.byteLength} bytes, manifest says ${f.bytes}`, f.path);
-      if (await sha256Hex(bytes) !== f.sha256) throw new PackageError(`${f.path}: sha256 mismatch`, f.path);
-      await staged.put(f.path, bytes);
-      installedBytes += bytes.byteLength;
-      onProgress?.({ file: f.path, done: ++done, total: manifest.files.length, bytes: installedBytes, totalBytes });
+    const manifestBytes = await get('manifest.json');
+    const manifestSha256 = await sha256Hex(manifestBytes);
+    if (pinned && manifestSha256 !== pinned) {
+      throw new PackageError(`manifest.json: sha256 ${manifestSha256} is not the pinned ${pinned}`, 'manifest.json');
     }
-    await staged.put('manifest.json', manifestBytes);
-  } catch (e) {
+    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    if (manifest.schema !== 'crispllvm-package/1') throw new PackageError(`unsupported manifest schema ${manifest.schema}`);
+    const cacheName = requestedName || cacheNameFor(manifestSha256);
+    const totalBytes = manifest.files.reduce((n, f) => n + f.bytes, 0);
+    const record = await withWriter(storage, cacheName, signal, async () => {
+      const staged = await store.begin(cacheName);
+      let installedBytes = 0;
+      try {
+        let done = 0;
+        for (const f of manifest.files) {
+          signal?.throwIfAborted();
+          const bytes = await get(f.path);
+          if (bytes.byteLength !== f.bytes) throw new PackageError(`${f.path}: ${bytes.byteLength} bytes, manifest says ${f.bytes}`, f.path);
+          if (await sha256Hex(bytes) !== f.sha256) throw new PackageError(`${f.path}: sha256 mismatch`, f.path);
+          await staged.put(f.path, bytes);
+          installedBytes += bytes.byteLength;
+          onProgress?.({ file: f.path, done: ++done, total: manifest.files.length, bytes: installedBytes, totalBytes });
+        }
+        signal?.throwIfAborted();
+        await staged.put('manifest.json', manifestBytes);
+        signal?.throwIfAborted();
+      } catch (e) {
+        await staged.abort();
+        throw e;
+      }
+      // Once activation starts, aborting could delete the newly active generation.
+      const next = { cacheName, storage: storage || DEFAULT_STORAGE, manifestSha256, name: manifest.name, version: manifest.version,
+        files: manifest.files.length, installedBytes, installedAt: new Date().toISOString(), source: base };
+      await staged.commit(next);
+      return next;
+    });
+    await new Promise((r) => setTimeout(r, 50)); // let the last resource entries arrive
+    return { ...record, installMs: performance.now() - t0, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
+  } catch (error) {
     transfer.stop();
-    await staged.abort();
-    throw e;
+    throw error;
   }
-  const record = { cacheName, storage: storage || DEFAULT_STORAGE, manifestSha256, name: manifest.name, version: manifest.version,
-    files: manifest.files.length, installedBytes, installedAt: new Date().toISOString(), source: base };
-  await staged.commit(record);
-  await new Promise((r) => setTimeout(r, 50)); // let the last resource entries arrive
-  return { ...record, installMs: performance.now() - t0, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
 }
 
 // What the network actually carried, where the browser exposes it (same-origin
@@ -335,7 +368,8 @@ export async function inspectPackage(cacheName, { storage } = {}) {
 }
 
 export async function removePackage(cacheName, { storage } = {}) {
-  return backend(storage).remove(cacheName);
+  const store = backend(storage);
+  return withWriter(storage, cacheName, undefined, () => store.remove(cacheName));
 }
 
 // readBytes for loadPackage, backed by an installation. With manifestSha256 the
