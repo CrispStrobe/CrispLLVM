@@ -3,6 +3,25 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0) and optional targets
+
+- [Main](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097) and
+  [tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719)
+  built `48205f5`. The tag build reproduced all 287 files. All 16 reports
+  passed, including 21 navigation cases in Node and each browser.
+  [Pages and LLVM-08](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525)
+  verified the release and attached all three supplier reports. The
+  published manifest and Pages copy both hash to
+  `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
+- The [Z80 comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
+  at `c05add2` matched two tool builds and 42 browser outputs across
+  Chromium, Firefox and WebKit. The independent [ESP32 native reference](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48974423351)
+  booted six Xtensa images on LabWired and checked 146 retained relocations.
+- [#26](https://github.com/CrispStrobe/CrispLLVM/pull/26) added strict C89 and shared
+  WASI/RV32 checks. [#27](https://github.com/CrispStrobe/CrispLLVM/pull/27)
+  added buffered input and exercised the skipped CrispBASIC fixture on
+  the development runner. The v0.5.0 report keeps the historical skip.
+
 ## 2026-12-12 — First standalone LLVM-MOS release
 
 - [#10](https://github.com/CrispStrobe/CrispLLVM/pull/10) merged the browser compiler and project API.

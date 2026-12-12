@@ -28,7 +28,7 @@ and identify BASIC line 6. A missing parenthesis must stop the exporter
 at `input.bas:7:13`. CI saves `crispbasic-input.json` alongside the pack in
 `llvm-01-qualification`. Historical release reports retain their input skip.
 
-## Install v0.4.0 from the live mirror
+## Install v0.5.0 from the live mirror
 
 This browser test downloads the entire five-target pack, about
 99 MiB before HTTP compression. Use a host with Playwright browser
@@ -37,7 +37,7 @@ dependencies. At the repository root run
 ```sh
 npm ci --ignore-scripts
 npx playwright install chromium
-node tests/consumers/verify-pages.mjs --browser chromium --version 0.4.0
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.5.0
 ```
 
 Choose `chromium`, `firefox` or `webkit` with `--browser`. Use `--executable`
@@ -49,9 +49,10 @@ supplies only the empty HTML document. The new page verifies the saved
 adapter again and starts a fresh compiler Worker. Any HTTP request outside
 the shell navigation fails the test, including a blocked fetch.
 
-The check requires two different libc++
-builds printing sorted words and exiting with 42 and 54, the second active
-parameter of a C call and an RV32 ELF with a DWARF line section.
+The check requires two libc++ builds printing sorted words and exiting
+with 42 and 54, the second active parameter of a C call and an RV32 ELF
+with a DWARF line section. On v0.5.0 it also runs all 21 hover and
+go-to-definition cases. Omit `--version` to repeat the v0.4.0 check.
 
 The test prints a JSON receipt on success. It checks the deployed package
 separately from the full browser reload suites and hardware-specific
@@ -81,7 +82,7 @@ is `0.0.0-ci.48205f553957`. Its pin and the projected v0.5.0 pin differ.
 | Manifest | SHA-256 |
 | --- | --- |
 | Original CI build | `c2020bc8214b024583fd094916420ad68f8196709a62dd293a28aecea548f269` |
-| Projection with only the version set to 0.5.0 | `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff` |
+| [Published v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0), matching the projection | `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff` |
 
 With the [GitHub CLI](https://cli.github.com/), Node 22.12 or newer and
 Playwright available, run from the repository root while the artifacts
@@ -107,10 +108,9 @@ against the installed adapter. They cover cross-file calls, UTF-8 positions,
 changes to the defining file, overloads, ambiguity and invalid source.
 C++ execution, signature help and RV32 debug information must also pass.
 
-A local result has `source: "main-build"`. It cannot stand in for a Pages
-result. After publication, omit `--candidate` and keep `--version 0.5.0`
-to check the deployed compiler and its release digest. The default version
-remains 0.4.0. The release workflow still follows the selected tag in
+A local result has `source: "main-build"`. To check the live deployment,
+omit `--candidate` and keep `--version 0.5.0`. The release workflow
+follows the selected tag in
 [the release request](../../.github/release.json).
 
 ## Repeat a published release run
@@ -126,6 +126,7 @@ when projecting the release hash from the main build.
 | --- | --- | --- |
 | v0.3.0 | [48728361365](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48728361365) | Original report format, including all three browser manifest pins |
 | v0.4.0 | [48857514162](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48857514162) | All 16 reports pinned to the release, including native and offline libc++ results |
+| v0.5.0 | [48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097) | [Tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719) adds navigation checks in Node and three offline browsers. [Pages](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525) verified the manifest and attached all three supplier reports. |
 
 A registered candidate has no release evidence until the actual assets and
 Pages mirror pass these checks.
@@ -135,7 +136,7 @@ archive into `dl/`. Use the workflow revisions in `consumers/` and extract the
 verified Logo compiler as `./logoc`. From the CrispLLVM checkout run
 
 ```sh
-PACK_VERSION=0.4.0  # use 0.3.0 to repeat the earlier release
+PACK_VERSION=0.5.0  # use 0.3.0 or 0.4.0 to repeat an earlier release
 PACK_SHA256=$(node tests/consumers/verify-release.mjs --select "$PACK_VERSION" | sed -n 's/^PACK_SHA256=//p')
 export PACK_SHA256
 (cd dl && sha256sum -c SHA256SUMS)
@@ -169,10 +170,10 @@ admission of the compiler route.
 ## Strict C89 and shared vectors
 
 The [release replay](../../.github/workflows/consumer-replay.yml) checks
-the three published reports for both v0.3.0 and v0.4.0. It regenerates
-the ordinary v0.4.0 CrispLib report and compares it byte for byte with the
-published file. It then saves a separate strict report in the
-`crisplib-v0.4.0` Actions artifact. No release asset changes.
+the three published reports for each of v0.3.0, v0.4.0 and v0.5.0.
+It regenerates the ordinary v0.5.0 CrispLib report and compares it byte
+for byte with the published file. The `crisplib-v0.5.0` Actions artifact
+contains this report and the strict results. Release assets stay unchanged.
 
 For a local repeat, use the extracted `pkg/` and `PACK_SHA256` above.
 Use a clean [CrispLib checkout](https://github.com/CrispStrobe/CrispLib/tree/299575392106af5ddc13319bd00033cd95522065)
@@ -231,11 +232,19 @@ simulated instructions each. Both targets diagnosed the invalid edit
 at line 1, column 2 of `edit.h`. The default v0.4.0 report matched
 the published file byte for byte.
 
+Node 24.24.0 on Linux x86-64 repeated both probes on the 287-file package
+from the [v0.5.0 tag build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719)
+using the published manifest pin. The default report matched the
+[Pages run's CrispLib report](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525)
+byte for byte. The strict report SHA-256 was
+`91fc7ef92cd5df566a77404d812407471cba5b4a522d66f83fd4c1eacf1e1f19`.
+All 60 executable hashes matched the [v0.4.0 replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48980457614).
+
 ### Checking a saved set of reports
 
 `check-evidence.mjs` checks the package and adapter identities, the Logo
 compiler hash and the cases and outcomes in each report. The sorted
-case digests agree across v0.3.0 and v0.4.0. Review them again when
+case digests agree across v0.3.0, v0.4.0 and v0.5.0. Review them again when
 changing the consumer revisions. Logo's native and Wasm results must
 agree byte for byte before removing the checkout prefix from diagnostic
 paths for comparison across machines.

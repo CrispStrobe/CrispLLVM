@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Development adapter version `0.8.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.8.0` shipped in [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0) (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -33,8 +33,8 @@ result promise directly. Use the Worker to enforce a time limit.
 
 ### Buffered standard input
 
-Check the verified manifest and runner before sending input. Earlier
-packages ignore the `stdin` option. The compiler adapter version alone
+Buffered input is in development. Releases through v0.5.0 ignore the
+`stdin` option. Check the verified manifest and runner before sending input. The compiler adapter version alone
 cannot distinguish these runners.
 
 ```js
