@@ -63,3 +63,30 @@ directory layout.
 Run `node --test scripts/z80-release.test.mjs` for the packaging controls.
 Their temporary fixtures exercise rejection and reproducibility without
 compiling Z80 code. Only the browser workflow supplies compiler qualification.
+
+## Publish a reviewed request
+
+After the browser candidate has merged, propose the reviewed `request.json`
+as the only change in a PR to `main`, at `.github/z80-release.json`.
+The [release workflow](../.github/workflows/z80-release.yml) fetches the
+run metadata directly from GitHub and verifies both artifacts on the PR.
+Changes to the workflow, release scripts or mirror alone run the local controls.
+
+Only a push that changes the request alone on `main` can publish. The workflow
+repeats verification, tags the qualified compiler commit, compares all five
+downloaded assets with the verified distribution and then refreshes Pages.
+Retries stop on any tag or file mismatch. Existing assets stay unchanged.
+
+## Check the public mirror
+
+After deployment, compare the release manifest to the same version under
+`packs/z80/`. The [Z80 index](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json)
+lists only published Z80 versions. Each version directory contains the
+contents of `pack/` from the distribution. Use the release archive for
+the modular client, its embedded pin and the inventory.
+
+```sh
+version=$(jq -er .version release/manifest.json)
+curl -fsS "https://crispstrobe.github.io/CrispLLVM/packs/z80/$version/manifest.json" -o mirror.json
+cmp release/manifest.json mirror.json
+```

@@ -1,0 +1,114 @@
+// Exercise the same tar layouts as the three release builders, without a network or token.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('./build-pages.mjs', import.meta.url));
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const get = path => JSON.parse(readFileSync(path));
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'llvm-pages-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const site = join(cwd, 'site');
+  const releases = [{ tagName: 'v9.0.0', isDraft: true }, { tagName: 'z80-v9.0.0', isPrerelease: true },
+    { tagName: 'z80-v0.1.0-dev' }, { tagName: 'other-v1.0.0' }];
+  // Only the three requested files are available under each tag.
+  writeFileSync(join(cwd, 'gh'), `#!/bin/sh
+set -eu
+test "$1" = release
+if test "$2" = list; then cat releases.json; exit 0; fi
+test "$2" = download
+tag="$3"
+shift 3
+while test "$#" -gt 0; do
+  case "$1" in
+    -R) ;;
+    -D) dir="$2"; mkdir -p "$dir" ;;
+    -p) cp "$tag/$2" "$dir" ;;
+    *) exit 1 ;;
+  esac
+  shift 2
+done
+`, { mode: 0o755 });
+  function add(family, change = () => {}) {
+    const version = '0.1.0';
+    const tagName = (family ? family + '-' : '') + 'v' + version;
+    const name = { '': 'crispllvm-wasm-minimal', mos: 'crispllvm-mos-eater', z80: 'crispllvm-z80' }[family];
+    const dir = join(cwd, tagName), tree = join(dir, 'tree'), pack = family ? join(tree, 'pack') : tree;
+    mkdirSync(pack, { recursive: true });
+    if (family) writeFileSync(join(tree, 'inventory.json'), 'for archive users only');
+    const commit = 'a'.repeat(40);
+    const targets = family === 'z80' ? { z80: { compiler: commit, profiles: ['bench', 'cpm'],
+      images: { bench: { base: 0 }, cpm: { base: 256 } } } } : { [family ? 'mos-eater-w65c02' : 'wasm32']: {} };
+    const payload = Buffer.from(tagName);
+    const manifest = { name, version, targets, inputs: { llvm: { commit, release: 'llvmorg-23.1.7' } },
+      files: [{ path: 'clang.wasm', bytes: payload.length, sha256: hash(payload) }] };
+    writeFileSync(join(pack, 'clang.wasm'), payload);
+    change(manifest, pack);
+    const bytes = JSON.stringify(manifest);
+    writeFileSync(join(pack, 'manifest.json'), bytes);
+    writeFileSync(join(dir, 'manifest.json'), bytes);
+    const archive = name + '-' + version + '.tar.gz';
+    const paths = family === 'z80' ? ['inventory.json', ...readdirSync(pack).map(p => 'pack/' + p)] : ['.'];
+    execFileSync('tar', ['-czf', join(dir, archive), '-C', tree, ...paths]);
+    writeFileSync(join(dir, 'SHA256SUMS'), hash(bytes) + '  manifest.json\n' +
+      hash(readFileSync(join(dir, archive))) + '  ' + archive + '\n');
+    releases.push({ tagName, publishedAt: '2026-12-12T00:00:00Z' });
+    return hash(bytes);
+  }
+  function build() {
+    writeFileSync(join(cwd, 'releases.json'), JSON.stringify(releases));
+    return spawnSync(process.execPath, [script, site], {
+      cwd, encoding: 'utf8', env: { PATH: cwd + ':' + process.env.PATH },
+    });
+  }
+  return { add, build, site };
+}
+
+test('same version in all families keeps distinct indexes, archive layouts and installs', t => {
+  const { add, build, site } = fixture(t);
+  const pins = new Map(['', 'mos', 'z80'].map(f => [f, add(f)]));
+  const result = build();
+  assert.equal(result.status, 0, result.stderr);
+  for (const [family, pin] of pins) {
+    const index = get(join(site, 'packs', family, 'index.json'));
+    assert.equal(index.schema, 'crispllvm-pack-index/1');
+    assert.equal(index.packs.length, 1);
+    const [pack] = index.packs;
+    assert.equal(pack.family, family || undefined);
+    assert.equal(pack.url, join('packs', family, '0.1.0/'));
+    assert.equal(pack.manifestSha256, pin);
+    assert.deepEqual(readdirSync(join(site, pack.url)).sort(), ['clang.wasm', 'manifest.json']);
+    assert.equal(readFileSync(join(site, pack.url, 'clang.wasm'), 'utf8'), pack.tag);
+  }
+});
+
+test('an empty Z80 index stays separate before publication', t => {
+  const { add, build, site } = fixture(t);
+  add('');
+  const result = build();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(get(join(site, 'packs/z80/index.json')).packs, []);
+});
+
+for (const [name, change, message] of [
+  ['wrong family', m => { m.name = 'crispllvm-mos-eater'; }, /identity differs/],
+  ['wrong version', m => { m.version = '0.1.0-dev'; }, /identity differs/],
+  ['missing CP/M', m => m.targets.z80.profiles.pop(), /wrong Z80/],
+  ['invalid command origin', m => { m.targets.z80.images.cpm.base = 0; }, /wrong Z80/],
+  ['tool revision', m => { m.targets.z80.compiler = 'b'.repeat(40); }, /wrong Z80/],
+  ['damaged member', (m, dir) => writeFileSync(join(dir, 'clang.wasm'), 'changed'), /does not match its manifest/],
+  ['unlisted member', (m, dir) => writeFileSync(join(dir, 'extra'), 'changed'), /unlisted files/],
+]) test('reject Z80 distribution with ' + name, t => {
+  const { add, build } = fixture(t);
+  add('z80', change);
+  const run = build();
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, message);
+});
