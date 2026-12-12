@@ -14,15 +14,24 @@ const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, 'packs'), { recursive: true });
 writeFileSync(join(site, '.nojekyll'), '');
-const releases = JSON.parse(gh('release', 'list', '-R', repo, '--limit', '200', '--json', 'tagName,isDraft,publishedAt'))
-  .filter((r) => !r.isDraft && /^(?:mos-)?v\d+\.\d+\.\d+$/.test(r.tagName));
+// MOS archives include ./pack, while Z80's sorted file list starts with pack/.
+// Only the browser payload belongs on Pages. Each family has its own index.
+const families = {
+  mos: { name: 'crispllvm-mos-eater', label: 'MOS', extract: ['--strip-components=2', './pack'] },
+  z80: { name: 'crispllvm-z80', label: 'Z80', extract: ['--strip-components=1', '--wildcards', 'pack/*'] },
+};
+const releases = JSON.parse(gh('release', 'list', '-R', repo, '--limit', '200', '--json', 'tagName,isDraft,isPrerelease,publishedAt'))
+  .filter(r => !r.isDraft && !r.isPrerelease);
 const index = [];
 for (const r of releases) {
-  const mos = r.tagName.startsWith('mos-v');
-  const version = r.tagName.slice(mos ? 5 : 1);
-  const key = mos ? 'mos/' + version : version;
-  const archive = (mos ? 'crispllvm-mos-eater-' : 'crispllvm-wasm-minimal-') + version + '.tar.gz';
-  const dl = join(site, '..', `dl-${version}`);
+  const match = /^(?:(mos|z80)-)?v(\d+\.\d+\.\d+)$/.exec(r.tagName);
+  if (!match) continue;
+  const [, family, version] = match;
+  const spec = families[family];
+  const key = family ? family + '/' + version : version;
+  const name = spec?.name ?? 'crispllvm-wasm-minimal';
+  const archive = name + '-' + version + '.tar.gz';
+  const dl = join(site, '..', `dl-${r.tagName}`);
   rmSync(dl, { recursive: true, force: true });
   gh('release', 'download', r.tagName, '-R', repo, '-D', dl, '-p', 'SHA256SUMS', '-p', 'manifest.json', '-p', archive);
   const sums = Object.fromEntries(readFileSync(join(dl, 'SHA256SUMS'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/).reverse()));
@@ -32,11 +41,21 @@ for (const r of releases) {
   const dir = join(site, 'packs', key);
   mkdirSync(dir, { recursive: true });
   execFileSync('tar', ['-xzf', join(dl, archive), '-C', dir,
-    ...(mos ? ['--strip-components=2', './pack'] : [])]);
+    ...(spec?.extract ?? [])]);
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   if (sha(join(dir, 'manifest.json')) !== sha(join(dl, 'manifest.json'))) throw new Error(`${r.tagName}: archive manifest differs from release manifest`);
-  if (mos && (manifest.name !== 'crispllvm-mos-eater' || manifest.version !== version ||
-      !manifest.targets?.['mos-eater-w65c02'])) throw new Error('wrong Eater manifest for ' + r.tagName);
+  if (manifest.version !== version || manifest.name !== name) {
+    throw new Error('package identity differs from tag ' + r.tagName);
+  }
+  if (family === 'mos' && !manifest.targets?.['mos-eater-w65c02']) throw new Error('wrong Eater manifest for ' + r.tagName);
+  if (family === 'z80') {
+    const z80 = manifest.targets?.z80;
+    if (!z80 || Object.keys(manifest.targets).length !== 1 || z80.compiler !== manifest.inputs.llvm.commit ||
+        z80.profiles?.length !== 2 || z80.profiles[0] !== 'bench' || z80.profiles[1] !== 'cpm' ||
+        z80.images?.bench?.base !== 0 || z80.images?.cpm?.base !== 0x100) {
+      throw new Error('wrong Z80 manifest for ' + r.tagName);
+    }
+  }
   const listed = new Set(['manifest.json', ...manifest.files.map((f) => f.path)]);
   for (const f of manifest.files) {
     const p = join(dir, f.path);
@@ -44,20 +63,24 @@ for (const r of releases) {
   }
   const extra = readdirSync(dir, { recursive: true }).filter((p) => statSync(join(dir, p)).isFile() && !listed.has(p));
   if (extra.length) throw new Error(`${r.tagName}: unlisted files ${extra.join(', ')}`);
-  index.push({ ...(mos ? { family: 'mos' } : {}), version, tag: r.tagName, publishedAt: r.publishedAt, url: `packs/${key}/`,
-    manifestSha256: sha(join(dir, 'manifest.json')), llvm: mos ? "LLVM-MOS " + manifest.inputs.llvm.commit.slice(0, 12) : manifest.inputs.llvm.release, files: manifest.files.length,
+  index.push({ family, version, tag: r.tagName, publishedAt: r.publishedAt, url: `packs/${key}/`,
+    manifestSha256: sha(join(dir, 'manifest.json')),
+    llvm: spec ? `LLVM-${spec.label} ${manifest.inputs.llvm.commit.slice(0, 12)}` : manifest.inputs.llvm.release,
+    files: manifest.files.length,
     bytes: manifest.files.reduce((n, f) => n + f.bytes, 0) });
   rmSync(dl, { recursive: true, force: true });
   console.log(`packs/${key}: ${manifest.files.length} files verified`);
 }
-writeFileSync(join(site, 'packs', 'index.json'), `${JSON.stringify({ schema: 'crispllvm-pack-index/1', packs: index.filter(p => !p.family) }, null, 2)}\n`);
-mkdirSync(join(site, 'packs', 'mos'), { recursive: true });
-writeFileSync(join(site, 'packs', 'mos', 'index.json'),
-  JSON.stringify({ schema: 'crispllvm-pack-index/1', packs: index.filter(p => p.family === 'mos') }, null, 2) + '\n');
-const rows = index.map((p) => `<tr><td><a href="${p.url}manifest.json">${p.family === 'mos' ? 'MOS ' : ''}${p.version}</a></td><td>${p.llvm}</td><td>${(p.bytes / 1048576).toFixed(1)} MiB</td><td><code>${p.manifestSha256}</code></td></tr>`).join('\n');
+for (const family of [undefined, ...Object.keys(families)]) {
+  const dir = join(site, 'packs', family ?? '');
+  mkdirSync(dir, { recursive: true });
+  const packs = index.filter(p => p.family === family);
+  writeFileSync(join(dir, 'index.json'), JSON.stringify({ schema: 'crispllvm-pack-index/1', packs }, null, 2) + '\n');
+}
+const rows = index.map((p) => `<tr><td><a href="${p.url}manifest.json">${p.family ? families[p.family].label + ' ' : ''}${p.version}</a></td><td>${p.llvm}</td><td>${(p.bytes / 1048576).toFixed(1)} MiB</td><td><code>${p.manifestSha256}</code></td></tr>`).join('\n');
 writeFileSync(join(site, 'index.html'), `<!doctype html><meta charset="utf-8"><title>CrispLLVM packs</title>
 <style>body{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}td,th{padding:.3rem .6rem;text-align:left}code{font-size:12px}</style>
-<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a> and the <a href="packs/mos/index.json">MOS index</a>.</p>
+<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a>, <a href="packs/mos/index.json">MOS index</a> and <a href="packs/z80/index.json">Z80 index</a>.</p>
 <table><tr><th>Version</th><th>LLVM</th><th>Installed</th><th>Manifest SHA-256</th></tr>
 ${rows}</table>
 `);
