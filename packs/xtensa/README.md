@@ -1,10 +1,11 @@
-# LLVM-11 · Classic ESP32 native reference
+# LLVM-11 · Classic ESP32
 
 This is a Linux x86-64 reference for the original ESP32 (Xtensa LX6). It
 builds a freestanding C11 program and runs it on Brickwright's LabWired
 simulator. Editing one header changes the UART0 output and the return value
 from 42 to 48. The [workflow](../../.github/workflows/xtensa.yml) uploads
-only the JSON results. The browser compiler and editor route remain open.
+only the JSON results. See the [browser development build](#browser-development-build)
+for the separate WebAssembly compiler.
 
 ## Repeat the checks
 
@@ -78,3 +79,70 @@ data changes while the instruction bytes stay identical within each pair.
 
 These measurements apply to the simulator fixture. They do not establish
 hardware boot, ESP-IDF, Arduino, ESP8266, ESP32-S3 or RISC-V support.
+
+## Browser development build
+
+The [ESP32 browser workflow](../../.github/workflows/xtensa-browser.yml)
+builds Clang and LLD twice from the pinned Espressif source commit. Each
+build verifies the Git tree and Ninja archive, generates its own native
+TableGen tools and targets only Xtensa. The job compares the entire tool
+directories, including notices, before starting browser checks. The first
+cross-build and three-engine comparison need a successful hosted run.
+This target has no public release or Brickwright binding.
+
+To repeat one build, start at the repository root in the emsdk container
+pinned in [the input lock](../../lock/inputs.json) with no `xtensa-wasm/`
+directory. Run `packs/xtensa/build-wasm.sh`. To reuse an existing CI build,
+unpack the `xtensa-wasm-tools-a` artifact under `xtensa-wasm/` instead.
+On Linux, complete the native checks above in the checkout, then run
+
+```sh
+npx playwright install --with-deps chromium firefox webkit
+for browser in chromium firefox webkit; do
+  XTENSA_BROWSER="$browser" node packs/xtensa/check-browser.mjs || exit 1
+done
+```
+
+A new IndexedDB installation contains the compiler, linker, startup source,
+link script, adapter and notices. The test stops its server and disables
+networking before reloading. Only the host document comes from the service
+worker. The page verifies the saved adapter again and creates a fresh module
+Worker from it. Each build assembles `boot.s`, compiles the C files and links
+an Xtensa ELF. The checks include missing headers, undefined symbols, DRAM
+overflow, an overlapping request, cancellation and removal.
+
+The six returned ELFs run on the same LabWired simulator in Node as the
+Linux programs. The comparison requires identical loaded IRAM and DRAM,
+global symbols, relocation counts, execution steps, stack use, products
+and UART output. The vendor tools record a tag and our source build records
+a commit, so non-loaded ELF metadata may differ. Reports retain both file
+hashes and require byte-identical ELFs across the three browsers.
+
+### Try a qualified development artifact
+
+Download `xtensa-development` and `xtensa-browser-comparison` from the same
+successful run. Serve the development directory over HTTPS or localhost.
+Take `pin` from `record.manifestSha256` in the reviewed browser reports.
+Use the [verified adapter bootstrap](../../docs/WORKER-API.md#consuming-a-pack-without-shipping-crispllvm-code)
+to import the package's own `crispllvm-adapter.js` as `api`. With `base` set
+to the directory URL ending in a slash, install once and keep the record.
+
+```js
+const record = await api.installPackage(base, { manifestSha256: pin, storage: 'indexeddb' });
+const compiler = api.createCompiler(record);
+try {
+  const { elf, stats } = await compiler.compile({
+    'main.c': '#include "value.h"\nint main(void) { return VALUE; }',
+    'value.h': '#define VALUE 42\n',
+  }, { opt: '-Os' });
+  console.log(elf.byteLength, stats);
+} finally {
+  compiler.dispose();
+}
+```
+
+The input is a map of relative C source and header paths to text. The
+[compiler](compiler.mjs) accepts 1–16 C units, up to 64 files, 64 KiB
+per file and 512 KiB total. Choose `-O0`, `-Os` (default) or `-O2`.
+Only one request runs at a time. Disposing stops an active request.
+The ELF is for the RAM-loaded simulator profile described above.
