@@ -1,4 +1,4 @@
-// The separate release trains both start at 0.1.0. Their manifest pins,
+// The separate release trains each start at 0.1.0. Their manifest pins,
 // installed sizes and reference outputs must never be interchangeable.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,6 +29,33 @@ const releases = {
         cpm: ['ab41057e58403fe43ee57cc03c30c068cb923710d5d3311815e253109184895e',
           '1fa6a0c0cfc39cf5c4ce0105cfa8cd4aa1f8c13a594b81f577a54432f96cc884'],
       },
+    },
+  },
+  xtensa: {
+    '0.1.0': {
+      // Reviewed stable candidate; publication and hosted stable qualification
+      // are separate. The run below supplies the unchanged native oracle only.
+      name: 'crispllvm-xtensa-esp32', files: 15, bytes: 69820875,
+      commit: '8bdfcfffef83f67e02c6f4186f31f0e0bdb02a82', run: 49008516394,
+      pin: 'fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec',
+      reference: { path: './xtensa-0.1.0-native.json',
+        sha256: '06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b' },
+      // Full hosted ELF digests matched in the local three-engine stable replay.
+      // compareEsp32 separately verifies native loaded bytes and CPU execution.
+      images: { esp32: [
+        { opt: '-O0', factor: 7, bytes: 9516,
+          sha256: '0ec408e24bd66dcc34eff3daa64b33a5cc9a803895ebbb35e991b1768b566bcf' },
+        { opt: '-O0', factor: 8, bytes: 9516,
+          sha256: '9b5c17f61bddd781e8b33951775cb83ed8b8fc8555f667c25421ee53d2a7f441' },
+        { opt: '-Os', factor: 7, bytes: 9492,
+          sha256: '111e81e563e358b2fe447abc24873b5bf3ba8fd068ac9d86dc7578190934839f' },
+        { opt: '-Os', factor: 8, bytes: 9492,
+          sha256: '40c871892abe90f68d6a81407b44c620ca9f5c9b6ac0fafe6a39b7c2a6d0b659' },
+        { opt: '-O2', factor: 7, bytes: 9604,
+          sha256: '1842b21109d2317e5847ff6839dd57a6466046e3bd9165d6bbb8af991dba9fcc' },
+        { opt: '-O2', factor: 8, bytes: 9604,
+          sha256: 'ba5a05396fb96b87ff15831cb2701a50c1044d1c00d1ed80ea471ba0a09b0d12' },
+      ] },
     },
   },
 };
@@ -69,6 +96,10 @@ export async function checkOptional(page, installation, release) {
   assert.equal(installation.name, release.name);
   assert.equal(installation.files, release.files);
   assert.equal(installation.installedBytes, release.bytes);
+  if (family === 'xtensa') {
+    const { checkXtensa } = await import('./xtensa-pages.mjs');
+    return checkXtensa(page, installation, release);
+  }
   const fixtures = Object.keys(images).map(profile => {
     const paths = ['calc.c', 'calc.h', profile === 'cpm' ? 'cpm.c' : 'main.c'];
     const sources = Object.fromEntries(paths.map(path => [path, readFileSync(

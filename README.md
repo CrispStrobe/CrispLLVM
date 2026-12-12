@@ -138,8 +138,18 @@ and Arduino acceptance remain outside this profile.
 tool digests and native/three-browser evidence before creating reproducible
 distribution files. The publication workflow accepts a separate, stable
 `xtensa-v<version>` request and the mirror keeps an independent Xtensa index.
-The current `0.1.0-dev` artifact can be inspected but cannot be published by
-this workflow. Stable qualification and a live Pages install/boot receipt
+The current recipe is a **0.1.0 candidate**, including the later installer
+change. A [local repeat](reports/xtensa-0.1.0-local.json) with the verified hosted toolchains passed six native
+comparisons in each of Chromium 158, Firefox 159 and WebKit 27.2. Its 15
+payload files total 69,820,875 bytes; the manifest SHA-256 is
+`fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
+This pin identifies the candidate; no `xtensa-v0.1.0` release is published yet.
+
+The [optional compiler acceptance check](tests/consumers/README.md#classic-esp32-candidate-and-mirror)
+now installs the same package, reloads offline, compiles all six programs and
+boots them against the pinned native reference. CI repeats this journey before
+publication, and Pages will run it after the first ESP32 deployment. Fresh
+hosted qualification, a separate release request and a live mirror receipt
 remain the next acceptance steps.
 
 ## Layout

@@ -27,7 +27,7 @@ const serverURL = values['use-proxy'] && (process.env.HTTPS_PROXY || process.env
 if (values['use-proxy']) assert.ok(serverURL, 'set HTTPS_PROXY before using --use-proxy');
 const { family } = values;
 const select = version => family ? optionalRelease(family, version) : selectRelease(version ?? '0.4.0');
-if (family !== undefined) assert.ok(['mos', 'z80'].includes(family), 'expected mos or z80');
+if (family !== undefined) assert.ok(['mos', 'z80', 'xtensa'].includes(family), 'expected mos, z80 or xtensa');
 const local = values.candidate ?? values.pack;
 if (local !== undefined) {
   assert.ok(local && !serverURL, 'expected a local directory without a proxy');

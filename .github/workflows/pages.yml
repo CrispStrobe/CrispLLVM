@@ -25,6 +25,7 @@ jobs:
       index: ${{ steps.mirror.outputs.index }}
       mos: ${{ steps.mirror.outputs.mos }}
       z80: ${{ steps.mirror.outputs.z80 }}
+      xtensa: ${{ steps.mirror.outputs.xtensa }}
     steps:
       - id: package
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
@@ -44,6 +45,9 @@ jobs:
           # Once requested, a missing Z80 deployment must fail verification.
           if [[ -f .github/z80-release.json ]] || jq -e '.packs | length > 0' site/packs/z80/index.json; then
             echo "z80=$(sha256sum site/packs/z80/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -f .github/xtensa-release.json ]] || jq -e '.packs | length > 0' site/packs/xtensa/index.json; then
+            echo "xtensa=$(sha256sum site/packs/xtensa/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
@@ -92,8 +96,8 @@ jobs:
       - name: Test release selection and prepare Chromium
         id: browser
         run: |
-          node --test tests/consumers/releases.test.mjs tests/consumers/optional-pages.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/consumers/releases.test.mjs tests/consumers/optional-pages.test.mjs tests/consumers/xtensa-pages.test.mjs
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           npx playwright install --with-deps --only-shell chromium
       - name: Install from the deployed mirror and reload offline
@@ -114,22 +118,27 @@ jobs:
         env:
           MOS_INDEX: ${{ needs.prepare.outputs.mos }}
           Z80_INDEX: ${{ needs.prepare.outputs.z80 }}
+          XTENSA_INDEX: ${{ needs.prepare.outputs.xtensa }}
         run: |
           set -euo pipefail
           status=0
-          for family in mos z80; do
+          if [[ -n "$XTENSA_INDEX" || -f .github/xtensa-release.json ]]; then
+            node scripts/inputs.mjs harness
+          fi
+          for family in mos z80 xtensa; do
             pin="$MOS_INDEX"
-            if [[ "$family" == z80 ]]; then
-              if [[ -z "$Z80_INDEX" && ! -f .github/z80-release.json ]]; then
-                echo "No published Z80 version in this deployment." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$family" != mos ]]; then
+              pin="$Z80_INDEX"
+              if [[ "$family" == xtensa ]]; then pin="$XTENSA_INDEX"; fi
+              if [[ -z "$pin" && ! -f ".github/$family-release.json" ]]; then
+                echo "No published $family version in this deployment." >> "$GITHUB_STEP_SUMMARY"
                 continue
               fi
-              pin="$Z80_INDEX"
             fi
             report="pages-$family-chromium.json"
             if node tests/consumers/verify-pages.mjs --family "$family" --index-sha256 "$pin" > "$report.tmp"; then
               mv "$report.tmp" "$report"
-              jq -r '"Installed \(.installation.name) \(.installation.version) from Pages. Matched and booted \(.results.cases | length) native images after offline reload with \(.offlineRequests) unexpected HTTP requests."' "$report" >> "$GITHUB_STEP_SUMMARY"
+              jq -r '"Installed \(.installation.name) \(.installation.version) from Pages. Matched and booted \(.results.cases | length) qualified images after offline reload with \(.offlineRequests) unexpected HTTP requests."' "$report" >> "$GITHUB_STEP_SUMMARY"
             else
               status=1
             fi

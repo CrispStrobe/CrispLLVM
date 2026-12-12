@@ -7,12 +7,20 @@ comparing their loaded memory and execution with a separate Linux reference.
 The [release verifier](../scripts/xtensa-release.mjs) checks those artifacts
 and prepares a distribution from the exact qualified package.
 
-The current qualified package is **0.1.0-dev**, from
+The first hosted qualified package was **0.1.0-dev**, from
 [run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394)
-at `7afe4c2ebdd9e440ecd520896a75b6e73877b43d`. The verifier can inspect
-development packages, but publication requires a stable version qualified
-with the same version embedded in its manifest and adapter. No ESP32 release
-request has been made. Its profile is freestanding C11 for the RAM-loaded
+at `7afe4c2ebdd9e440ecd520896a75b6e73877b43d`. The current recipe is a
+**0.1.0 candidate**, including the later shared installer. Fresh local runs
+of Chromium 158, Firefox 159 and WebKit 27.2 each reproduced all six native
+results with no unexpected offline requests. The candidate contains 15
+payload files totaling 69,820,875 bytes, with manifest SHA-256
+`fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
+
+These local checks reuse the byte-verified hosted toolchains and unchanged
+native reference. A fresh successful hosted run of the stable recipe is still
+required for publication. The verifier can inspect development packages but
+cannot relabel their version. No ESP32 release request has been made.
+The profile is freestanding C11 for the RAM-loaded
 classic ESP32 simulator; editor integration, hardware, ESP-IDF, Arduino,
 ESP8266 and ESP32-S3 acceptance remain separate.
 
@@ -67,9 +75,12 @@ binds the digests to GitHub's successful run and the reviewed source history.
 
 ## Prepare a stable distribution
 
-First set a stable version in the [package recipe](../packs/xtensa/package.mjs)
-and complete fresh qualification. Changing `0.1.0-dev` to `0.1.0` changes
-the adapter and manifest; a release must use the newly qualified bytes.
+The [package recipe](../packs/xtensa/package.mjs) now embeds `0.1.0` in the
+adapter and manifest. Complete fresh hosted qualification of those exact
+bytes. Finish all package, fixture and workflow changes before that run;
+publication compares the entire `packs/xtensa/` directory, including its
+README. Preserve the qualified commit in main's ancestry with a merge commit,
+or qualify the resulting main commit again after a squash or rebase.
 
 Record the inspected values in `request.json`:
 
@@ -130,8 +141,23 @@ It checks the release checksums, manifest, complete payload and classic ESP32
 profile. The index remains empty until a stable ESP32 release exists.
 The general, MOS and Z80 version indexes remain independent.
 
-**First-publication acceptance remains open:** add the reviewed Xtensa
-release pin and a live Pages install/offline-reload/compile/boot check to the
-consumer suite. The existing Pages job exercises the general, MOS and Z80
-packages. A successful mirror deployment alone does not establish a live
-ESP32 installation or downstream editor acceptance.
+The [consumer suite](../tests/consumers/README.md#classic-esp32-candidate-and-mirror)
+contains the reviewed 0.1.0 candidate pin, complete native reference and six
+hosted ELF digests. The ESP32 browser job repeats the Pages journey against
+its newly assembled candidate before storing `xtensa-candidate-install`.
+The deployment job repeats it against the public mirror once a release exists.
+An empty Xtensa index is skipped only while no release has been requested;
+after that, a missing or unreviewed deployment fails.
+
+The check installs the package from a separate origin, closes the test servers,
+reloads offline and builds at `-O0`, `-Os` and `-O2`. Each header edit changes
+42 to 48, and a located C error must leave the same Worker usable. Full hosted
+ELF hashes must match the reviewed images. The separate LabWired check compares
+loaded IRAM and DRAM, exported symbols, relocations, UART output, return values,
+stack use and all nine calls with the pinned native reference. The native ELF's
+non-loaded compiler metadata may differ.
+
+**First-publication acceptance remains open:** the implementation and local
+candidate checks do not replace fresh hosted qualification, the separate
+request, verified publication or a live Pages receipt. Downstream editor and
+hardware acceptance remain separate.

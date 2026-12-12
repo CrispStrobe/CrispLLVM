@@ -86,9 +86,12 @@ The [ESP32 browser workflow](../../.github/workflows/xtensa-browser.yml)
 builds Clang and LLD twice from the pinned Espressif source commit. Each
 build verifies the Git tree and Ninja archive, generates its own native
 TableGen tools and targets only Xtensa. The job compares the entire tool
-directories, including notices, before starting browser checks. The first
-cross-build and three-engine comparison need a successful hosted run.
-This target has no public release or Brickwright binding.
+directories, including notices, before starting browser checks. The development
+toolchains passed [hosted qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
+The current `0.1.0` candidate passed all six comparisons in each of three local
+browsers using those verified tools. Fresh hosted stable qualification and a
+separate publication request remain open. This target has no public release
+or Brickwright binding.
 
 To repeat one build, start at the repository root in the emsdk container
 pinned in [the input lock](../../lock/inputs.json) with no `xtensa-wasm/`
@@ -146,3 +149,21 @@ The input is a map of relative C source and header paths to text. The
 per file and 512 KiB total. Choose `-O0`, `-Os` (default) or `-O2`.
 Only one request runs at a time. Disposing stops an active request.
 The ELF is for the RAM-loaded simulator profile described above.
+
+### Check the 0.1.0 candidate
+
+The [candidate manifest pin](../../docs/XTENSA-RELEASE.md) differs from the
+earlier `0.1.0-dev` artifact. Install the candidate using the same API above
+and its own pin; changing the version in an old manifest does not qualify it.
+With an extracted candidate directory, repeat the deployment journey:
+
+```sh
+node scripts/inputs.mjs harness
+node tests/consumers/verify-pages.mjs --family xtensa --pack /path/to/candidate
+```
+
+The [acceptance check](../../tests/consumers/README.md#classic-esp32-candidate-and-mirror)
+compiles and boots six pinned ELF images after an offline page reload. It
+also verifies recovery after a C error. Once the separate release has been
+published, omit `--pack` to install from the public mirror. A local receipt
+identifies `source: "local-pack"`; it is not evidence of a published compiler.
