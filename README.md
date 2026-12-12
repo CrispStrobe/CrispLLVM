@@ -75,6 +75,10 @@ demand only needs [the pinned pack](packs/mos/README.md#manifest-pinned-single-f
 Compare the [native and browser results](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
 and the [published evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0-evidence.tar.gz).
 
+To check an installation, [run the optional compiler tests](tests/consumers/README.md#optional-compilers-after-deployment).
+They fetch the package from Pages, reload offline and run the compiled
+images on the pinned simulators. You can also check an extracted archive.
+
 ## Z80 development package
 
 The [Z80 project API](packs/z80/README.md#try-a-development-build) accepts

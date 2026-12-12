@@ -23,6 +23,8 @@ jobs:
     outputs:
       artifact: ${{ steps.package.outputs.name }}
       index: ${{ steps.mirror.outputs.index }}
+      mos: ${{ steps.mirror.outputs.mos }}
+      z80: ${{ steps.mirror.outputs.z80 }}
     steps:
       - id: package
         run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
@@ -37,6 +39,12 @@ jobs:
         run: |
           node scripts/build-pages.mjs site
           echo "index=$(sha256sum site/packs/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "mos=$(sha256sum site/packs/mos/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # Before the first Z80 release there may be no package to install.
+          # Once requested, a missing Z80 deployment must fail verification.
+          if [[ -f .github/z80-release.json ]] || jq -e '.packs | length > 0' site/packs/z80/index.json; then
+            echo "z80=$(sha256sum site/packs/z80/index.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: site
@@ -82,8 +90,9 @@ jobs:
         with:
           node-version: 22.12.0
       - name: Test release selection and prepare Chromium
+        id: browser
         run: |
-          node tests/consumers/releases.test.mjs
+          node --test tests/consumers/releases.test.mjs tests/consumers/optional-pages.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           npx playwright install --with-deps --only-shell chromium
@@ -99,4 +108,36 @@ jobs:
         with:
           name: pages-v${{ steps.live.outputs.version }}-chromium-${{ github.run_attempt }}
           path: pages-chromium.json
+          if-no-files-found: error
+      - name: Install optional compilers and boot their offline output
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        env:
+          MOS_INDEX: ${{ needs.prepare.outputs.mos }}
+          Z80_INDEX: ${{ needs.prepare.outputs.z80 }}
+        run: |
+          set -euo pipefail
+          status=0
+          for family in mos z80; do
+            pin="$MOS_INDEX"
+            if [[ "$family" == z80 ]]; then
+              if [[ -z "$Z80_INDEX" && ! -f .github/z80-release.json ]]; then
+                echo "No published Z80 version in this deployment." >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+              pin="$Z80_INDEX"
+            fi
+            report="pages-$family-chromium.json"
+            if node tests/consumers/verify-pages.mjs --family "$family" --index-sha256 "$pin" > "$report.tmp"; then
+              mv "$report.tmp" "$report"
+              jq -r '"Installed \(.installation.name) \(.installation.version) from Pages. Matched and booted \(.results.cases | length) native images after offline reload with \(.offlineRequests) unexpected HTTP requests."' "$report" >> "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+            fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && hashFiles('pages-*-chromium.json') != '' }}
+        with:
+          name: pages-optional-chromium-${{ github.run_attempt }}
+          path: pages-*-chromium.json
           if-no-files-found: error
