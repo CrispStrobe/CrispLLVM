@@ -30,7 +30,7 @@ const samples = opt('--samples', '');
 const reportPath = opt('--report', null);
 const timeoutMs = Number(opt('--timeout', 15 * 60)) * 1000;
 
-const ADAPTER = ['llvm-host.mjs', 'llvm-worker.mjs', 'llvm-core.mjs', 'package-loader.mjs', 'llvm-install.mjs', 'freestanding-runner.mjs'];
+const ADAPTER = ['llvm-host.mjs', 'llvm-worker.mjs', 'llvm-core.mjs', 'llvm-navigation.mjs', 'package-loader.mjs', 'llvm-install.mjs', 'freestanding-runner.mjs'];
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.html': 'text/html',
   '.wasm': 'application/wasm', '.json': 'application/json', '.h': 'text/plain', '.c': 'text/plain', '.txt': 'text/plain' };
 

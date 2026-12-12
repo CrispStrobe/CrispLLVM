@@ -6,7 +6,7 @@
 // one invocation can never leak into the next. Compiling an instance is the
 // expensive part and happens once per Toolchain.
 
-export const ADAPTER_VERSION = '0.7.0';
+export const ADAPTER_VERSION = '0.8.0';
 
 // Request bounds enforced before any tool runs. Wall-clock time is enforced by
 // the host (packages/worker), which terminates the Worker; linear memory is
@@ -17,6 +17,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxInputBytes: 4 << 20,
   maxOutputBytes: 16 << 20,
   maxLogBytes: 1 << 20,
+  maxAstBytes: 4 << 20,
+  maxNavigationUnits: 8,
   timeLimitMs: 60000,
   // Loading and compiling the compiler modules in a new Worker.
   initTimeLimitMs: 180000,
@@ -58,10 +60,12 @@ export class Toolchain {
 
   // Run one tool invocation in a new instance. Returns exit code, logs and the
   // requested output files (absent outputs are simply missing from the map).
-  async run(toolName, args, inputs, outputs, { argv0, runtime = null, libcxx = false, onStage } = {}) {
+  async run(toolName, args, inputs, outputs, { argv0, runtime = null, libcxx = false, onStage, stdoutLimit } = {}) {
     const tool = this.tools[toolName];
     let stdout = '';
     let stderr = '';
+    let stdoutBytes = 0;
+    const overflow = new Error('AST output limit');
     let memory = null;
     const t0 = now();
     onStage?.('instantiate');
@@ -79,6 +83,19 @@ export class Toolchain {
       },
     });
     const t1 = now();
+    // Count raw bytes on this fresh instance's stdout. The default TTY
+    // buffers whole lines and converts exceptions from print() to EIO,
+    // allowing Clang to keep dumping even after exceeding the limit.
+    const decoder = stdoutLimit == null ? null : new TextDecoder();
+    if (decoder) {
+      const stream = mod.FS.getStream(1);
+      stream.stream_ops = { ...stream.stream_ops, write(_stream, buffer, offset, length) {
+        if (length > stdoutLimit - stdoutBytes) throw overflow;
+        stdoutBytes += length;
+        stdout += decoder.decode(buffer.subarray(offset, offset + length), { stream: true });
+        return length;
+      } };
+    }
     const write = (path, data) => {
       const dir = path.split('/').slice(0, -1).join('/');
       if (dir) mod.FS.mkdirTree(dir);
@@ -111,7 +128,10 @@ export class Toolchain {
     try {
       exitCode = mod.callMain(args);
     } catch (e) {
-      if (e && typeof e.status === 'number') exitCode = e.status;
+      if (e === overflow) {
+        return { exitCode: 1, stdout: '', stdoutBytes, overflow: true, stderr, files: {},
+          memoryBytes: memory?.buffer.byteLength ?? null, instantiateMs: t1 - t0, runMs: now() - t1 };
+      } else if (e && typeof e.status === 'number') exitCode = e.status;
       else {
         aborted = true;
         const message = e && e.message ? e.message : String(e);
@@ -121,6 +141,7 @@ export class Toolchain {
         exitCode = 134;
       }
     }
+    if (decoder) stdout += decoder.decode();
     const files = {};
     for (const p of outputs) {
       try {
@@ -130,7 +151,7 @@ export class Toolchain {
     // Linear memory never shrinks, so its final size is this invocation's peak.
     // The instance is dropped here; its heap and MEMFS go with it.
     const memoryBytes = memory ? memory.buffer.byteLength : null;
-    return { exitCode, aborted, engineTrap, stdout, stderr, files, memoryBytes, instantiateMs: t1 - t0, runMs: now() - t1 };
+    return { exitCode, aborted, engineTrap, stdout, stdoutBytes, stderr, files, memoryBytes, instantiateMs: t1 - t0, runMs: now() - t1 };
   }
 }
 
@@ -309,7 +330,8 @@ export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
 export const CXX_UNIT = /\.(cpp|cc)$/;
 // LLVM-13: 'check' (syntax and semantic diagnostics, no output) and 'complete'
 // (code completion at a position) use the build's own target flags and headers.
-export const OPERATIONS = ['build', 'check', 'complete'];
+export const OPERATIONS = ['build', 'check', 'complete', 'hover', 'definition'];
+const navigates = (op) => op === 'hover' || op === 'definition';
 export const MAX_COMPLETION_ITEMS = 500;
 
 // One "COMPLETION: name : [#ret#]name(<#a#>, <#b#>)" line from clang's
@@ -391,13 +413,14 @@ export function validateRequest(req, limits = DEFAULT_LIMITS) {
     else for (const d of req.includeDirs) if (typeof d !== 'string' || !SAFE_PATH.test(d)) errs.push(`unsafe include directory ${d}`);
   }
   if (req.operation !== undefined && !OPERATIONS.includes(req.operation)) errs.push(`unknown operation ${req.operation}`);
-  if (req.operation === 'complete') {
+  if (req.operation === 'complete' || navigates(req.operation)) {
     const at = req.at || {};
-    if (!names.includes(at.file) || !(/\.c$/.test(at.file) || CXX_UNIT.test(at.file))) errs.push('complete needs at.file: a .c/.cpp/.cc file in files');
+    if (!names.includes(at.file) || !(/\.c$/.test(at.file) || CXX_UNIT.test(at.file))) errs.push(`${req.operation} needs at.file: a .c/.cpp/.cc file in files`);
     else if (CXX_UNIT.test(at.file) && !TARGETS[req.target]?.cxx) errs.push(`${req.target} does not support C++ completion`);
-    if (!Number.isInteger(at.line) || at.line < 1 || !Number.isInteger(at.column) || at.column < 1) {
-      errs.push('complete needs at.line and at.column (1-based integers)');
+    if (!Number.isSafeInteger(at.line) || at.line < 1 || !Number.isSafeInteger(at.column) || at.column < 1) {
+      errs.push(`${req.operation} needs at.line and at.column (1-based integers)`);
     }
+    if (navigates(req.operation) && !req.units?.includes?.(at.file)) errs.push('navigation needs at.file in units');
   }
   if (req.debug !== undefined && typeof req.debug !== 'boolean') errs.push('debug must be true or false');
   if (req.debug && TARGETS[req.target] && !TARGETS[req.target].debugInfo) {
@@ -454,12 +477,13 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   // One tool invocation, re-run in a fresh instance after an engine trap.
   const toolOptions = (tool, label) => ({ runtime: target.runtime,
     libcxx: libcxx && (tool === 'lld' || CXX_UNIT.test(label)), argv0: tool === 'lld' ? target.linker : undefined });
-  const invoke = async (tool, args, inputs, outputs, label) => {
+  const invoke = async (tool, args, inputs, outputs, label, stdoutLimit) => {
     const stage = (s) => onStage?.(`${tool} ${label} ${s}`);
-    let r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool, label), onStage: stage }));
+    const options = { ...toolOptions(tool, label), onStage: stage, stdoutLimit };
+    let r = track(await tc.run(tool, args, inputs, outputs, options));
     for (let attempt = 0; r.engineTrap && attempt < (limits.engineTrapRetries ?? 0); attempt++) {
       engineRetries.push({ tool, input: label, trap: r.engineTrap });
-      r = track(await tc.run(tool, args, inputs, outputs, { ...toolOptions(tool, label), onStage: stage }));
+      r = track(await tc.run(tool, args, inputs, outputs, options));
     }
     return r;
   };
@@ -471,22 +495,56 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
   const logs = [];
   const diagnostics = [];
   const timings = { compile: [], link: null };
-  if (req.operation === 'check' || req.operation === 'complete') {
+  if (req.operation === 'check' || req.operation === 'complete' || navigates(req.operation)) {
     const complete = req.operation === 'complete';
+    const navigate = navigates(req.operation);
+    const astLimit = limits.maxAstBytes ?? DEFAULT_LIMITS.maxAstBytes;
+    const unitLimit = limits.maxNavigationUnits ?? DEFAULT_LIMITS.maxNavigationUnits;
+    let index, astBytes = 0;
+    if (navigate) {
+      try {
+        const createIndex = typeof navigationIndex === 'function' ? navigationIndex :
+          (await import('./llvm-navigation.mjs')).navigationIndex;
+        index = createIndex(inputs, req.at);
+      } catch (e) {
+        const badCursor = e instanceof RangeError;
+        const stage = badCursor ? 'request' : req.operation;
+        return { ok: false, stage, operation: req.operation, at: req.at, artifact: null, sha256: null, request,
+          diagnostics: [{ stage, severity: 'error', code: badCursor ? 'bad-request' : 'analysis-unavailable', message: e.message }],
+          log: e.message, timings: { totalMs: now() - t0 }, memory: { peakBytes, astBytes }, adapter: ADAPTER_VERSION };
+      }
+    }
     const items = [];
     const signatures = [];
     let truncated = false;
     let signaturesTruncated = false;
-    for (const unit of complete ? [req.at.file] : req.units) {
+    const units = navigate ? [req.at.file, ...req.units.filter((u) => u !== req.at.file)] : complete ? [req.at.file] : req.units;
+    for (const unit of units) {
+      const primary = unit === req.at?.file;
+      if (navigate && !primary && (req.operation === 'hover' || !index.needsMore())) break;
+      const analysisError = (code, message) => diagnostics.push({ stage: req.operation, severity: 'error', code, file: unit, message });
+      if (navigate && (timings.compile.length >= unitLimit || !Number.isSafeInteger(unitLimit) || !Number.isSafeInteger(astLimit) || astBytes >= astLimit)) {
+        analysisError('analysis-limit', 'navigation exceeds the translation unit or AST byte limit');
+        break;
+      }
       const args = [...target.clang, ...(CXX_UNIT.test(unit) ? cxx.flags : []), '-resource-dir', '/resource',
         '-fno-color-diagnostics', ...(req.includeDirs || []).map((d) => `-I${d}`), req.opt, '-fsyntax-only',
         ...(complete ? ['-Xclang', `-code-completion-at=${unit}:${req.at.line}:${req.at.column}`, '-Xclang', '-code-completion-macros'] : []),
+        ...(navigate ? ['-Xclang', '-ast-dump=json'] : []),
         unit];
-      const r = await invoke('clang', args, inputs, [], unit);
+      const r = await invoke('clang', args, inputs, [], unit, navigate ? astLimit - astBytes : undefined);
       logs.push(`$ clang ${args.join(' ')}\n${r.stderr}[exit ${r.exitCode}]`);
       timings.compile.push({ unit, instantiateMs: r.instantiateMs, runMs: r.runMs, memoryBytes: r.memoryBytes });
       diagnostics.push(...parseDiagnostics('compile', r.stderr));
       if (r.aborted) diagnostics.push({ stage: 'compile', severity: 'error', code: 'tool-abort', file: unit, message: 'clang aborted' });
+      if (navigate) {
+        astBytes += r.stdoutBytes ?? enc.encode(r.stdout).length;
+        if (r.overflow || astBytes > astLimit) analysisError('analysis-limit', 'Clang AST exceeds the byte limit');
+        else if (r.exitCode !== 0 && !diagnostics.some((d) => d.severity === 'error')) analysisError('tool-failure', 'Clang analysis failed');
+        if (diagnostics.some((d) => d.severity === 'error')) break;
+        try { index.scan(r.stdout, primary); }
+        catch { analysisError('invalid-ast', 'Cannot read the Clang JSON AST'); break; }
+      }
       if (complete) for (const line of r.stdout.split('\n')) {
         const signature = parseOverload(line);
         if (signature) {
@@ -500,10 +558,14 @@ export async function buildProject(tc, req, limits = DEFAULT_LIMITS, { onStage }
         else truncated = true;
       }
     }
-    return { ok: !diagnostics.some((d) => d.severity === 'error'), stage: req.operation, operation: req.operation, artifact: null,
+    const ok = !diagnostics.some((d) => d.severity === 'error');
+    const result = ok && navigate ? index.result() : null;
+    return { ok, stage: req.operation, operation: req.operation, artifact: null,
       sha256: null, ...(complete ? { items, truncated, signatures, signaturesTruncated, at: req.at } : {}),
+      ...(navigate ? { at: req.at, symbol: result?.symbol ?? null } : {}),
+      ...(req.operation === 'definition' ? { definition: result?.definition ?? null, ambiguous: result?.ambiguous ?? false } : {}),
       request, log: capLog(logs.join('\n'), limits.maxLogBytes), diagnostics, engineRetries,
-      timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes }, adapter: ADAPTER_VERSION };
+      timings: { ...timings, totalMs: now() - t0 }, memory: { peakBytes, ...(navigate ? { astBytes } : {}) }, adapter: ADAPTER_VERSION };
   }
   const objects = {};
   const objectToSource = {};

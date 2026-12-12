@@ -1,6 +1,6 @@
 # Worker API (LLVM-02)
 
-Development adapter version `0.7.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Development adapter version `0.8.0` (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -108,7 +108,7 @@ compiler.dispose();
 ```
 
 `capabilities()` → `{ adapter, package: { name, version, manifestSha256 }, targets,
-cxxLibraries, optLevels, limits, maxMemoryBytes, loadMs }`.
+cxxLibraries, operations, optLevels, limits, maxMemoryBytes, loadMs }`.
 
 A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-timeout`,
 `disposed`, `worker-crashed`, `init-error`) only when it was stopped; a build that
@@ -124,7 +124,8 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 | `units` | Source files to compile in order. All targets accept `.c`. The WASI console also accepts `.cpp` and `.cc`. |
 | `exports` | Function names the linked module exports (`--export=`). Nothing is exported implicitly. |
 | `cxxLibrary` | Optional `'libc++'` on `wasm32-wasi-console`. Changes the request digest. Omit for C and for the language-only C++ profile. |
-| `operation` | Optional `'build'` (default), `'check'` or `'complete'`. `check` runs Clang with `-fsyntax-only` over the units. `complete` requests [completion and signature help](#completion-and-signature-help) at `at: {file, line, column}` in a source file supported by the target. Clang counts lines and UTF-8 byte columns from 1. Both operations use the build's flags, include directories and runtime headers. |
+| `operation` | Optional `'build'` (default), `'check'`, `'complete'`, `'hover'` or `'definition'`. All use the selected target, includes and runtime headers. `check` runs Clang with `-fsyntax-only`. The other analysis modes support [completion and signature help](#completion-and-signature-help) and [source navigation](#source-navigation). |
+| `at` | Required for completion, hover and definition. Supply `{file, line, column}` with 1-based lines and UTF-8 byte columns. |
 | `includeDirs` | Optional relative directories within `files` searched for `<...>` includes (`-I`), e.g. `["include"]` for a library laid out as `include/crisp/x.h`. At most 16; recorded in the digest only when non-empty. |
 | `debug` | Optional `true`: compile with DWARF (`-g`, sources named under the fixed compilation directory `/src`). Supported for `stm32f103-console` (LabWired) and, from adapter 0.6.0, for `riscv32-console` at `-O0` only (DWARF 4 with frame pointers). Other targets and optimized RV32 debug requests fail at the request stage. Part of the request digest only when `true`. |
 | `sources` | Optional `{ path: { documentId, revision } }`, echoed in the result. |
@@ -135,7 +136,7 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 `{ jobId, ok, stage, artifact, sha256, diagnostics, log, request: { digest, sources },
 timings, memory: { peakBytes }, adapter }`.
 
-- `stage` is `request` for invalid input, `check` or `complete` for analysis, and
+- `stage` is `request` for invalid input, `check`, `complete`, `hover` or `definition` for analysis, and
   `null` on build success or `compile` or `link` on build failure.
 - Only a successful build returns an `artifact` (`Uint8Array`) and `sha256`.
   Analysis and failed builds return `null` for both.
@@ -172,6 +173,57 @@ excluded. Both active fields are `null` when Clang marks no current parameter.
 Clang's printed overloads can omit optional parameters and variadic tails.
 Check both `request.digest` and the echoed `at` before displaying a result.
 Moving the cursor alone leaves the source digest unchanged.
+
+## Source navigation
+
+Adapter 0.8.0 uses the installed Clang to resolve project symbols. Check
+`(await compiler.capabilities()).operations?.includes('definition')` first.
+The cursor must be in a source file listed in `units`. Headers can be destinations.
+The [21 shared cases](../tests/navigation-cases.mjs) run under Node and in
+the installed browser Worker, including static members and mixed C and C++ linkage.
+
+```js
+const query = {
+  target: 'wasm32-unknown-unknown', opt: '-O0', units: ['main.c', 'calc.c'],
+  files: {
+    'calc.h': 'int scale(int);',
+    'main.c': '#include "calc.h"\nint answer(void) { return scale(6); }',
+    'calc.c': '#include "calc.h"\nint scale(int n) { return n * 7; }',
+  },
+  at: { file: 'main.c', line: 2, column: 27 },
+};
+const hover = await compiler.compile({ ...query, operation: 'hover' });
+const jump = await compiler.compile({ ...query, operation: 'definition' });
+// hover.symbol.type === 'int (int)'
+// hover.symbol.declaration.file === 'calc.h'
+// jump.definition === { file: 'calc.c', line: 2, column: 5, length: 5 } by value
+```
+
+- Both results echo `at`. When resolved, `symbol` has `name`, Clang `kind`,
+  `type`, the token `range` at the cursor and its `declaration`. Locations carry
+  a file, line, column and byte length. The end is exclusive.
+- Hover inspects only the selected unit. Definition follows local Clang IDs
+  and redeclarations. For an external function or variable it can scan other units that
+  include the same project declaration and agree on linkage name and type.
+  This includes static class members and zero-argument C functions called
+  from C++. File-static names and anonymous namespaces remain local.
+  Multiple candidate bodies give `ambiguous: true` and `definition: null`.
+  A declaration without a body remains available separately.
+- Expect a null symbol for comments, expansion-only macro locations,
+  system declarations and unsupported constructs such as type references.
+  The supported cases include ordinary functions, C++ overloads, parameters,
+  variables and fields. No index survives a request.
+- Before displaying anything, match the current package, source digest,
+  document revisions, requested operation and cursor to the completed job.
+  A position outside the line or inside a UTF-8 sequence is a bad request.
+- The JSON AST is generated only on demand. The module adapter loads its
+  resolver lazily. The single-file adapter embeds it for offline use.
+  Defaults allow eight units (`maxNavigationUnits`) and 4 MiB of total AST
+  output (`maxAstBytes`) per query. Large template headers such as `<vector>`
+  can exceed this budget. `analysis-limit`, `invalid-ast` and compiler errors
+  suppress partial results. No AST is returned in a log or message.
+  `memory.astBytes` measures captured output separately from peak tool
+  linear memory. Neither measurement includes JavaScript object overhead.
 
 ## Limits
 
