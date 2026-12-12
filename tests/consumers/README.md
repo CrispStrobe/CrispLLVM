@@ -31,6 +31,48 @@ The test prints a JSON receipt on success. It checks the deployed package
 separately from the full browser reload suites and hardware-specific
 debugger tests. Linux WebKit is a separate host from native Safari.
 
+## Check the adapter 0.8.0 candidate offline
+
+[Main run 48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
+built commit `48205f55395781db45ad6d8fa37dd7f240ba590b` twice. Both packs
+contain 287 payload files totaling 104,096,725 bytes. The CI package version
+is `0.0.0-ci.48205f553957`. Its pin and the projected v0.5.0 pin differ.
+
+| Manifest | SHA-256 |
+| --- | --- |
+| Original CI build | `c2020bc8214b024583fd094916420ad68f8196709a62dd293a28aecea548f269` |
+| Projection with only the version set to 0.5.0 | `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff` |
+
+With the [GitHub CLI](https://cli.github.com/), Node 22.12 or newer and
+Playwright available, run from the repository root while the artifacts
+are retained. Use a new output directory.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npx playwright install chromium
+work=$(mktemp -d)
+for slot in a b; do
+  gh run download 48941474097 -R CrispStrobe/CrispLLVM -n "pkg-$slot" -D "$work/$slot"
+  tar -xf "$work/$slot/pkg-$slot.tar" -C "$work/$slot" pkg
+done
+node scripts/compare-packages.mjs "$work/a/pkg" "$work/b/pkg"
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.5.0 --candidate "$work/a/pkg"
+```
+
+The verifier checks the original CI manifest, source revision and projected
+release digest. It installs the unmodified CI build from a second loopback
+origin. The package server closes before reload. After switching offline,
+the browser runs all 21 [source navigation cases](../navigation-cases.mjs)
+against the installed adapter. They cover cross-file calls, UTF-8 positions,
+changes to the defining file, overloads, ambiguity and invalid source.
+C++ execution, signature help and RV32 debug information must also pass.
+
+A local result has `source: "main-build"`. It cannot stand in for a Pages
+result. After publication, omit `--candidate` and keep `--version 0.5.0`
+to check the deployed compiler and its release digest. The default version
+remains 0.4.0. The release workflow still follows the selected tag in
+[the release request](../../.github/release.json).
+
 ## Repeat a published release run
 
 Use Linux x86-64 with Node 22.12 or newer, Clang and unzip. The
