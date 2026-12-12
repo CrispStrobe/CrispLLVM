@@ -1,12 +1,22 @@
 # CrispLLVM
 
-Reproducible builds of Clang and LLD that run **inside a browser Worker**
-(`wasm32-unknown-emscripten` compiler host), plus the worker API, packages and
-qualification evidence that applications consume. Brickwright is the first
-consumer; the programme roadmap lives in
-[Brickwright `docs/LLVM-WASM-ROADMAP.md`](https://github.com/CrispStrobe/brickwright/blob/07b88283bbc76ffdd3e9e2fe0c53dedc118d0047/docs/LLVM-WASM-ROADMAP.md).
-The active supplier queue is [PLAN.md](PLAN.md); finished work moves to
-[HISTORY.md](HISTORY.md).
+CrispLLVM builds Clang and LLD as WebAssembly modules that run inside a
+browser Worker. Applications install a verified compiler package once, then
+compile and link locally. A separate Worker runs the resulting Wasm program.
+Board targets use the consuming application's simulator.
+
+## Which package do I need?
+
+| Goal | Package and scope |
+| --- | --- |
+| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/5d7ef581b840292033fd2283fa61d0c2bbe40dba/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) uses v0.4.0. Follow [application adoption](https://github.com/CrispStrobe/brickwright/pull/2680) for deployment status. |
+| Integrate the released compiler | [Adapter 0.7.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json) with the digest below. |
+| Inspect a symbol or find a definition | [Development adapter 0.8.0](docs/WORKER-API.md#source-navigation) adds bounded Clang queries and reports failed tool initialization immediately. These operations need a newer package than v0.4.0. |
+| Compile C for the Eater W65C02 | [LLVM-MOS API and limits](https://github.com/CrispStrobe/CrispLLVM/blob/0a0f1671dad13e56e588946a54e6943853e2845a/packs/mos/README.md#using-the-package) cover a separate 32 KiB ROM target, with [browser qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115) and [independent distribution](https://github.com/CrispStrobe/CrispLLVM/pull/18). |
+| Test Z80 code or a CP/M 2.2 command | The [Linux native reference](https://github.com/CrispStrobe/CrispLLVM/blob/2e777f310e7bff94aee25a6fb85f0de0ba655329/packs/z80/README.md) builds ROMs and COM files. A browser Z80 pack is still open. |
+
+See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/5d7ef581b840292033fd2283fa61d0c2bbe40dba/docs/LLVM-WASM-ROADMAP.md),
+[supplier plan](PLAN.md) and [qualification history](HISTORY.md).
 
 ## [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
 
@@ -49,7 +59,25 @@ Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
 | `patches/` | Ordered patch series against the pins (currently empty). |
 
 LLVM sources are never committed; they are fetched by digest into a build cache.
-Generated compiler payloads are CI artifacts and, later, release assets.
+Release assets carry the compiler payloads. CI artifacts hold development builds.
+
+## Check a download
+
+Download the [v0.4.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispllvm-wasm-minimal-0.4.0.tar.gz)
+and run these commands in the download directory on macOS or Linux.
+
+```sh
+echo '0a357e6bd6488ea2013c7b6df12808af6a89a50ecbf00e6fbe99ad51e72dbcd2  crispllvm-wasm-minimal-0.4.0.tar.gz' | shasum -a 256 -c -
+mkdir -p pkg
+tar -xzf crispllvm-wasm-minimal-0.4.0.tar.gz -C pkg
+shasum -a 256 pkg/manifest.json
+```
+
+Compare the digest to the pin above. To try an installed browser, follow
+the [manual browser instructions](reports/README.md#llvm-03-device-runs).
+The harness checks a two-file program, an edit from 42 to 48, a reload
+with the compiler server stopped, damage detection and recovery. Native
+Safari, iOS and mobile Chromium still need device-specific reports.
 
 ## Build
 

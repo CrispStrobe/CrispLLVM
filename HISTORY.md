@@ -3,6 +3,25 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — Development adapter 0.8.0 and independent targets
+
+- [#13](https://github.com/CrispStrobe/CrispLLVM/pull/13) adds type, declaration
+  and definition queries. [#14](https://github.com/CrispStrobe/CrispLLVM/pull/14)
+  propagates failed WebAssembly startup as a tool initialization diagnostic.
+  [#15](https://github.com/CrispStrobe/CrispLLVM/pull/15) lets an operator open
+  a browser on loopback. All three are on main at `d313b16`. The published
+  v0.4.0 adapter remains 0.7.0.
+- [LLVM-09c](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
+  reproduced the six Eater ROMs on Chromium 159, Firefox 159 and WebKit 27.2.
+  Each also booted one-unit and three-unit programs with the single-file
+  adapter. The separate candidate at `0a0f167` contains 48 payloads totaling
+  70,966,457 bytes. Its manifest SHA-256 is
+  `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c`.
+- [LLVM-10](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314)
+  at `2e777f3` used LLVM-Z80 23.1.6-r1 on Linux. Six bench ROMs and six
+  CP/M commands exercised three optimization levels. The command processor
+  loaded and ran the COM files 24 times from disk, including error cases.
+
 ## 2026-12-11 — [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
 
 - [#8](https://github.com/CrispStrobe/CrispLLVM/pull/8) and [#9](https://github.com/CrispStrobe/CrispLLVM/pull/9) merged at `f5de9d8` and `e0f6f4d`.
