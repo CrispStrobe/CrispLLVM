@@ -25,6 +25,13 @@ for (const f of reports) {
 }
 if (reports.includes('node.json')) {
   const r = JSON.parse(readFileSync(join(dir, 'node.json'), 'utf8'));
+  if (r.navigation?.samples) {
+    lines.push('', '#### Language service (Node)', '', '| Operation | Peak tool memory (bytes) | AST output (bytes) | Wall time (ms) |',
+      '| --- | ---: | ---: | ---: |');
+    for (const [op, s] of Object.entries(r.navigation.samples)) {
+      lines.push(`| ${op} | ${s.peakBytes} | ${s.astBytes ?? '—'} | ${s.totalMs.toFixed(1)} |`);
+    }
+  }
   if (r.libcxx?.measurements) {
     lines.push('', '#### WASI libc++', '', '| Optimization | Program | Peak tool memory (bytes) | Wasm bytes |',
       '| --- | --- | ---: | ---: |');

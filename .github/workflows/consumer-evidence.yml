@@ -1,20 +1,23 @@
 name: LLVM-08 release evidence
 
-# The v0.3.0 tag predates the hosted BASIC probe. Run on the published
-# archive only after Pages has mirrored it. A manual rerun is also possible.
+# Pages follows the reviewed main release request. Manual runs may also
+# verify a previous release. Both paths require the checked-in manifest pin.
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Published version (auto follows .github/release.json)
+        type: choice
+        default: auto
+        options: [auto, '0.3.0', '0.4.0']
 
 permissions:
   contents: read
 
 concurrency:
-  group: llvm08-v0.3.0
+  group: llvm08-release
   cancel-in-progress: false
-
-env:
-  PACK_SHA256: 527242d220700e02f58b95ba425cb378f1c2f15462532cc967e7326d32dddc4b
 
 jobs:
   qualify:
@@ -28,26 +31,42 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.12.0
+      - name: Select the reviewed pack and manifest pin
+        id: selection
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          node tests/consumers/verify-release.mjs --select "$VERSION" | tee -a "$GITHUB_ENV" >> "$GITHUB_OUTPUT"
       - name: Check the published archive and its Pages mirror
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # A later Pages deployment must not replace v0.3.0 evidence.
-          gh release view v0.3.0 --json assets --jq '.assets[].name' > assets.txt
-          if grep -qx crisplib.json assets.txt && grep -qx crispbasic.json assets.txt && grep -qx crisplogo.json assets.txt; then
+          tag="v$PACK_VERSION"
+          gh release view "$tag" --json assets --jq '.assets[].name' > assets.txt
+          # A partial upload can be resumed. Check retained reports against
+          # this version and pin as well as the newly generated reports.
+          mkdir existing
+          for name in crisplib crispbasic crisplogo; do
+            if grep -Fxq "$name.json" assets.txt; then
+              gh release download "$tag" -D existing -p "$name.json"
+            fi
+          done
+          if [[ -f existing/crisplib.json && -f existing/crispbasic.json && -f existing/crisplogo.json ]]; then
+            node tests/consumers/check-evidence.mjs existing "$PACK_SHA256" "$PACK_VERSION"
             echo "done=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh release download v0.3.0 -D dl -p 'SHA256SUMS' -p 'manifest.json' -p '*.tar.gz' -p 'NOTES.md'
+          gh release download "$tag" -D dl -p 'SHA256SUMS' -p 'manifest.json' -p '*.tar.gz' -p 'NOTES.md'
           (cd dl && sha256sum -c SHA256SUMS)
           echo "$PACK_SHA256  dl/manifest.json" | sha256sum -c -
           mkdir pkg evidence
-          tar -xzf dl/crispllvm-wasm-minimal-0.3.0.tar.gz -C pkg
+          tar -xzf "dl/crispllvm-wasm-minimal-$PACK_VERSION.tar.gz" -C pkg
           cmp dl/manifest.json pkg/manifest.json
-          tar -xzf dl/qualification-reports-0.3.0.tar.gz -C dl
-          node tests/consumers/verify-release.mjs dl
+          tar -xzf "dl/qualification-reports-$PACK_VERSION.tar.gz" -C dl
+          node tests/consumers/verify-release.mjs dl "$PACK_VERSION"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         if: steps.release.outputs.done != 'true'
         with:
@@ -81,15 +100,21 @@ jobs:
           node tests/consumers/crisplib-cases.mjs consumers/CrispLib pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplib.json
           node tests/consumers/crisplogo-cases.mjs consumers/CrispLogo ./logoc pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplogo.json
           node tests/consumers/crispbasic-cases.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic.json
-          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" 0.3.0
+          node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
+          if compgen -G 'existing/*.json' > /dev/null; then
+            cp existing/*.json evidence/
+            node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.release.outputs.done != 'true'
         with:
-          name: llvm08-v0.3.0
+          name: llvm08-v${{ steps.selection.outputs.PACK_VERSION }}
           path: evidence/*.json
           if-no-files-found: error
     outputs:
       done: ${{ steps.release.outputs.done }}
+      version: ${{ steps.selection.outputs.PACK_VERSION }}
+      pin: ${{ steps.selection.outputs.PACK_SHA256 }}
 
   attach:
     needs: qualify
@@ -100,18 +125,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: llvm08-v0.3.0
+          name: llvm08-v${{ needs.qualify.outputs.version }}
           path: evidence
       - name: Attach verified reports without replacing existing files
         env:
           GH_TOKEN: ${{ github.token }}
+          PACK_VERSION: ${{ needs.qualify.outputs.version }}
+          PACK_SHA256: ${{ needs.qualify.outputs.pin }}
         run: |
           set -euo pipefail
-          gh release view v0.3.0 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > assets.txt
+          gh release view "v$PACK_VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > assets.txt
           for name in crisplib crispbasic crisplogo; do
             file="evidence/$name.json"
-            jq -e --arg pin "$PACK_SHA256" '.pass == true and .package == "0.3.0" and .manifestSha256 == $pin' "$file"
-            if ! grep -qx "$name.json" assets.txt; then
-              gh release upload v0.3.0 "$file" -R "$GITHUB_REPOSITORY"
+            jq -e --arg pin "$PACK_SHA256" --arg v "$PACK_VERSION" \
+              '.pass == true and .package == $v and .manifestSha256 == $pin' "$file"
+            if ! grep -Fxq "$name.json" assets.txt; then
+              gh release upload "v$PACK_VERSION" "$file" -R "$GITHUB_REPOSITORY"
             fi
           done

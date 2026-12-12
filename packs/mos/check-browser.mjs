@@ -1,15 +1,14 @@
 // Run after packs/mos/qualify.mjs with the optional mos-wasm tools in place.
-// The unmodified shared installer and loader verify the test-only MOS pack.
+// Compare the exact staged payload against the native reference.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { digest, stageCandidate, verifyCandidate } from './package.mjs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium, firefox, webkit } from 'playwright';
-import { target, modes, runtimeMembers } from './compiler.mjs';
+import { modes } from './compiler.mjs';
 import { bootEater } from './eater.mjs';
 
-const digest = b => createHash('sha256').update(b).digest('hex');
 const read = p => readFileSync(p, 'utf8');
 const engine = process.argv[2] || 'chromium';
 const engines = { chromium, firefox, webkit };
@@ -25,75 +24,14 @@ assert.equal(native.oracle, oracle.sha256);
 assert.equal(native.sdk, sdk.commit);
 assert.equal(native.directLinkMatches, 6);
 assert.equal(native.cases.length, 6);
-assert.equal(read('mos-wasm/revision.txt').trim(), compiler.commit);
-
-// Serve a closed list so a fixture object or native ROM cannot accidentally
-// become an input to the Worker. Do not publish this test-only manifest.
-const files = new Map();
-for (const path of ['clang.wasm', 'clang.mjs', 'lld.wasm', 'lld.mjs',
-  'notices/LLVM-MOS-LICENSE.TXT', 'notices/EMSCRIPTEN-LICENSE.txt', 'notices/MUSL-COPYRIGHT.txt']) {
-  files.set(path, readFileSync('mos-wasm/' + path));
-}
-for (const path of runtimeMembers(sdk)) {
-  files.set('runtime/' + target + '/' + path, readFileSync('.cache/mos-runtime/' + path));
-}
-files.set('notices/SDK-LICENSE', readFileSync('.cache/mos-runtime/SDK-LICENSE'));
-files.set('notices/CrispLLVM-LICENSE', readFileSync('LICENSE'));
-const manifest = {
-  schema: 'crispllvm-package/1', name: 'crispllvm-mos-test', version: '0.0.0-ci.' + compiler.commit.slice(0, 12),
-  host: { clang: { js: 'clang.mjs', wasm: 'clang.wasm' }, lld: { js: 'lld.mjs', wasm: 'lld.wasm' } },
-  targets: { [target]: { compiler: compiler.commit, sdk: sdk.commit } },
-  files: Array.from(files, ([path, bytes]) => ({ path, bytes: bytes.length, sha256: digest(bytes) })),
-};
-const manifestBytes = Buffer.from(JSON.stringify(manifest));
-const pin = digest(manifestBytes);
-files.set('manifest.json', manifestBytes);
+const { sums, sumsText, pin, manifest } = stageCandidate(pending);
 const sources = Object.fromEntries(['main.c', 'calc.c', 'calc.h'].map(p => [p, read('packs/mos/fixture/' + p)]));
-// Stage only the allowlisted client and pack, with no linked ROM or fixture.
-// Test these exact staged bytes and promote the directory only after all boots.
-const sums = new Map();
-function stage(path, bytes) {
-  mkdirSync(dirname(join(pending, path)), { recursive: true });
-  writeFileSync(join(pending, path), bytes, { flag: 'wx' });
-  sums.set(path, digest(bytes));
-}
-for (const [name, bytes] of files) stage('pack/' + name, bytes);
-files.clear();
-const modules = ['packs/mos/client.mjs', 'packs/mos/browser-worker.mjs', 'packs/mos/compiler.mjs',
-  'packages/core/llvm-core.mjs', 'packages/core/llvm-install.mjs', 'packages/core/package-loader.mjs'];
-for (const path of modules) stage('client/' + path, readFileSync(path));
-stage('client/packs/mos/profile.mjs', [
-  '// Generated from the digest-verified SDK and compiler lock.',
-  'export const manifestSha256 = ' + JSON.stringify(pin) + ';',
-  'export const compilerRevision = ' + JSON.stringify(compiler.commit) + ';',
-  'export const sdk = ' + JSON.stringify({ commit: sdk.commit, startup: sdk.startup, linker: sdk.linker }) + ';',
-  '',
-].join('\n'));
-stage('LICENSE', readFileSync('LICENSE'));
-stage('NOTICE', read('NOTICE') + '\nLLVM-MOS SDK Eater startup (reset.S, serial.S, systick.S)\n' +
-  'Copyright (c) 2023 Rhys Weatherley\nSee pack/notices/SDK-LICENSE.\n');
-stage('inputs.json', readFileSync('packs/mos/inputs.json'));
-stage('README.md', readFileSync('packs/mos/README.md'));
-const lock = JSON.parse(read('lock/inputs.json'));
-const inventory = { schema: 'crispllvm-mos-candidate/1', target, manifestSha256: pin,
-  build: { container: lock.containers.build, ninja: lock.tools.ninja,
-    recipe: Object.fromEntries(['build-inputs.mjs', 'build-wasm.sh', 'qualify.mjs', 'check-browser.mjs']
-      .map(name => [name, digest(readFileSync('packs/mos/' + name))])) },
-  tools: ['clang.wasm', 'lld.wasm', 'clang.mjs', 'lld.mjs'],
-  notices: { compiler: 'notices/LLVM-MOS-LICENSE.TXT',
-    host: ['notices/EMSCRIPTEN-LICENSE.txt', 'notices/MUSL-COPYRIGHT.txt'],
-    sdk: 'notices/SDK-LICENSE', adapter: 'notices/CrispLLVM-LICENSE' },
-  sdkRuntime: runtimeMembers(sdk).filter(p => p !== 'halt.S.o'),
-  localRuntime: ['halt.S.o'], modes };
-stage('inventory.json', JSON.stringify(inventory, null, 2) + '\n');
 if (engine !== 'chromium') {
   const first = JSON.parse(read('.cache/mos-browser.json'));
   assert.ok(first.pass && first.engine === 'chromium', 'run Chromium first');
   assert.equal(first.inventorySha256, sums.get('inventory.json'));
+  assert.equal(first.checksumsSha256, digest(sumsText));
 }
-const sumsText = [...sums.keys()].sort().map(k => sums.get(k) + '  ' + k + '\n').join('');
-if (engine !== 'chromium') assert.equal(digest(sumsText), JSON.parse(read('.cache/mos-browser.json')).checksumsSha256);
-writeFileSync(join(pending, 'SHA256SUMS'), sumsText);
 // Only the test app shell is cached by the harness. This permits a real
 // offline page reload and fresh Worker import, without giving the service
 // worker a fallback copy of the compiler or any project inputs.
@@ -146,7 +84,8 @@ try {
   await page.reload();
   const { results, extra } = await page.evaluate(async ({ modes, sources }) => {
     if (navigator.onLine) throw new Error('expected offline execution');
-    const { createEaterCompiler, removeEater } = await import('/client/packs/mos/client.mjs');
+    const { createEaterCompiler, inspectEater } = await import('/client/packs/mos/client.mjs');
+    if (!(await inspectEater()).complete) throw new Error('offline installation is incomplete');
     const compiler = await createEaterCompiler();
     const results = [];
     const edited = factor => ({ ...sources, 'calc.h': sources['calc.h'].replace('FACTOR 7', 'FACTOR ' + factor) });
@@ -172,15 +111,67 @@ try {
       const stopped = compiler.compile(sources, modes.at(-1)).then(() => '', e => e.message);
       compiler.dispose();
       if (await stopped !== 'MOS compiler stopped') throw new Error('Stop returned a stale ROM');
-      await removeEater();
-      const fresh = await createEaterCompiler();
-      try {
-        const missing = await fresh.compile(sources).then(() => '', e => e.message);
-        if (!missing.includes('not installed')) throw new Error('unexpected result after removal: ' + missing);
-      } finally { fresh.dispose(); }
       return { results, extra: Array.from(next.rom) };
     } finally { compiler.dispose(); }
   }, { modes, sources });
+  // Repeat from the verified single-file adapter in IndexedDB. This is the
+  // bootstrap used by an app with its own inventory and no vendored client.
+  const images = await page.evaluate(async ({ record, entry }) => {
+    const { installationReader } = await import('/client/packages/core/llvm-install.mjs');
+    const { sha256Hex } = await import('/client/packages/core/llvm-core.mjs');
+    const { cacheName, manifestSha256 } = record;
+    const read = await installationReader(cacheName, { manifestSha256 });
+    let adapter;
+    try {
+      const bytes = await read(entry.path);
+      if (bytes.length !== entry.bytes || await sha256Hex(bytes) !== entry.sha256) throw new Error('bad adapter');
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+      try { adapter = await import(url); } finally { URL.revokeObjectURL(url); }
+    } finally { read.close(); }
+    const single = { 'hello.c': "extern void __chrout(char); int main(void) { __chrout('A'); return 17; }" };
+    const multiple = {
+      'src/program.c': '#include "inc/parts.h"\nint main(void) { __chrout(output()); return value(); }',
+      'inc/parts.h': 'extern void __chrout(char); char output(void); int value(void);',
+      'left/part.c': "char output(void) { return 'B'; }",
+      'right/part.c': 'int value(void) { return 23; }',
+    };
+    const where = { cacheName, manifestSha256, storage: 'indexeddb' };
+    const compiler = adapter.createCompiler(where);
+    const results = [];
+    try {
+      for (const [sources, diagnostic] of [
+        [{ ...single, '../invalid.h': '' }, 'invalid source path'],
+        [{ 'bad.c': 'int missing(void); int main(void) { return missing(); }' }, 'undefined symbol: missing'],
+      ]) {
+        const failure = await compiler.compile(sources).then(() => '', e => e.message);
+        if (!failure.includes(diagnostic)) throw new Error('expected ' + diagnostic + ', received ' + failure);
+      }
+      for (const [sources, lto] of [[single, false], [multiple, true]]) {
+        const { rom, stats } = await compiler.compile(sources, { opt: '-Os', lto });
+        results.push({ rom: Array.from(rom), lto, stats });
+      }
+    } finally { compiler.dispose(); }
+    await adapter.removePackage(cacheName);
+    if ((await adapter.inspectPackage(cacheName)).installed) throw new Error('removal did not complete');
+    const fresh = adapter.createCompiler(where);
+    try {
+      const missing = await fresh.compile(single).then(() => '', e => e.message);
+      if (!missing.includes('not installed')) throw new Error('unexpected result after removal: ' + missing);
+    } finally { fresh.dispose(); }
+    return results;
+  }, { record, entry: manifest.files.find(f => f.path === 'crispllvm-adapter.js') });
+  assert.equal(images.length, 2);
+  const projects = images.map(({ rom, lto, stats }, i) => {
+    const bytes = Uint8Array.from(rom);
+    const observation = bootEater(bytes);
+    const units = i === 0 ? 1 : 3;
+    assert.deepEqual(stats.map(s => s.tool), [...Array(units).fill('clang'), 'lld']);
+    assert.equal(observation.result, i === 0 ? 17 : 23);
+    assert.equal(observation.serial, i === 0 ? 'A' : 'B');
+    assert.equal(observation.hardwareStackFinal, 0xff);
+    assert.equal(observation.softwareStackFinal, 0x4000);
+    return { units, opt: '-Os', lto, sha256: digest(bytes), ...observation, stats };
+  });
   const recovered = bootEater(Uint8Array.from(extra));
   assert.equal(recovered.result, 54);
   assert.equal(recovered.serial, '54\n');
@@ -199,8 +190,9 @@ try {
     return entry;
   });
   const report = { schema: 'crispllvm-mos-browser/1', compiler: compiler.commit, sdk: sdk.commit,
-    engine, browser: browser.version(), record, cases, recovered,
+    engine, browser: browser.version(), record, cases, recovered, projects, bundledAdapter: true,
     inventorySha256: sums.get('inventory.json'), checksumsSha256: digest(sumsText), pass: true };
+  assert.equal(verifyCandidate(pending).pin, pin);
   renameSync(pending, candidate);
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {

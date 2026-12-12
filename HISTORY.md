@@ -3,6 +3,37 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-11 — [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
+
+- [#8](https://github.com/CrispStrobe/CrispLLVM/pull/8) and [#9](https://github.com/CrispStrobe/CrispLLVM/pull/9) merged at `f5de9d8` and `e0f6f4d`.
+  The [main run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48857514162) reproduced the manifest
+  and all 286 members. [#11](https://github.com/CrispStrobe/CrispLLVM/pull/11) requested this exact revision.
+  Its WebKit job passed on repeat after one warm LLD startup timed out.
+- The [tag build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48861535264) passed 152 Node/native,
+  67 Chromium, 67 Firefox and 52 WebKit checks. Both clean packages agreed.
+  Docker Hub failed to supply the pinned image to one runner on the first attempt.
+  The failed job was repeated at the same tag.
+  The five targets use adapter 0.7.0, including signature help, RV32 debug
+  builds and the opt-in WASI C++ standard library.
+- Manifest SHA-256 `a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987`.
+  Pack archive SHA-256 `0a357e6bd6488ea2013c7b6df12808af6a89a50ecbf00e6fbe99ad51e72dbcd2`.
+- Downloaded all 286 mirrored members with CORS and verified each length
+  and SHA-256. The [post-deployment WebKit 27.2 receipt](reports/pages-0.4.0-webkit.json)
+  comes from a separate local Linux run of [the browser test](tests/consumers/verify-pages.mjs)
+  against the live site after the [Pages deployment](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48873154920).
+  After a page reload, the compiler started offline, sorted two different lists
+  with libc++, returned 42 and 54, selected `int factor` and produced an RV32
+  line table with zero HTTP requests. Two local repeats lost their WebKit page
+  before the successful run after freeing memory. Native Safari remains open.
+  Cross-origin resource timing did not report transfer byte counts.
+- [#12](https://github.com/CrispStrobe/CrispLLVM/pull/12) pins the [Pages and consumer run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48873154920)
+  to the selected release. The attached [CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crisplib.json)
+  passed 47 checks. [CrispLogo](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crisplogo.json)
+  matched 15 terminating programs. [CrispBASIC](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.4.0/crispbasic.json)
+  matched 1,270 cases.
+- The [native MOS run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48857514253) verified six
+  W65C02 ROMs. MOS stays independent of this release.
+
 ## 2026-12-10 — LLVM-00…03 qualified (CI run 48534236180, evidence recorded in 83f58ff)
 
 Evidence: [run 48534236180](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48534236180),

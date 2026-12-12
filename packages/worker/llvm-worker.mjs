@@ -9,7 +9,7 @@
 //   <- {type:'result', jobId, result}     artifact transferred, never retained here
 //   -> {type:'dispose'}
 //   <- {type:'disposed'}                  compiled modules and resource bytes dropped
-import { ADAPTER_VERSION, DEFAULT_LIMITS, OPT_LEVELS, TARGETS, buildProject, sha256Hex } from './llvm-core.mjs';
+import { ADAPTER_VERSION, DEFAULT_LIMITS, OPERATIONS, OPT_LEVELS, TARGETS, buildProject, sha256Hex } from './llvm-core.mjs';
 import { loadPackage } from './package-loader.mjs';
 import { installationReader } from './llvm-install.mjs';
 
@@ -50,6 +50,7 @@ async function init(source, requestedLimits) {
   }
   capabilities = {
     adapter: ADAPTER_VERSION,
+    operations: OPERATIONS,
     package: { name: manifest.name, version: manifest.version, manifestSha256 },
     source: source.cacheName ? { cacheName: source.cacheName, storage: source.storage || 'indexeddb' } : { url: source.url },
     targets: Object.keys(TARGETS).filter((t) => !manifest.targets || manifest.targets[t]),

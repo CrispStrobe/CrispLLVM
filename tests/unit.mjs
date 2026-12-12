@@ -6,7 +6,7 @@ import { parseDiagnostics, parseOverload, MAX_COMPLETION_ITEMS, validateRequest,
 import { runExport } from '../packages/runner/freestanding-runner.mjs';
 import { gzipSync } from 'node:zlib';
 import { loadPackage, PackageError, decodeLibcxxHeaders } from '../packages/core/package-loader.mjs';
-import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex } from '../packages/core/llvm-core.mjs';
+import { sha256Hex, buildProject, DEFAULT_LIMITS, elfToIntelHex, Toolchain } from '../packages/core/llvm-core.mjs';
 
 let d = parseDiagnostics('compile', "main.c:1:10: fatal error: 'nope.h' file not found\n1 error generated.\n");
 assert.deepEqual(d, [{ stage: 'compile', severity: 'error', code: 'missing-include', file: 'main.c', line: 1, column: 10,
@@ -171,6 +171,46 @@ const fakeToolchain = (script) => ({
   },
 });
 const req1 = { target: 'wasm32-unknown-unknown', opt: '-O0', units: ['a.c'], exports: [], files: { 'a.c': '' } };
+// The real Emscripten factory waits for the hook's callback. A failed import
+// used to strand the operation (and emit an unhandled promise rejection).
+{
+  const factory = ({ instantiateWasm }) => new Promise((ready) => instantiateWasm({}, ready));
+  const broken = await Toolchain.load({ clangFactory: factory, lldFactory: factory,
+    clangWasm: withImport, lldWasm: withImport, resourceFiles: {} });
+  async function bounded(request) {
+    let timer;
+    try {
+      return await Promise.race([buildProject(broken, request), new Promise((_, fail) => {
+        timer = setTimeout(() => fail(new Error('unsettled tool startup')), 2000);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+  for (const operation of ['build', 'check', 'complete', 'hover', 'definition']) {
+    const res = await bounded({ ...req1, operation, at: { file: 'a.c', line: 1, column: 1 } });
+    assert.equal(res.ok, false);
+    assert.equal(res.artifact, null);
+    assert.deepEqual(res.engineRetries, []);
+    assert.equal(res.diagnostics[0].code, 'tool-init');
+    assert.equal(res.diagnostics[0].file, 'a.c');
+    assert.equal(res.timings.compile[0].runMs, 0);
+  }
+  const run = broken.run.bind(broken);
+  broken.run = (tool, ...args) => tool === 'clang' ? fakeToolchain(() => 'ok').run(tool, ...args) : run(tool, ...args);
+  const link = await bounded(req1);
+  assert.equal(link.stage, 'link');
+  assert.equal(link.diagnostics[0].code, 'tool-init');
+  assert.match(link.log, /lld failed to instantiate/);
+  broken.tools.lld.module = await WebAssembly.compile(m42);
+  broken.tools.lld.factory = ({ instantiateWasm }) => new Promise(() =>
+    instantiateWasm({}, () => { throw new Error('callback failed'); }));
+  assert.match((await bounded(req1)).log, /callback failed/);
+  broken.tools.lld.factory = async () => { throw new Error('factory failed'); };
+  assert.match((await bounded(req1)).log, /factory failed/);
+  broken.tools.lld.factory = () => { throw new WebAssembly.RuntimeError('trap in initialization'); };
+  const trap = await bounded(req1);
+  assert.equal(trap.engineRetries.length, 1);
+  assert.equal(trap.diagnostics[0].code, 'tool-init');
+}
 let tc = fakeToolchain((tool, n) => (tool === 'clang' && n === 0 ? 'trap' : 'ok'));
 let r = await buildProject(tc, req1);
 assert.equal(r.ok, true);
@@ -186,6 +226,43 @@ r = await buildProject(tc, req1);
 assert.equal(r.engineRetries.length, 0, 'an Emscripten abort is not retried');
 r = await buildProject(fakeToolchain((tool, n) => (n === 0 ? 'trap' : 'ok')), req1, { ...DEFAULT_LIMITS, engineTrapRetries: 0 });
 assert.equal(r.ok, false, 'retries can be disabled');
+// LLVM-13: invalid cursors must fail before invoking Clang. An incomplete
+// dump, a failed compiler or a partial multi-unit result cannot direct a jump.
+{
+  const query = { ...req1, operation: 'definition', files: { 'a.c': '/*α*/ int a;\r\n' },
+    at: { file: 'a.c', line: 1, column: 12 } };
+  for (const change of [{ line: 0 }, { line: 3 }, { column: 4 }, { column: 22 }, { file: 'missing.c' }]) {
+    const result = await buildProject(null, { ...query, at: { ...query.at, ...change } });
+    assert.equal(result.stage, 'request');
+    assert.equal(result.diagnostics[0].code, 'bad-request');
+  }
+  const ast = JSON.stringify({ kind: 'TranslationUnitDecl', inner: [
+    { id: 'v', kind: 'VarDecl', name: 'a', type: { qualType: 'int' }, loc: { file: 'a.c', offset: 11, tokLen: 1 } },
+  ] });
+  const fake = (stdout, exitCode = 0) => ({ run: async (tool, args, _, outputs, opts) => {
+    assert.equal(tool, 'clang');
+    assert.ok(args.includes('-ast-dump=json') && args.includes('-fsyntax-only'));
+    assert.equal(opts.stdoutLimit, DEFAULT_LIMITS.maxAstBytes);
+    assert.deepEqual(outputs, []);
+    return { stdout, stderr: '', exitCode };
+  } });
+  const good = await buildProject(fake(ast), query);
+  assert.deepEqual(good.definition, { file: 'a.c', line: 1, column: 12, length: 1 });
+  assert.equal(good.memory.astBytes, ast.length);
+  assert.ok(!good.log.includes('TranslationUnitDecl'));
+  assert.equal((await buildProject(fake(ast), { ...query, operation: 'hover' })).definition, undefined);
+  for (const [compiler, code, limits] of [
+    [fake('{'), 'invalid-ast'], [fake('{}'), 'invalid-ast'], [fake(ast, 1), 'tool-failure'],
+    [null, 'analysis-limit', { ...DEFAULT_LIMITS, maxNavigationUnits: 0 }],
+    [null, 'analysis-limit', { ...DEFAULT_LIMITS, maxAstBytes: -1 }],
+  ]) {
+    const fail = await buildProject(compiler, query, limits);
+    assert.equal(fail.ok, false);
+    assert.equal(fail.diagnostics[0].code, code);
+    assert.equal(fail.definition, null);
+    assert.equal(fail.symbol, null);
+  }
+}
 // elfToIntelHex: flash PT_LOADs only (data loaded from flash by crt0), checksummed records, EOF.
 {
   const elf = new Uint8Array(52 + 2 * 32 + 40);

@@ -12,17 +12,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CORE = ['packages/core/llvm-core.mjs', 'packages/core/package-loader.mjs', 'packages/core/llvm-install.mjs'];
+const CORE = ['packages/core/llvm-core.mjs', 'packages/core/llvm-navigation.mjs', 'packages/core/package-loader.mjs', 'packages/core/llvm-install.mjs'];
 const MAIN = [...CORE, 'packages/runner/freestanding-runner.mjs', 'packages/runner/wasi-console.mjs',
   'packages/runner/wasi-worker.mjs', 'packages/worker/llvm-host.mjs'];
 const WORKER = [...CORE, 'packages/worker/llvm-worker.mjs'];
 
-function strip(path, exported) {
+export function strip(path, exported = []) {
   const lines = readFileSync(join(ROOT, path), 'utf8').split('\n');
   const out = [];
   for (const line of lines) {
     if (/^import\s/.test(line)) {
-      if (!/^import \{[^}]*\} from '\.\/[a-z-]+\.mjs';$/.test(line)) throw new Error(`${path}: unsupported import: ${line}`);
+      if (!/^import \{[^}]*\} from '(?:\.\/|\.\.\/\.\.\/packages\/core\/)[a-z-]+\.mjs';$/.test(line)) throw new Error(`${path}: unsupported import: ${line}`);
       continue;
     }
     if (/^export\s+\{/.test(line) || /^export default/.test(line)) throw new Error(`${path}: unsupported export: ${line}`);

@@ -124,7 +124,7 @@ try {
       const entry = { opt, lto, factor, sha256: await sha256File(image), ...map, ...result };
       // A browser cannot execute a child linker. Verify the explicit invocation
       // against the driver before using it with the Emscripten LLD.
-      run(bin('ld.lld'), ...linkerArgs(sdk, { opt, lto }, 'direct.bin'));
+      run(bin('ld.lld'), ...linkerArgs(sdk, { opt, lto }, units, 'direct.bin'));
       assert.equal(await sha256File(join(work, 'direct.bin')), entry.sha256, 'direct LLD disagrees with Clang');
       console.log(JSON.stringify(entry));
       assert.equal(result.vectors.reset, map.reset);

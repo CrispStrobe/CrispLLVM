@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function verifyReports(dir, manifest, manifestSha256) {
+  const hasNavigation = (r) => r?.pass === true && r.checks?.length >= 21 && r.checks.every((c) => c.pass === true) &&
+    ['hover', 'definition', 'build'].every((op) => r.samples?.[op]?.peakBytes > 0 &&
+      (op === 'build' || r.samples[op].astBytes > 0));
   const load = (file) => JSON.parse(readFileSync(join(dir, file), 'utf8'));
   const sameBuild = (report) => report.package?.manifestSha256 === manifestSha256 &&
     report.package.version === manifest.version;
@@ -11,6 +14,7 @@ export function verifyReports(dir, manifest, manifestSha256) {
   if (!repro.identical || repro.differing?.length !== 0 || repro.files !== manifest.files.length ||
       repro.manifestSha256 !== manifestSha256) throw new Error('reproducibility.json: missing or mismatched build evidence');
   const node = load('node.json');
+  if (manifest.navigation && !hasNavigation(node.navigation)) throw new Error('node.json: missing navigation evidence');
   if (node.pass !== true || node.package !== manifest.version || node.manifestSha256 !== manifestSha256 ||
       !node.native?.checks?.length) throw new Error('node.json: need passing hosted and native checks for this pack');
   const libcxx = manifest.targets?.['wasm32-wasi-console']?.libcxx;
@@ -31,6 +35,10 @@ export function verifyReports(dir, manifest, manifestSha256) {
     for (const suite of suites) {
       const file = `${suite}-${engine}.json`;
       const report = load(file);
+      if (manifest.navigation && suite === 'bundle' &&
+          (!hasNavigation(report.navigation) || !report.navigation.offline)) {
+        throw new Error(`${file}: missing offline navigation evidence`);
+      }
       if (libcxx && suite === 'bundle' && (!report.libcxx?.pass || !report.libcxx.offline ||
           report.libcxx.exitCode !== 42 || report.libcxx.sha256 !== node.libcxx.measurements['-O0'].original.sha256)) {
         throw new Error(`${file}: missing or different offline libc++ program`);
