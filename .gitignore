@@ -6,3 +6,5 @@ pkg/
 *.tar
 *.part
 crispllvm-adapter.js
+
+z80-wasm/
