@@ -1,11 +1,11 @@
 # CrispLLVM plan
 
 Active supplier queue. Task IDs, scope and acceptance criteria come from the
-[programme roadmap](https://github.com/CrispStrobe/brickwright/blob/5d7ef581b840292033fd2283fa61d0c2bbe40dba/docs/LLVM-WASM-ROADMAP.md);
+[programme roadmap](https://github.com/CrispStrobe/brickwright/blob/11edfb9550908a3ccccdbccff26a76bace3ad7bf/docs/LLVM-WASM-ROADMAP.md);
 this file tracks supplier status only and does not restate the criteria.
 Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
-## Current release
+## Current releases
 
 [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0) ships adapter 0.7.0 from
 `e0f6f4d26daa6726a1182ef1d2cdc2ad0c3c863f`. The [combined main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48857514162)
@@ -15,6 +15,12 @@ SHA-256 is `a923bbc6d0b2973dea97632080d31050e5ca03d1e05309c1741fc7869ec08987`.
 Use the release hash for installations. CI manifests carry a different version.
 The [Pages run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48873154920) checks the published bytes and
 [three consumer reports](tests/consumers/README.md).
+
+[LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) has its own
+[manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json), install location and
+[archive verification instructions](README.md#eater-w65c02-with-llvm-mos-010).
+The Eater simulator uses a fixed memory map. [Brickwright #2684](https://github.com/CrispStrobe/brickwright/pull/2684)
+covers installation, compilation and the ROM handoff to the debugger.
 
 Brickwright [#2680](https://github.com/CrispStrobe/brickwright/pull/2680)
 combines the original stack with the current editor, including offline C++,
@@ -40,11 +46,9 @@ the active document. The companion files used by symbol queries are temporary.
 
 | Area | Evidence needed |
 | --- | --- |
-| LLVM-04 | The [combined consumer tests](https://github.com/CrispStrobe/brickwright/actions/runs/48935568645) passed against the v0.4.0 release. Track the [assembled app and main adoption](https://github.com/CrispStrobe/brickwright/pull/2680) separately. |
-| LLVM-09c | [Three browser results](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115) cover 18 matching ROMs and six additional project boots. [Distribution](https://github.com/CrispStrobe/CrispLLVM/pull/18) has an independent tag, release archive and mirror. Check live delivery before enabling the consumer. |
 | LLVM-10 | [Native ROM and CP/M qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314) passed. Build the separately pinned browser compiler and compare its outputs with these references. |
 | LLVM-11 | Establish a separate Xtensa pin and select one chip. |
-| LLVM-13 | Ship adapter 0.8.0 in a future general compiler release. Check the [navigation binding](https://github.com/CrispStrobe/brickwright/pull/2681) against that pin. |
+| LLVM-13 | Ship adapter 0.8.0 in a future general compiler release. Recheck the [navigation binding](https://github.com/CrispStrobe/brickwright/pull/2681) against that pin. |
 | LLVM-03 | Collect named Safari, iOS and Android runs with the [manual harness](reports/README.md#llvm-03-device-runs). |
 
 ## Task status
@@ -55,11 +59,11 @@ the active document. The companion files used by symbol queries are temporary.
 | **LLVM-01** Clang + LLD for the browser | done → HISTORY | |
 | **LLVM-02** worker API and lifecycle | done → HISTORY | [docs/WORKER-API.md](docs/WORKER-API.md) |
 | **LLVM-03** offline package + measurements | done for Chromium, Firefox, WebKit (Playwright) → HISTORY | Native Safari and mobile hosts need their own named receipts. Harness moved to Playwright 1.65.1 after WebKit 18.2 (Playwright 1.49.1) trapped and corrupted JS state in ~1–2% of freshly started Workers; 150-sample stress on 1.65.1: WebKit 27.2 0 cold failures, Chromium 159 0/0, Firefox 0/0, every build byte-identical. Engine traps are retried once and reported (`engineRetries`). |
-| LLVM-04 Brickwright route | combined consumer branch | Consumes the release manifest pin and `crispllvm-adapter.js`. |
+| LLVM-04 Brickwright route | [v0.4.0 integration](https://github.com/CrispStrobe/brickwright/pull/2680) | [Assembled Chromium editor](https://github.com/CrispStrobe/brickwright/actions/runs/48938270641/job/150520445375) and [offline consumer checks](https://github.com/CrispStrobe/brickwright/actions/runs/48938270659). |
 | **LLVM-05** RV32 console (supplier half) | released in v0.2.0 | RISCV backend in both builds; `riscv32-console` profile (rv32imac/ilp32, ELF32, `.text` 0x1000, stack 0x80000, ecall write/exit); target runtime built by the native reference Clang: `crt0.o`, `link.ld`, `bw_console.h`/`libbwconsole.a`, compiler-rt builtins (123 GENERIC + RV32 helpers). Fixture runs on bw-board's RiscV32Machine (poisoned RAM): calls, signed arithmetic, 64-bit division helper, initialized data, zeroed .bss, console output, exit 42/48. Qualified with LLVM 23 in the v0.2.0 release. |
 | **LLVM-06** ARM / STM32F103 (supplier half) | released in v0.3.0 | `stm32f103-console` profile: thumbv7m/cortex-m3, soft float; original vector table/reset/Default_Handler (`bw_fault`, IPSR\|0x100) and F103C8 link script (64 KiB flash at 0x08000000, 20 KiB SRAM, 2 KiB stack guard); USART1 on PA9 at 115200 from the 8 MHz reset clock, **enabling the RCC clock gates first** (LabWired models them); exit code = r0 at `bw_halt`. Builtins: compiler-rt arm EABI lists from the pinned CMakeLists. The runner is LabWired itself (locked harness input: the bw-board release Brickwright pins, sha256-verified), with bw-board's F103 catalog chip. Validated locally (Clang 18 on LabWired): fixture 42/48 at -O0/-O2, 120 32-bit vectors, 64-bit + soft-float double vectors, HardFault halts in `bw_fault`, undefined-symbol diagnostics — 8/8. |
 | **LLVM-07** AVR / Uno (supplier half) | released in v0.2.0 | `atmega328p-console` profile: integer freestanding C, vectors at 0, USART0 9600 baud, exit via GPIOR0 + `bw_halt`, result also carries Intel HEX. **Runtime gate resolved in original code:** compiler-rt 23.1.7's generic `__divmodsi4`/`__udivmodsi4` have the C convention while Clang's AVR backend calls libgcc's register convention — linking them succeeded and silently computed wrong values (and clobbered caller registers; reproduced on avr8js). `bw_avr_arith.S` implements `__mulsi3`, `__udivmodsi4`, `__divmodsi4` in that convention, preserving all other registers; the generic C versions are excluded from the AVR archive. Validated locally (Clang 18, avr8js via HEX): fixture -O0/-Os/-O2 exit 42/48 with correct USART output, 120/120 32-bit multiply/divide/modulo vectors. Floating point is not qualified on AVR. |
-| LLVM-09 MOS | Native and browser qualification | See [#10](https://github.com/CrispStrobe/CrispLLVM/pull/10) for the W65C02 project contract. |
+| LLVM-09 MOS | Released separately as [mos-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) | [Package contract](packs/mos/README.md) and [release verification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48938595856). |
 | LLVM-10 Z80 | Native reference | [#17](https://github.com/CrispStrobe/CrispLLVM/pull/17) covers the bench and CP/M 2.2. |
 | LLVM-11 Xtensa | Open | Separate source pin and build. |
 | **LLVM-12** runtimes (slice 1: WASI console C) | slice 1 released in v0.2.0; slice 2 in v0.3.0, slice 3 in v0.4.0 | `wasm32-wasi-console` profile: wasi-libc wasi-sdk-34 built from its locked commit (new Git input kind: commit + tree verified) by the native reference Clang, dlmalloc, static, given our compiler-rt wasm32 builtins (no download); linked as the Clang driver links wasm32-wasip1. `packages/runner/wasi-console.mjs` (also in the adapter bundle): argv/environ, stdout/stderr, empty stdin, proc_exit, clocks, random; no filesystem; refuses undeclared imports. Fixture: stdio/printf %f/%lld, malloc, qsort, snprintf, sqrt, stderr, exit 42/48. Validated locally (Clang 18, 7/7). setjmp/longjmp over Wasm exception handling (`-mllvm -wasm-enable-sjlj -mexception-handling`, `libsetjmp`), needed by CrispBASIC's error trapping; Clang 18's older sjlj lowering cannot use wasi-libc 34's `libsetjmp`, LLVM ≥ 19 can. **Slice 2, C++ on the WASI console**: `.cpp`/`.cc` units on `wasm32-wasi-console` compile as C++20 with `-fno-exceptions -fno-rtti -fno-threadsafe-statics` and link CrispLLVM's original `libcxxrt-lite.a` (2 KB: operator new/delete over malloc, exhaustion aborts; pure/deleted virtual traps); global constructors/destructors run via crt1-command/`__cxa_atexit`. `tests/wasi-cxx-cases.mjs`: a multi-file fixture (virtual dispatch, templates, lambdas, constexpr, global and local statics, new[]/delete[], a C unit via `extern "C"`) matches the native x86-64 clang++ reference byte for byte, exit 42/48 at -O0/-O2; `throw`, `dynamic_cast`, `<typeinfo>`, `<vector>` are located refusals; a pure virtual call traps (WebAssembly's call_indirect signature check fires before `__cxa_pure_virtual`); colliding object names and C++ on a C-only profile are refused. Validated locally with the CI's LLVM 23 native toolchain and runtime: 11/11. See T5 for the separate libc++ profile. |

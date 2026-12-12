@@ -3,6 +3,23 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — First standalone LLVM-MOS release
+
+- [#10](https://github.com/CrispStrobe/CrispLLVM/pull/10) merged the browser compiler and project API.
+  [#18](https://github.com/CrispStrobe/CrispLLVM/pull/18) published [mos-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0)
+  from `0a0f167`. The [publication run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48938595856)
+  checked two tool builds and the three browser reports.
+- The [Pages deployment](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48939002925) preserved the v0.4.0
+  manifest and added the [MOS mirror](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json).
+  All 48 payloads matched the release. The archive is 25,888,012 bytes,
+  SHA-256 `deb9d6ec0500054e4c8d62ab1601e9093571e20e3a75b45259fe646d8b056274`.
+- [Brickwright #2680](https://github.com/CrispStrobe/brickwright/pull/2680) combines the general compiler
+  and the source navigation changes. [#2684](https://github.com/CrispStrobe/brickwright/pull/2684) adds the separate W65C02
+  pack. [The Chromium consumer](https://github.com/CrispStrobe/brickwright/actions/runs/48939993913)
+  installed the published compiler and ran three builds offline. They
+  printed `42`, `48` and `54` and restored both stacks. Each run stopped
+  at a breakpoint, stepped an instruction and halted on STP.
+
 ## 2026-12-12 — Development adapter 0.8.0 and independent targets
 
 - [#13](https://github.com/CrispStrobe/CrispLLVM/pull/13) adds type, declaration
@@ -130,4 +147,4 @@ artifacts `llvm-01-qualification` and `browser-{chromium,firefox,webkit}`.
   passed all 338 checks and reproduced all 286 package members. The 21 new
   Node checks include native Wasm identity and Linux libc++ execution.
   Each browser also ran the same program with the pack server offline.
-  See [T5](PLAN.md#t5--wasi-libc-development-profile) for measurements.
+  See [the WASI libc++ profile](PLAN.md#wasi-libc-profile-in-v040) for measurements.

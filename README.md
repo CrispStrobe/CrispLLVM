@@ -9,13 +9,13 @@ Board targets use the consuming application's simulator.
 
 | Goal | Package and scope |
 | --- | --- |
-| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/5d7ef581b840292033fd2283fa61d0c2bbe40dba/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) uses v0.4.0. Follow [application adoption](https://github.com/CrispStrobe/brickwright/pull/2680) for deployment status. |
+| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/11edfb9550908a3ccccdbccff26a76bace3ad7bf/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
 | Integrate the released compiler | [Adapter 0.7.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.4.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.4.0/manifest.json) with the digest below. |
 | Inspect a symbol or find a definition | [Development adapter 0.8.0](docs/WORKER-API.md#source-navigation) adds bounded Clang queries and reports failed tool initialization immediately. These operations need a newer package than v0.4.0. |
-| Compile C for the Eater W65C02 | [LLVM-MOS API and limits](https://github.com/CrispStrobe/CrispLLVM/blob/0a0f1671dad13e56e588946a54e6943853e2845a/packs/mos/README.md#using-the-package) cover a separate 32 KiB ROM target, with [browser qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115) and [independent distribution](https://github.com/CrispStrobe/CrispLLVM/pull/18). |
-| Test Z80 code or a CP/M 2.2 command | The [Linux native reference](https://github.com/CrispStrobe/CrispLLVM/blob/2e777f310e7bff94aee25a6fb85f0de0ba655329/packs/z80/README.md) builds ROMs and COM files. A browser Z80 pack is still open. |
+| Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2684). |
+| Test Z80 code or a CP/M 2.2 command | The [Linux native reference](packs/z80/README.md) builds ROMs and COM files. A browser Z80 pack is still open. |
 
-See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/5d7ef581b840292033fd2283fa61d0c2bbe40dba/docs/LLVM-WASM-ROADMAP.md),
+See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/11edfb9550908a3ccccdbccff26a76bace3ad7bf/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
 
 ## [v0.4.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.4.0)
@@ -39,6 +39,35 @@ Use the [Worker API for v0.4.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0
 The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
 for the tested `<vector>`, `<string>` and `<algorithm>` profile.
 Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
+
+## Eater W65C02 with LLVM-MOS 0.1.0
+
+This separate compiler installs independently of v0.4.0. It supports
+freestanding C with 16-bit integers and pointers. Supply 1–16 C files
+plus headers. Choose `-O0`, `-Os` or `-Os` with full LTO. The result is a
+32 KiB ROM mapped at `$8000` on the Eater W65C02.
+
+For an app, pin the [MOS manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json)
+to SHA-256 `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c`.
+The 48 files require 67.7 MiB installed. The [MOS index](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json)
+lists this family separately from the [general compiler](https://crispstrobe.github.io/CrispLLVM/packs/index.json).
+
+To use the [downloadable archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz),
+save it in an empty directory. On macOS or Linux run
+
+```sh
+echo 'deb9d6ec0500054e4c8d62ab1601e9093571e20e3a75b45259fe646d8b056274  crispllvm-mos-eater-0.1.0.tar.gz' | shasum -a 256 -c -
+mkdir eater
+tar -xzf crispllvm-mos-eater-0.1.0.tar.gz -C eater
+(cd eater && shasum -a 256 -c SHA256SUMS)
+```
+
+To run C in the editor, follow the [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/077e77bd2f363d505c2f9dc9dff771e3c53311f9/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02).
+For your own app, serve `eater/` on localhost or HTTPS. The [two-file example](packs/mos/README.md#modular-client)
+uses the supplied client and a header. An app that loads the adapter on
+demand only needs [the pinned pack](packs/mos/README.md#manifest-pinned-single-file-adapter).
+Compare the [native and browser results](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
+and the [published evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0-evidence.tar.gz).
 
 ## Layout
 
