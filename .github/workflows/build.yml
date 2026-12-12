@@ -32,6 +32,8 @@ jobs:
         run: node scripts/inputs.mjs lint
       - name: Adapter unit checks
         run: npm ci --ignore-scripts --no-audit --no-fund && node tests/unit.mjs
+      - name: Manual device receipt verifier controls
+        run: node tests/browser/verify-manual.test.mjs
       - name: Resolve every input from an empty cache
         run: node scripts/inputs.mjs fetch "$RUNNER_TEMP/inputs"
       - name: Altered inputs are rejected
@@ -205,6 +207,9 @@ jobs:
       - name: Consumer bootstrap (single-file adapter, pinned manifest)
         if: always()
         run: node tests/browser/qualify.mjs pkg --browser ${{ matrix.browser }} --suite bundle --report out/reports/bundle-${{ matrix.browser }}.json
+      - name: External browser protocol and receipt verification (synthetic device smoke)
+        if: always() && matrix.browser == 'chromium'
+        run: node tests/browser/manual.test.mjs pkg
       - name: Summary
         if: always()
         run: node scripts/summarize.mjs out/reports >> "$GITHUB_STEP_SUMMARY"
