@@ -32,6 +32,8 @@ jobs:
         run: node scripts/inputs.mjs lint
       - name: Adapter unit checks
         run: npm ci --ignore-scripts --no-audit --no-fund && node tests/unit.mjs
+      - name: Check consumer report validation and release selection
+        run: node --test tests/consumers/*.test.mjs
       - name: Resolve every input from an empty cache
         run: node scripts/inputs.mjs fetch "$RUNNER_TEMP/inputs"
       - name: Altered inputs are rejected
@@ -158,6 +160,18 @@ jobs:
           LIBCXX_CXX: clang++-18
           LABWIRED_WASM: .cache/harness/labwired-wasm
         run: node tests/node-qualify.mjs a/pkg --native native-out --report out/reports/node.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: CrispStrobe/CrispLib
+          ref: 299575392106af5ddc13319bd00033cd95522065
+          path: consumers/CrispLib
+          persist-credentials: false
+      - name: LLVM-08a strict C89 on WASI and RV32
+        run: |
+          set -euo pipefail
+          pin=$(jq -er .manifestSha256 out/reports/reproducibility.json)
+          node tests/consumers/crisplib-strict.mjs consumers/CrispLib a/pkg \
+            --manifest-sha256 "$pin" --report out/crisplib-strict.json
       - if: always()
         run: cp -r a/pkg out/crispllvm-wasm-minimal
       - if: always()
