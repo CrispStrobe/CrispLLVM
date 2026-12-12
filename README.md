@@ -92,6 +92,14 @@ checks the 0.1.0 candidate and its evidence before packaging. Browser
 qualification is pending. No public Z80 download or Brickwright Code tab
 option is available yet.
 
+## Classic ESP32 native reference
+
+The [LLVM-11 reference](packs/xtensa/README.md) builds a two-file C program
+with Espressif Clang and LLD on Linux x86-64. The LabWired Xtensa LX6
+simulator prints 42 and then 48 after a header edit. The test checks the
+windowed calling convention, linked instructions and literal pools. Browser
+compilation for this target remains open.
+
 ## Layout
 
 | Path | Contents |
