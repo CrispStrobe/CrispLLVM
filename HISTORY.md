@@ -3,6 +3,32 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — Classic ESP32 release controls
+
+- [The release verifier](scripts/xtensa-release.mjs) reconstructs the exact
+  package recipe, checks its complete inventory and tool digests, and binds
+  all six native results to Chromium, Firefox and WebKit. It rejects
+  contradictory ELF hashes, changed execution, missing offline/lifecycle
+  controls, altered payloads, links and source-recipe drift.
+- The real artifacts from [run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394)
+  passed inspection in the source-matching `7afe4c2` checkout. The development
+  manifest remained `f58eaecbe9817952e6fc533286c3eb47b416061179b6ae39cf2efd9dbe9153d6`;
+  the five-report evidence digest is
+  `29db5b1b72ed1a1c75f5a9fa07718aa374b9f8911da1c727edaa559d4248493a`.
+  The current checkout correctly refused that older adapter after the
+  shared installer changed. Both downloaded artifact ZIPs matched GitHub's
+  recorded SHA-256 digests before this replay.
+- [The publication workflow](.github/workflows/xtensa-release.yml) requires
+  a separate request for a stable, source-matching candidate and a completed
+  successful ESP32 browser run. It produces deterministic package and evidence
+  archives, verifies published assets on retries and refreshes the independent
+  Xtensa mirror index. The development package cannot be relabeled as stable.
+- Local checks passed: 11 release-control tests, 24 mirror tests, the general
+  unit suite, input-lock lint and workflow validation. Hosted checks are
+  tracked on the implementation PR. [Stable qualification and live Pages
+  installation](docs/XTENSA-RELEASE.md#publish-and-verify-the-mirror) remain
+  open; no ESP32 version was published by this change.
+
 ## 2026-12-12 — Classic ESP32 browser compiler
 
 - [#31](https://github.com/CrispStrobe/CrispLLVM/pull/31) merged the
@@ -42,6 +68,8 @@ report).
   compiled images matched the native digests and ran on the bench
   and CP/M machines. Both header edits changed 42 to 48. The test
   observed zero unexpected HTTP requests.
+  The merged [hosted post-deployment job](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49019731022/job/150790555258)
+  subsequently passed the general, MOS and Z80 live installation checks.
 - [#25](https://github.com/CrispStrobe/CrispLLVM/pull/25) serializes installs
   and removals across tabs and checks cancellation before activation.
   It merged after Z80 publication. The existing releases keep their

@@ -1,4 +1,4 @@
-// Exercise the same tar layouts as the three release builders, without a network or token.
+// Exercise the same tar layouts as the four release builders, without a network or token.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,7 +17,8 @@ function fixture(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const site = join(cwd, 'site');
   const releases = [{ tagName: 'v9.0.0', isDraft: true }, { tagName: 'z80-v9.0.0', isPrerelease: true },
-    { tagName: 'z80-v0.1.0-dev' }, { tagName: 'other-v1.0.0' }];
+    { tagName: 'xtensa-v9.0.0', isPrerelease: true }, { tagName: 'xtensa-v8.0.0', isDraft: true },
+    { tagName: 'z80-v0.1.0-dev' }, { tagName: 'xtensa-v0.1.0-dev' }, { tagName: 'other-v1.0.0' }];
   // Only the three requested files are available under each tag.
   writeFileSync(join(cwd, 'gh'), `#!/bin/sh
 set -eu
@@ -36,16 +37,20 @@ while test "$#" -gt 0; do
   shift 2
 done
 `, { mode: 0o755 });
-  function add(family, change = () => {}) {
-    const version = '0.1.0';
+  function add(family, change = () => {}, version = '0.1.0') {
     const tagName = (family ? family + '-' : '') + 'v' + version;
-    const name = { '': 'crispllvm-wasm-minimal', mos: 'crispllvm-mos-eater', z80: 'crispllvm-z80' }[family];
-    const dir = join(cwd, tagName), tree = join(dir, 'tree'), pack = family ? join(tree, 'pack') : tree;
+    const name = { '': 'crispllvm-wasm-minimal', mos: 'crispllvm-mos-eater', z80: 'crispllvm-z80',
+      xtensa: 'crispllvm-xtensa-esp32' }[family];
+    const nested = family === 'mos' || family === 'z80';
+    const dir = join(cwd, tagName), tree = join(dir, 'tree'), pack = nested ? join(tree, 'pack') : tree;
     mkdirSync(pack, { recursive: true });
-    if (family) writeFileSync(join(tree, 'inventory.json'), 'for archive users only');
+    if (nested) writeFileSync(join(tree, 'inventory.json'), 'for archive users only');
     const commit = 'a'.repeat(40);
     const targets = family === 'z80' ? { z80: { compiler: commit, profiles: ['bench', 'cpm'],
-      images: { bench: { base: 0 }, cpm: { base: 256 } } } } : { [family ? 'mos-eater-w65c02' : 'wasm32']: {} };
+      images: { bench: { base: 0 }, cpm: { base: 256 } } } } : family === 'xtensa' ? {
+      xtensa: { compiler: commit, cpu: 'esp32', triple: 'xtensa-esp-elf', abi: 'windowed',
+        language: 'freestanding-c11', format: 'elf32', modes: ['-O0', '-Os', '-O2'] },
+    } : { [family ? 'mos-eater-w65c02' : 'wasm32']: {} };
     const payload = Buffer.from(tagName);
     const manifest = { name, version, targets, inputs: { llvm: { commit, release: 'llvmorg-23.1.7' } },
       files: [{ path: 'clang.wasm', bytes: payload.length, sha256: hash(payload) }] };
@@ -55,6 +60,7 @@ done
     writeFileSync(join(pack, 'manifest.json'), bytes);
     writeFileSync(join(dir, 'manifest.json'), bytes);
     const archive = name + '-' + version + '.tar.gz';
+    writeFileSync(join(dir, name + '-' + version + '-evidence.tar.gz'), 'never mirrored');
     const paths = family === 'z80' ? ['inventory.json', ...readdirSync(pack).map(p => 'pack/' + p)] : ['.'];
     execFileSync('tar', ['-czf', join(dir, archive), '-C', tree, ...paths]);
     writeFileSync(join(dir, 'SHA256SUMS'), hash(bytes) + '  manifest.json\n' +
@@ -73,7 +79,7 @@ done
 
 test('same version in all families keeps distinct indexes, archive layouts and installs', t => {
   const { add, build, site } = fixture(t);
-  const pins = new Map(['', 'mos', 'z80'].map(f => [f, add(f)]));
+  const pins = new Map(['', 'mos', 'z80', 'xtensa'].map(f => [f, add(f)]));
   const result = build();
   assert.equal(result.status, 0, result.stderr);
   for (const [family, pin] of pins) {
@@ -89,12 +95,30 @@ test('same version in all families keeps distinct indexes, archive layouts and i
   }
 });
 
-test('an empty Z80 index stays separate before publication', t => {
+test('empty Z80 and Xtensa indexes stay separate before publication', t => {
   const { add, build, site } = fixture(t);
   add('');
   const result = build();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(get(join(site, 'packs/z80/index.json')).packs, []);
+  assert.deepEqual(get(join(site, 'packs/xtensa/index.json')).packs, []);
+});
+
+test('adding a new Xtensa version retains earlier versions and all other compiler families', t => {
+  const { add, build, site } = fixture(t);
+  for (const family of ['', 'mos', 'z80']) add(family);
+  const previous = add('xtensa');
+  const newest = add('xtensa', () => {}, '0.2.0');
+  const result = build();
+  assert.equal(result.status, 0, result.stderr);
+  const { packs } = get(join(site, 'packs/xtensa/index.json'));
+  assert.deepEqual(packs.map(p => [p.version, p.manifestSha256]), [['0.1.0', previous], ['0.2.0', newest]]);
+  for (const { url, tag } of packs) assert.equal(readFileSync(join(site, url, 'clang.wasm'), 'utf8'), tag);
+  for (const family of ['', 'mos', 'z80']) {
+    const index = get(join(site, 'packs', family, 'index.json'));
+    assert.deepEqual(index.packs.map(p => p.version), ['0.1.0']);
+    assert.equal(readFileSync(join(site, index.packs[0].url, 'clang.wasm'), 'utf8'), index.packs[0].tag);
+  }
 });
 
 for (const [name, change, message] of [
@@ -108,6 +132,29 @@ for (const [name, change, message] of [
 ]) test('reject Z80 distribution with ' + name, t => {
   const { add, build } = fixture(t);
   add('z80', change);
+  const run = build();
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, message);
+});
+
+for (const [name, change, message] of [
+  ['wrong family', m => { m.name = 'crispllvm-z80'; }, /identity differs/],
+  ['development version', m => { m.version = '0.1.0-dev'; }, /identity differs/],
+  ['another target', m => { m.targets.riscv32 = {}; }, /wrong classic ESP32/],
+  ['missing Xtensa target', m => { m.targets = {}; }, /wrong classic ESP32/],
+  ['another ESP32 CPU', m => { m.targets.xtensa.cpu = 'esp32s3'; }, /wrong classic ESP32/],
+  ['another triple', m => { m.targets.xtensa.triple = 'xtensa-unknown-none'; }, /wrong classic ESP32/],
+  ['another ABI', m => { m.targets.xtensa.abi = 'call0'; }, /wrong classic ESP32/],
+  ['another language', m => { m.targets.xtensa.language = 'c++20'; }, /wrong classic ESP32/],
+  ['another image format', m => { m.targets.xtensa.format = 'bin'; }, /wrong classic ESP32/],
+  ['unqualified optimization mode', m => { m.targets.xtensa.modes.push('-O3'); }, /wrong classic ESP32/],
+  ['tool revision mismatch', m => { m.targets.xtensa.compiler = 'b'.repeat(40); }, /wrong classic ESP32/],
+  ['missing input revision', m => { delete m.inputs.llvm; }, /wrong classic ESP32/],
+  ['damaged member', (m, dir) => writeFileSync(join(dir, 'clang.wasm'), 'changed'), /does not match its manifest/],
+  ['unlisted member', (m, dir) => writeFileSync(join(dir, 'extra'), 'changed'), /unlisted files/],
+]) test('reject Xtensa distribution with ' + name, t => {
+  const { add, build } = fixture(t);
+  add('xtensa', change);
   const run = build();
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, message);

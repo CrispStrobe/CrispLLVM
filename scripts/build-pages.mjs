@@ -15,16 +15,18 @@ rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, 'packs'), { recursive: true });
 writeFileSync(join(site, '.nojekyll'), '');
 // MOS archives include ./pack, while Z80's sorted file list starts with pack/.
+// Xtensa and the general compiler contain their payload at the archive root.
 // Only the browser payload belongs on Pages. Each family has its own index.
 const families = {
   mos: { name: 'crispllvm-mos-eater', label: 'MOS', extract: ['--strip-components=2', './pack'] },
   z80: { name: 'crispllvm-z80', label: 'Z80', extract: ['--strip-components=1', '--wildcards', 'pack/*'] },
+  xtensa: { name: 'crispllvm-xtensa-esp32', label: 'Xtensa', extract: [] },
 };
 const releases = JSON.parse(gh('release', 'list', '-R', repo, '--limit', '200', '--json', 'tagName,isDraft,isPrerelease,publishedAt'))
   .filter(r => !r.isDraft && !r.isPrerelease);
 const index = [];
 for (const r of releases) {
-  const match = /^(?:(mos|z80)-)?v(\d+\.\d+\.\d+)$/.exec(r.tagName);
+  const match = /^(?:(mos|z80|xtensa)-)?v(\d+\.\d+\.\d+)$/.exec(r.tagName);
   if (!match) continue;
   const [, family, version] = match;
   const spec = families[family];
@@ -56,6 +58,16 @@ for (const r of releases) {
       throw new Error('wrong Z80 manifest for ' + r.tagName);
     }
   }
+  if (family === 'xtensa') {
+    const xtensa = manifest.targets?.xtensa;
+    if (!xtensa || Object.keys(manifest.targets).length !== 1 ||
+        !/^[0-9a-f]{40}$/.test(xtensa.compiler) || xtensa.compiler !== manifest.inputs?.llvm?.commit ||
+        xtensa.cpu !== 'esp32' || xtensa.triple !== 'xtensa-esp-elf' || xtensa.abi !== 'windowed' ||
+        xtensa.language !== 'freestanding-c11' || xtensa.format !== 'elf32' ||
+        JSON.stringify(xtensa.modes) !== JSON.stringify(['-O0', '-Os', '-O2'])) {
+      throw new Error('wrong classic ESP32 manifest for ' + r.tagName);
+    }
+  }
   const listed = new Set(['manifest.json', ...manifest.files.map((f) => f.path)]);
   for (const f of manifest.files) {
     const p = join(dir, f.path);
@@ -80,7 +92,7 @@ for (const family of [undefined, ...Object.keys(families)]) {
 const rows = index.map((p) => `<tr><td><a href="${p.url}manifest.json">${p.family ? families[p.family].label + ' ' : ''}${p.version}</a></td><td>${p.llvm}</td><td>${(p.bytes / 1048576).toFixed(1)} MiB</td><td><code>${p.manifestSha256}</code></td></tr>`).join('\n');
 writeFileSync(join(site, 'index.html'), `<!doctype html><meta charset="utf-8"><title>CrispLLVM packs</title>
 <style>body{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}td,th{padding:.3rem .6rem;text-align:left}code{font-size:12px}</style>
-<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a>, <a href="packs/mos/index.json">MOS index</a> and <a href="packs/z80/index.json">Z80 index</a>.</p>
+<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a>, <a href="packs/mos/index.json">MOS index</a>, <a href="packs/z80/index.json">Z80 index</a> and <a href="packs/xtensa/index.json">Xtensa index</a>.</p>
 <table><tr><th>Version</th><th>LLVM</th><th>Installed</th><th>Manifest SHA-256</th></tr>
 ${rows}</table>
 `);
