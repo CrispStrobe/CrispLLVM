@@ -7,29 +7,46 @@ archive, its manifest pin and a byte-identical Pages manifest.
 
 ## Install v0.4.0 from the live mirror
 
-This optional browser test downloads the entire five-target pack, about
+This browser test downloads the entire five-target pack, about
 99 MiB before HTTP compression. Use a host with Playwright browser
 dependencies. At the repository root run
 
 ```sh
 npm ci --ignore-scripts
-npx playwright install webkit
-node tests/consumers/verify-pages.mjs --browser webkit
+npx playwright install chromium
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.4.0
 ```
 
 Choose `chromium`, `firefox` or `webkit` with `--browser`. Use `--executable`
 for an explicit browser path or `--use-proxy` to opt into `HTTPS_PROXY`.
-The only local page is an empty loopback document. A fresh browser context
-verifies the manifest pin and single-file adapter, installs from Pages via
-CORS, checks IndexedDB, reloads the empty page and goes offline **before**
-reimporting the verified adapter and starting the compiler.
-The check requires zero subsequent HTTP requests, two different libc++
+A fresh browser context verifies the manifest pin and single-file adapter,
+installs from Pages via CORS and checks IndexedDB. The test closes its
+loopback server and goes offline **before reloading**. A service worker
+supplies only the empty HTML document. The new page verifies the saved
+adapter again and starts a fresh compiler Worker. Any HTTP request outside
+the shell navigation fails the test, including a blocked fetch.
+
+The check requires two different libc++
 builds printing sorted words and exiting with 42 and 54, the second active
 parameter of a C call and an RV32 ELF with a DWARF line section.
 
 The test prints a JSON receipt on success. It checks the deployed package
 separately from the full browser reload suites and hardware-specific
 debugger tests. Linux WebKit is a separate host from native Safari.
+
+### Pages deployment receipts
+
+After each deployment the [Pages workflow](../../.github/workflows/pages.yml)
+runs this check in Chromium, even when the supplier reports already exist.
+The read-only `live-install` job checks the public general index against
+the SHA-256 of the index built for this deployment. It selects the highest
+published version and requires its reviewed manifest digest. A stale index,
+unknown version or mismatched pin fails the check.
+
+If the [release request](../../.github/release.json) still awaits publication,
+the job warns and records both versions. The `pages-v<version>-chromium-<attempt>`
+artifact identifies the version actually installed. Its JSON receipt covers
+that release alone. Supplier report publication runs independently.
 
 ## Check the adapter 0.8.0 candidate offline
 

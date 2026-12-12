@@ -6,13 +6,14 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit } from 'playwright';
-import { selectRelease, verifyCandidateManifest } from './releases.mjs';
+import { selectDeployment, selectRelease, verifyCandidateManifest } from './releases.mjs';
 import { qualifyNavigation } from '../navigation-cases.mjs';
 
 const { values } = parseArgs({ options: {
   browser: { type: 'string', default: 'chromium' },
   executable: { type: 'string' },
-  version: { type: 'string', default: '0.4.0' },
+  version: { type: 'string' },
+  'index-sha256': { type: 'string' },
   candidate: { type: 'string' },
   'use-proxy': { type: 'boolean' },
 } });
@@ -20,20 +21,19 @@ const engines = { chromium, firefox, webkit };
 assert.ok(Object.hasOwn(engines, values.browser), 'expected chromium, firefox or webkit');
 const serverURL = values['use-proxy'] && (process.env.HTTPS_PROXY || process.env.https_proxy);
 if (values['use-proxy']) assert.ok(serverURL, 'set HTTPS_PROXY before using --use-proxy');
-const release = selectRelease(values.version);
-assert.ok(['0.4.0', '0.5.0'].includes(release.version), 'expected a WASI libc++ release');
-const navigation = release.version === '0.5.0';
 const local = values.candidate !== undefined;
-let mirror;
-let version = release.version, pin = release.pin;
-let base = 'https://crispstrobe.github.io/CrispLLVM/packs/' + version + '/';
+const indexSha256 = values['index-sha256'];
+if (indexSha256 !== undefined) {
+  assert.match(indexSha256, /^[a-f0-9]{64}$/);
+  assert.ok(!local && values.version === undefined, 'deployment selects its own published version');
+}
+let mirror, candidate;
 if (local) {
+  const release = selectRelease(values.version ?? '0.4.0');
   assert.ok(values.candidate && release.candidatePin && !serverURL, 'expected a reviewed main build without a proxy');
   const bytes = readFileSync(join(values.candidate, 'manifest.json'));
-  const manifest = verifyCandidateManifest(bytes, release);
-  version = manifest.version;
-  pin = release.candidatePin;
-  const files = new Map(manifest.files.map(f => ['/' + f.path, f.path]));
+  candidate = verifyCandidateManifest(bytes, release);
+  const files = new Map(candidate.files.map(f => ['/' + f.path, f.path]));
   mirror = createServer((req, res) => {
     const path = files.get(req.url);
     if (!path && req.url !== '/manifest.json') return res.writeHead(404).end();
@@ -47,18 +47,51 @@ const browser = await engines[values.browser].launch({
   executablePath: values.executable,
   proxy: serverURL ? { server: serverURL, bypass: '127.0.0.1' } : undefined,
 });
-const server = createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html' })
-  .end('<title>CrispLLVM pack verification</title>'));
+// Only supply the empty host document. No package requests can be
+// fulfilled by the test app, including requests made by module Workers.
+const shell = `<!doctype html><title>Offline shell</title><link rel="icon" href="data:,">`;
+const worker = `
+  self.onactivate = event => event.waitUntil(self.clients.claim());
+  self.onfetch = event => {
+    const req = event.request;
+    if (req.mode === 'navigate' && req.method === 'GET' && req.url === self.registration.scope) {
+      event.respondWith(new Response(${JSON.stringify(shell)}, { headers: { 'Content-Type': 'text/html' } }));
+    }
+  };
+`;
+const server = createServer((req, res) => {
+  if (req.url === '/shell.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(worker);
+  if (req.url !== '/') return res.writeHead(404).end();
+  res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
+    .end('<title>Install</title><link rel="icon" href="data:,">');
+});
 try {
   const listen = s => new Promise((resolve, reject) => s.once('error', reject).listen(0, '127.0.0.1', resolve));
   await listen(server);
-  if (mirror) {
-    await listen(mirror);
-    base = 'http://127.0.0.1:' + mirror.address().port + '/';
-  }
+  if (mirror) await listen(mirror);
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('http://127.0.0.1:' + server.address().port + '/');
+  const packs = 'https://crispstrobe.github.io/CrispLLVM/packs/';
+  let deployment;
+  if (indexSha256) {
+    const text = await page.evaluate(async url => {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Pages index HTTP ' + response.status);
+      return response.text();
+    }, packs + 'index.json?sha256=' + indexSha256);
+    deployment = selectDeployment(text, indexSha256);
+    if (deployment.requested !== deployment.published) {
+      console.error('::warning::Release request v' + deployment.requested +
+        ' differs from the mirror. Verifying only published v' + deployment.published + '.');
+    }
+  }
+  const release = selectRelease(deployment?.published ?? values.version ?? '0.4.0');
+  assert.ok(['0.4.0', '0.5.0'].includes(release.version), 'expected a WASI libc++ release');
+  const navigation = release.version === '0.5.0';
+  const version = candidate?.version ?? release.version;
+  const pin = local ? release.candidatePin : release.pin;
+  const base = local ? 'http://127.0.0.1:' + mirror.address().port + '/' : packs + version + '/';
   const { record: installation, adapterSha256 } = await page.evaluate(async ({ base, pin }) => {
     // Check the adapter before executing any code from the package.
     async function verified(path, expected) {
@@ -94,12 +127,25 @@ try {
   // independently verified package again after the page reload.
   if (navigation) await page.addInitScript({ content: 'window.qualifyNavigation = ' + qualifyNavigation.toString() });
 
-  // Discard the installing document, then launch the adapter and compiler
-  // offline in a fresh copy of the empty app page.
-  await page.reload();
-  let requests = 0;
-  context.on('request', r => { if (/^https?:/.test(r.url())) requests++; });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/shell.js');
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await new Promise(resolve => server.close(resolve));
+  const app = page.url();
+  const unexpected = [];
+  let reloading = true;
+  context.on('request', r => {
+    // A service-worker navigation is also a Playwright request. Permit
+    // only that document during reload. Count even failed fetches.
+    if (reloading && r.isNavigationRequest() && r.method() === 'GET' && r.url() === app) return;
+    if (/^https?:/.test(r.url())) unexpected.push(r.method() + ' ' + r.url());
+  });
   await context.setOffline(true);
+  await page.reload();
+  reloading = false;
+  assert.equal(await page.title(), 'Offline shell');
   const results = await page.evaluate(async ({ cacheName, manifestSha256, adapterSha256, navigation }) => {
     if (navigator.onLine) throw new Error('expected offline execution');
     const bytes = new TextEncoder().encode(sessionStorage.getItem('adapter'));
@@ -154,7 +200,7 @@ int main() {
         debugLine: new TextDecoder().decode(rv.artifact).includes('.debug_line') };
     } finally { compiler.dispose(); }
   }, { ...installation, adapterSha256, navigation });
-  assert.equal(requests, 0, 'network access attempted after offline switch');
+  assert.deepEqual(unexpected, [], 'offline HTTP requests: ' + unexpected.join(', '));
   assert.equal(results.adapter, navigation ? '0.8.0' : '0.7.0');
   if (navigation) {
     assert.equal(results.symbols.checks.length, 21);
@@ -168,11 +214,11 @@ int main() {
   assert.deepEqual(results.examples.map(p => [p.stdout, p.stderr, p.exitCode]),
     [['clang\nwasm\n', '', 42], ['browser\nclang\n', '', 54]]);
   assert.notEqual(results.examples[0].sha256, results.examples[1].sha256);
-  console.log(JSON.stringify({ source: local ? 'main-build' : 'pages', sourceRevision: release.commit,
+  console.log(JSON.stringify({ source: local ? 'main-build' : 'pages', sourceRevision: release.commit, deployment,
     browser: values.browser, browserVersion: browser.version(), installation,
-    offlineRequests: requests, results, pass: true }, null, 2));
+    offlineReload: true, offlineRequests: unexpected.length, results, pass: true }, null, 2));
 } finally {
   if (mirror?.listening) mirror.close();
-  server.close();
+  if (server.listening) server.close();
   await browser.close();
 }
