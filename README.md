@@ -40,6 +40,14 @@ The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
 for the tested `<vector>`, `<string>` and `<algorithm>` profile.
 Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
 
+## Preview source navigation
+
+[Adapter 0.8.0](docs/WORKER-API.md#source-navigation) supports hover and
+go-to-definition across C and C++ project files. To try it before the
+next general release, [test the main build offline](tests/consumers/README.md#check-the-adapter-080-candidate-offline).
+The [qualified build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
+uses its own manifest pin. Existing v0.4.0 installations keep adapter 0.7.0.
+
 ## Eater W65C02 with LLVM-MOS 0.1.0
 
 This separate compiler installs independently of v0.4.0. It supports
