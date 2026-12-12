@@ -1,7 +1,9 @@
-# LLVM-09 · Eater W65C02 native reference
+# LLVM-09 · Eater W65C02 freestanding C
 
-This is the Linux x86-64 reference for a future optional MOS pack. The
-current CrispLLVM browser pack and its manifest remain independent.
+The optional `crispllvm-mos-eater` browser pack compiles C to a 32 KiB ROM
+for the Eater W65C02 machine. It shares a machine contract and comparison
+fixture with the Linux x86-64 reference. The released five-target CrispLLVM pack,
+its manifest and its Worker target registry remain independent.
 
 ## Run the gate
 
@@ -9,15 +11,19 @@ From the repository root with Node 22.12, Git, tar and xz installed, run
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-node --test packs/mos/eater.test.mjs
+node --test packs/mos/*.test.mjs
 node packs/mos/qualify.mjs
 ```
 
 The [workflow](../../.github/workflows/mos.yml) runs both tests. The first
-exercises the simulator with hand-assembled controls. The second downloads
+checks the simulator, project driver and package inventory. The second downloads
 the checksum-pinned Linux oracle and the SDK source into a temporary directory,
 compiles the selected runtime and a two-unit fixture and writes
-`.cache/mos-reference.json` on success. It does not publish a pack or ROM.
+`.cache/mos-reference.json` on success. It also verifies that invoking
+`ld.lld` directly with the flags in [compiler.mjs](compiler.mjs) produces
+the same ROM as the Clang driver, including with full LTO. This is required
+because a browser Worker cannot spawn a linker. It stages just the startup
+objects, two archives, linker scripts and SDK notice in `.cache/mos-runtime`.
 
 ## Inputs and license inventory
 
@@ -67,9 +73,142 @@ source and uses the upstream Eater linker script.
   ROM overflow errors. These fixture checks do not guarantee a maximum stack
   requirement for arbitrary C programs.
 
-## Remaining work
+## LLVM-09b browser compiler build
 
-Build native and Emscripten Clang/LLD from the locked compiler source,
-compare the browser and native results and qualify the separate offline
-pack. Verify the browser linker against the native SDK bitcode. Production
-inventory, browser measurements and the Brickwright route are still open.
+The [browser workflow](../../.github/workflows/mos-browser.yml) builds the
+MOS backend separately. [build-inputs.mjs](build-inputs.mjs) reads the
+compiler commit and tree from the MOS lock and the Ninja archive hash and
+length from the main lock. The pinned Emscripten container builds the LLVM
+24 fork’s own TableGen binaries before the WebAssembly Clang and LLD build.
+ClangIR is disabled because its MLIR dependency is unnecessary here.
+
+Two independent build slots use separate cache keys. The build pins the VCS
+repository and revision in both version strings, checks for temporary paths
+in the tools and compares every file in the two output trees before use.
+To reproduce, run `packs/mos/build-wasm.sh` in two clean checkouts inside the
+locked container and compare the resulting trees with `diff -qr`. Copy one
+of the identical `mos-wasm/` directories
+to the root of the Linux reference checkout, run the native gate above,
+then run the following commands with the browser dependencies installed.
+
+```sh
+npx playwright install chromium firefox webkit
+node packs/mos/check-browser.mjs chromium
+node packs/mos/check-browser.mjs firefox
+node packs/mos/check-browser.mjs webkit
+```
+
+## LLVM-09c package and browser checks
+
+[package.mjs](package.mjs) stages the exact list of tools, SDK runtime
+members, license notices and the self-contained adapter. Every member of
+`pack/` has a byte count, SHA-256 digest, inventory class and license in
+`pack/manifest.json`. The manifest identifies host code embedded in Clang
+and LLD separately from code linked into a user's ROM. The MIT-licensed
+simulator, native compiler, test objects and reference ROMs stay out of the
+download. The SDK and the local `halt.S` object have separate runtime entries.
+`inventory.json` ties the manifest to the inputs, build recipes and modular
+client. The MOS version comes from [package.json](package.json).
+
+[check-browser.mjs](check-browser.mjs) installs the pinned pack to IndexedDB,
+disables package serving, takes the browser offline and reloads. A test service
+worker caches only the HTML shell and client modules. A fresh Worker compiles
+each edit and mode. Node boots each image and compares both its digest and
+every machine observation with the native oracle.
+
+The gate also requires a diagnostic, recovery to 54, Stop, overlap and size
+refusals. It imports the verified single-file adapter from IndexedDB and
+requires a single-file program (serial `A`, result 17) and a nested three-unit
+LTO project with repeated basenames (serial `B`, result 23). It checks
+invalid paths, an unresolved symbol, removal and the next offline start
+after removal. Only then does the harness promote `.cache/mos-candidate/`.
+The Chromium, Firefox and WebKit reports must identify the same inventory
+and checksums. A passing development workflow by itself does not publish a
+release.
+
+## Using the package
+
+Check `sha256sum -c SHA256SUMS` in the extracted directory. Use an
+independently trusted release digest to authenticate the download.
+Serve the directory on localhost or HTTPS. The two interfaces share the
+same project format and compiler payload.
+
+### Modular client
+
+Keep the entire `client/` directory available in the app shell. Its
+generated `profile.mjs` pins the pack. The first install fetches from a
+directory URL ending in a slash. Cross-origin serving requires CORS.
+
+```js
+import { installEater, inspectEater, createEaterCompiler } from './client/packs/mos/client.mjs';
+
+if (!(await inspectEater()).complete) {
+  await installEater(new URL('./pack/', import.meta.url));
+}
+const compiler = await createEaterCompiler({ timeoutMs: 60000 });
+try {
+  const { rom, stats } = await compiler.compile({
+    'src/app.c': '#include "inc/calc.h"\nint main(void) { return calc(7); }',
+    'src/calc.c': 'int calc(int n) { return 6 * n; }',
+    'inc/calc.h': 'int calc(int);',
+  }, { opt: '-Os', lto: true });
+  console.log(rom.byteLength, stats); // 32768
+} finally {
+  compiler.dispose();
+}
+```
+
+`removeEater()` removes this client's installation. Compiling after an
+offline reload requires only the app shell and the installed pack.
+
+### Manifest-pinned single-file adapter
+
+An app that downloads all compiler code on demand can use just `pack/`.
+Pin `manifest.json` in the app. Check its byte length and SHA-256 before
+parsing it, then check the `crispllvm-adapter.js` member against that
+manifest before importing it from a Blob URL. Repeat those checks when
+reading the installed adapter offline. This module embeds its own Worker.
+
+```js
+// adapter is the verified module. manifestSha256 is the app's trusted pin.
+const where = { cacheName: 'my-app-mos-v1', manifestSha256, storage: 'indexeddb' };
+const installed = await adapter.inspectPackage(where.cacheName);
+if (!installed.complete || installed.record.manifestSha256 !== manifestSha256) {
+  await adapter.installPackage(packUrl, where);
+}
+const compiler = adapter.createCompiler(where, { limits: { timeLimitMs: 60000 } });
+try {
+  const { rom } = await compiler.compile({ 'hello.c': 'int main(void) { return 42; }' });
+  // Load rom at $8000 on EATER6502, then reset from the ROM vector.
+} finally {
+  compiler.dispose();
+}
+```
+
+Use `adapter.removePackage(where.cacheName)` for removal. A fresh handle
+rejects an installation with a different manifest pin. Use a separate
+cache name for the general-purpose compiler.
+
+### Project contract and limits
+
+- Pass a plain object mapping relative paths to text. Supply 1–16 lowercase
+  `.c` units and optional `.h` headers, up to 64 files. Each file is limited
+  to 64 KiB of UTF-8 and the whole project to 512 KiB. NUL is rejected.
+- Use slash-separated paths up to 192 ASCII characters. Each component
+  starts with a letter, digit or underscore. The remaining characters
+  may also include hyphens and, in filenames only, periods. The project
+  root is on the include path. This freestanding profile provides no
+  installed system headers or hosted C library.
+- All C units are compiled. A root `main.c` links first when present.
+  Other units link in ASCII path order. The project must define `main`
+  somewhere. Choose `-O0`, `-Os` (default) or `-Os` with full LTO.
+- Each handle accepts one compile at a time. Errors reject the promise
+  with a diagnostic. Reuse the handle after a source or link error.
+  Stop via `dispose()`, then create a new handle. A timeout also stops
+  the Worker. A successful result contains a 32 KiB `Uint8Array` with
+  three in-range ROM vectors and per-invocation timing and memory stats.
+  Run user programs with independent simulator limits.
+
+The native oracle is the verified upstream compiler binary. A source-built
+native reference, physical Safari/mobile results and consumer qualification
+are separate checks.

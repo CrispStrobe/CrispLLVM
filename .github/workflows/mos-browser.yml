@@ -1,0 +1,94 @@
+name: MOS browser
+
+on:
+  pull_request:
+    paths: ['packs/mos/**', '.github/workflows/mos-browser.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Preserve an expensive cold build if the fixture changes mid-run.
+concurrency:
+  group: mos-browser-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [a, b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - id: cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: mos-wasm
+          key: mos-wasm-${{ matrix.slot }}-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: packs/mos/build-wasm.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-wasm-tools-${{ matrix.slot }}
+          path: mos-wasm
+          retention-days: 7
+          if-no-files-found: error
+
+  offline:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mos-wasm-tools-a
+          path: mos-wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mos-wasm-tools-b
+          path: repeat
+      - name: Compare both independent toolchains
+        run: |
+          diff -qr mos-wasm repeat
+          mkdir -p .cache
+          (cd mos-wasm && sha256sum *.wasm *.mjs revision.txt notices/*) | tee .cache/mos-tools.sha256
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/mos/*.test.mjs
+      - run: node packs/mos/qualify.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node packs/mos/check-browser.mjs chromium
+      - run: node packs/mos/check-browser.mjs firefox
+      - run: node packs/mos/check-browser.mjs webkit
+      - name: Stage verified outputs outside the hidden cache
+        run: |
+          mkdir mos-reports
+          cp .cache/mos-reference.json .cache/mos-tools.sha256 .cache/mos-browser.json \
+            .cache/mos-browser-firefox.json .cache/mos-browser-webkit.json mos-reports/
+          (cd .cache/mos-candidate && sha256sum -c SHA256SUMS)
+          mv .cache/mos-candidate mos-eater-development
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-eater-browser-comparison
+          path: mos-reports
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-eater-development
+          path: mos-eater-development
+          retention-days: 14
+          if-no-files-found: error

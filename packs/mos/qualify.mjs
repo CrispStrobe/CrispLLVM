@@ -7,6 +7,7 @@ import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { sha256File, verifyFile, verifyGit, loadLock } from '../../scripts/inputs.mjs';
+import { archiveName, flags, linkerArgs, modes, runtimeMembers } from './compiler.mjs';
 import { bootEater } from './eater.mjs';
 
 const lock = loadLock(new URL('./inputs.json', import.meta.url));
@@ -18,8 +19,8 @@ rmSync(reportPath, { force: true });
 const run = (cmd, ...args) => execFileSync(cmd, args, { cwd: work, encoding: 'utf8', timeout: 90_000 }).trim();
 const bin = (name) => join(work, 'llvm-mos/bin', name);
 const fixture = (name) => new URL('./fixture/' + name, import.meta.url);
-const flags = ['--no-default-config', '--target=mos', '-mcpu=mosw65c02', '-ffreestanding',
-  '-ffunction-sections', '-fdata-sections', '-I.'];
+const runtime = resolve('.cache/mos-runtime');
+rmSync(runtime, { force: true, recursive: true });
 
 async function inputs() {
   const archive = join(work, 'oracle.tar.xz');
@@ -106,9 +107,9 @@ try {
   const original = readFileSync(fixture('calc.h'), 'utf8');
   const cases = [];
   let refusals;
-  for (const [opt, lto] of [['-O0', false], ['-Os', false], ['-Os', true]]) {
+  for (const { opt, lto } of modes) {
     const library = sdk.library.map(p => compile(p, '-Os', lto));
-    const archive = lto ? 'libeater-lto.a' : 'libeater.a';
+    const archive = archiveName(lto);
     run(bin('llvm-ar'), 'rcsD', archive, ...library);
     for (const [factor, expected] of [[7, 42], [8, 48]]) {
       writeFileSync(join(work, 'calc.h'), original.replace('FACTOR 7', 'FACTOR ' + factor));
@@ -121,6 +122,10 @@ try {
       const image = join(work, 'eater.bin');
       const result = bootEater(readFileSync(image));
       const entry = { opt, lto, factor, sha256: await sha256File(image), ...map, ...result };
+      // A browser cannot execute a child linker. Verify the explicit invocation
+      // against the driver before using it with the Emscripten LLD.
+      run(bin('ld.lld'), ...linkerArgs(sdk, { opt, lto }, units, 'direct.bin'));
+      assert.equal(await sha256File(join(work, 'direct.bin')), entry.sha256, 'direct LLD disagrees with Clang');
       console.log(JSON.stringify(entry));
       assert.equal(result.vectors.reset, map.reset);
       assert.equal(result.result, expected);
@@ -133,8 +138,13 @@ try {
       if (!refusals) refusals = checkOverflow(args);
     }
   }
+  // Only startup, SDK archives and linker scripts enter the offline test pack.
+  // No fixture object, linked ROM or Linux tool is staged.
+  mkdirSync(runtime);
+  for (const name of runtimeMembers(sdk)) copyFileSync(join(work, name), join(runtime, name));
+  copyFileSync(join(work, 'sdk', sdk.notice), join(runtime, 'SDK-LICENSE'));
   const report = { schema: 'crispllvm-mos-native/1', compiler: version, oracle: oracle.sha256, sdk: sdk.commit,
-    board, cases, refusals, pass: true };
+    board, cases, refusals, directLinkMatches: cases.length, pass: true };
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
 } finally {
   rmSync(work, { recursive: true, force: true });
