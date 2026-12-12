@@ -1,0 +1,100 @@
+name: Verify and publish the Eater pack
+on:
+  pull_request:
+    paths: ['.github/mos-release.json', '.github/workflows/mos-release.yml', 'scripts/mos-release*.mjs']
+  push:
+    branches: [main]
+    paths: ['.github/mos-release.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - name: Verify source ancestry and fetch the named browser artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          request=.github/mos-release.json
+          sha=$(jq -er '.commit | select(test("^[a-f0-9]{40}$"))' "$request")
+          run=$(jq -er '.run | select(type == "number" and . > 0)' "$request")
+          git merge-base --is-ancestor "$sha" HEAD
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/mos-browser.yml" and .conclusion == "success"'
+          gh run download "$run" -n mos-eater-development -D candidate
+          gh run download "$run" -n mos-eater-browser-comparison -D evidence
+      - name: Validate every member, both tool trees and the native and browser results
+        run: |
+          node --test scripts/mos-release.test.mjs
+          node scripts/mos-release.mjs candidate evidence release
+          (cd release && sha256sum -c SHA256SUMS)
+      - id: name
+        run: echo "name=mos-distribution-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: release
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false
+    outputs:
+      artifact: ${{ steps.name.outputs.name }}
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'CrispStrobe/CrispLLVM'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.verify.outputs.artifact }}
+          path: release
+      - name: Publish separately from the general compiler and refresh the mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          request=.github/mos-release.json
+          sha=$(jq -er .commit "$request")
+          tag=$(jq -er '.tag | select(test("^mos-v[0-9]+[.][0-9]+[.][0-9]+$"))' "$request")
+          run=$(jq -er .run "$request")
+          pin=$(jq -er .manifestSha256 "$request")
+          (cd release && sha256sum -c SHA256SUMS)
+          echo "$pin  release/manifest.json" | sha256sum -c -
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha"
+          else
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              tag -a "$tag" "$sha" -m "CrispLLVM Eater W65C02 (qualified run $run)"
+            git push origin "refs/tags/$tag"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release download "$tag" -D published
+            diff -qr release published
+          else
+            gh release create "$tag" release/* --verify-tag --latest=false --title "LLVM-MOS · Eater W65C02 ${tag#mos-v}" \
+              --notes "Separate optional Clang and LLD pack for the W65C02 Eater simulator. [Installation and API](https://github.com/$GITHUB_REPOSITORY/blob/$sha/packs/mos/README.md). [Native and offline browser checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$run). Manifest SHA-256 \`$pin\`."
+          fi
+          gh workflow run pages.yml --ref main
