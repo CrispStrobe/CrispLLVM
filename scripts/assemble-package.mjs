@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundleAdapter } from './bundle-adapter.mjs';
+import { WASI_STDIN } from '../packages/runner/wasi-console.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
@@ -162,7 +163,8 @@ const manifest = {
     'wasm32-wasi-console': {
       profile: 'hosted-c (WASI preview1 console)',
       runtime: 'runtime/wasm32-wasi-console: wasi-libc (dlmalloc, static) + compiler-rt builtins; run with wasi-console.mjs',
-      imports: 'wasi_snapshot_preview1: args/environ, fd_write (stdout/stderr), fd_read (empty stdin), proc_exit, clocks, random; no filesystem',
+      imports: 'wasi_snapshot_preview1: args/environ, fd_write (stdout/stderr), fd_read (buffered stdin), proc_exit, clocks, random; no filesystem',
+      stdin: WASI_STDIN,
       libcxx,
       cxx: 'default for units .cpp/.cc: C++20 without exceptions, RTTI or a C++ standard library (-fno-exceptions -fno-rtti -fno-threadsafe-statics); global constructors/destructors run; operator new/delete over malloc (exhaustion aborts); a pure virtual call traps',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',

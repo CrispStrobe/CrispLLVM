@@ -5,10 +5,11 @@
 //   const run = runWasiInWorker(bytes, { onOutput: (fd, text) => ..., timeoutMs });
 //   const { exitCode, stdout, stderr, truncated } = await run.result;   // or run.stop()
 // Rejections carry code 'stopped' | 'timeout' | 'failed'.
+import { snapshotStdin } from './wasi-console.mjs';
 
 export const WASI_WORKER_MAIN = `self.onmessage = async ({ data }) => {
   try {
-    const r = await runWasiConsole(data.bytes, { args: data.args, env: data.env, stdoutEncoding: data.stdoutEncoding,
+    const r = await runWasiConsole(data.bytes, { args: data.args, env: data.env, stdin: data.stdin, stdoutEncoding: data.stdoutEncoding,
       maxOutputBytes: data.maxOutputBytes, onOutput: (fd, text) => self.postMessage({ type: 'output', fd, text }) });
     self.postMessage({ type: 'exit', result: r });
   } catch (e) {
@@ -16,12 +17,18 @@ export const WASI_WORKER_MAIN = `self.onmessage = async ({ data }) => {
   }
 };`;
 
-export function runWasiInWorker(bytes, { onOutput, timeoutMs = 10000, args = ['program'], env = {}, stdoutEncoding = 'utf-8',
+export function runWasiInWorker(bytes, { onOutput, timeoutMs = 10000, args = ['program'], env = {}, stdin, stdoutEncoding = 'utf-8',
   maxOutputBytes = 1 << 20, workerSource } = {}) {
   if (!bytes || !bytes.byteLength) throw new Error('no artifact: refusing to run');
+  const input = snapshotStdin(stdin);
   // eslint-disable-next-line no-undef
   const source = workerSource || (typeof EMBEDDED_WASI_WORKER_SOURCE === 'string' ? EMBEDDED_WASI_WORKER_SOURCE : null);
   if (!source) throw new Error('runWasiInWorker needs the single-file adapter (or workerSource)');
+  // Transfer only private copies. Preserve byte offsets for subviews and
+  // never detach an ArrayBuffer that the caller may want to run again.
+  const view = ArrayBuffer.isView(bytes)
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  const copy = view.slice();
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   const worker = new Worker(url, { type: 'module' });
   let settle;
@@ -43,7 +50,6 @@ export function runWasiInWorker(bytes, { onOutput, timeoutMs = 10000, args = ['p
     else if (data.type === 'error') fail('failed', data.message);
   };
   worker.onerror = (e) => { e.preventDefault?.(); fail('failed', e.message || 'the run Worker failed'); };
-  const copy = bytes.slice();
-  worker.postMessage({ bytes: copy, args, env, stdoutEncoding, maxOutputBytes }, [copy.buffer]);
+  worker.postMessage({ bytes: copy, args, env, stdin: input, stdoutEncoding, maxOutputBytes }, [copy.buffer, input.buffer]);
   return { result, stop: () => fail('stopped', 'Stopped.') };
 }

@@ -14,6 +14,15 @@ export function verifyReports(dir, manifest, manifestSha256) {
   if (!repro.identical || repro.differing?.length !== 0 || repro.files !== manifest.files.length ||
       repro.manifestSha256 !== manifestSha256) throw new Error('reproducibility.json: missing or mismatched build evidence');
   const node = load('node.json');
+  const stdin = manifest.targets?.['wasm32-wasi-console']?.stdin;
+  const hasStdin = (r) => r?.pass === true && /^[a-f0-9]{64}$/.test(r.sha256) && r.bytes > 0 &&
+    r.checks?.length === 6 && ['utf8', 'binary', 'empty', 'default', 'type', 'limit'].every(
+      name => r.checks.some(c => c.name === name && c.pass === true));
+  if (stdin && (stdin.mode !== 'buffered' || stdin.maxBytes !== (1 << 20) || !hasStdin(node.stdin) ||
+      node.native?.artifacts?.stdin !== node.stdin.sha256 || !node.native?.checks?.some(
+        c => c.pass === true && c.native === node.stdin.sha256 && c.wasmHosted === node.stdin.sha256))) {
+    throw new Error('node.json: missing or different native and hosted stdin evidence');
+  }
   if (manifest.navigation && !hasNavigation(node.navigation)) throw new Error('node.json: missing navigation evidence');
   if (node.pass !== true || node.package !== manifest.version || node.manifestSha256 !== manifestSha256 ||
       !node.native?.checks?.length) throw new Error('node.json: need passing hosted and native checks for this pack');
@@ -35,6 +44,10 @@ export function verifyReports(dir, manifest, manifestSha256) {
     for (const suite of suites) {
       const file = `${suite}-${engine}.json`;
       const report = load(file);
+      if (stdin && suite === 'bundle' && (!hasStdin(report.stdin) || report.stdin.offline !== true ||
+          report.stdin.sha256 !== node.stdin.sha256 || report.stdin.bytes !== node.stdin.bytes)) {
+        throw new Error(`${file}: missing or different offline stdin evidence`);
+      }
       if (manifest.navigation && suite === 'bundle' &&
           (!hasNavigation(report.navigation) || !report.navigation.offline)) {
         throw new Error(`${file}: missing offline navigation evidence`);
