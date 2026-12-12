@@ -1,8 +1,9 @@
 // Cross-tab LLVM-03 regression. Only the two tiny compiler members are synthetic.
-// Playwright supplies their responses, while Chromium owns both storage backends.
+// Playwright supplies their responses, while the browser owns the storage.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chromium } from 'playwright';
+import { parseArgs } from 'node:util';
+import { chromium, firefox, webkit } from 'playwright';
 import { bundleAdapter } from '../../scripts/bundle-adapter.mjs';
 
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -14,8 +15,13 @@ function pack(version) {
 }
 const original = pack('1'), replacement = pack('2');
 const adapter = bundleAdapter();
-const executable = process.argv.indexOf('--executable');
-const browser = await chromium.launch({ executablePath: executable < 0 ? undefined : process.argv[executable + 1] });
+const { values } = parseArgs({ options: {
+  browser: { type: 'string', default: 'chromium' },
+  executable: { type: 'string' },
+} });
+const engines = { chromium, firefox, webkit };
+assert.ok(Object.hasOwn(engines, values.browser), 'unknown browser');
+const browser = await engines[values.browser].launch({ executablePath: values.executable });
 
 async function check(storage) {
   const context = await browser.newContext();
@@ -39,13 +45,15 @@ async function check(storage) {
         const { complete, record, missing } = await api.inspectPackage(name, { storage });
         return { complete, pin: record?.manifestSha256, missing, footprint: await api.storageFootprint({ storage }) };
       };
+      window.removeOther = () => api.removePackage(name + '-other', { storage });
       window.start = action => {
         window.done = null;
         window.controller = new AbortController();
-        const task = action === 'remove' ? api.removePackage(name, { storage }) :
+        const target = action === 'other' ? name + '-other' : name;
+        const task = action === 'remove' ? api.removePackage(target, { storage }) :
           api.installPackage(new URL('/' + action + '/', location.href), {
             storage, signal: controller.signal, manifestSha256: action === 'replacement' ? next : pin,
-            cacheName: action === 'replacement' ? name : undefined,
+            cacheName: ['replacement', 'other'].includes(action) ? target : undefined,
             onProgress({ done, total }) {
               if (action === 'replacement' && done === total) controller.abort();
             },
@@ -76,6 +84,12 @@ async function check(storage) {
       const requested = a.waitForRequest('**/slow/lld.wasm');
       await a.evaluate(() => window.start('slow'));
       await requested;
+      if (action === 'install') {
+        // An unrelated installation on the same backend must not wait for A.
+        await b.evaluate(() => window.start('other'));
+        await expect(b, original.pin);
+        assert.equal(await b.evaluate(() => window.removeOther()), true);
+      }
       await b.evaluate(action => window.start(action), action);
       queued = await b.evaluate(async () => {
         const deadline = performance.now() + 10000;
@@ -106,9 +120,10 @@ async function check(storage) {
     }
   }
   await context.close();
-  console.log('PASS', storage, 'concurrent installs, final-progress abort, queued abort and removal');
+  console.log('PASS', values.browser, storage, 'concurrent installs, independent name, final-progress abort, queued abort and removal');
 }
 
 try {
-  for (const storage of ['indexeddb', 'cache']) await check(storage);
+  await check('indexeddb');
+  if (values.browser !== 'webkit') await check('cache');
 } finally { await browser.close(); }

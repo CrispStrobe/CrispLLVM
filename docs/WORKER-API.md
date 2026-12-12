@@ -98,9 +98,10 @@ the queue covers only callers sharing an adapter instance. Coordinate writes
 in the application on those hosts or when using older adapters.
 
 The [two-tab test](../tests/browser/concurrent-installs.mjs) exercises both
-backends in Chromium. Run `node tests/browser/concurrent-installs.mjs` after
-installing Playwright and Chromium. It uses two small synthetic files and
-the real adapter bundle.
+backends in Chromium and Firefox, and IndexedDB in WebKit. Run
+`node tests/browser/concurrent-installs.mjs --browser chromium` after installing
+Playwright and the selected browser. The test uses two small synthetic files
+and the real adapter bundle.
 
 | `storage` | Layout | Notes |
 | --- | --- | --- |
