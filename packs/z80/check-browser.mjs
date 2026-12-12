@@ -6,6 +6,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { chromium, firefox, webkit } from 'playwright';
+import { watchOfflineRequests } from './offline.mjs';
 import { modes, profiles } from './compiler.mjs';
 import { bootBench } from './bench.mjs';
 import { bootCpm } from './cpm.mjs';
@@ -71,18 +72,13 @@ const serviceWorker = `
     }
   };
 `;
-let serving = true;
-let unexpected = 0;
 const server = createServer(({ url }, res) => {
   const path = url.slice(1);
   const serve = (type, bytes) => res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(bytes);
   if (path === 'shell.js') return serve('text/javascript', serviceWorker);
-  if (!path) return serve('text/html', '<!doctype html><title>Offline Z80 gate</title>');
+  if (!path) return serve('text/html', '<!doctype html><title>Offline Z80 gate</title><link rel="icon" href="data:,">');
   if (sums.has(path) && path.startsWith('client/')) return serve('text/javascript', readFileSync(join(pending, path)));
-  if (path.startsWith('pack/')) {
-    if (!serving) unexpected++;
-    else if (sums.has(path)) return serve('application/octet-stream', readFileSync(join(pending, path)));
-  }
+  if (path.startsWith('pack/') && sums.has(path)) return serve('application/octet-stream', readFileSync(join(pending, path)));
   res.writeHead(404).end();
 });
 const browser = await engines[engine].launch({ executablePath: process.env[engine.toUpperCase() + '_PATH'] });
@@ -103,7 +99,8 @@ try {
       await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
     }
   });
-  serving = false;
+  const attempts = watchOfflineRequests(context, page.url(), shell);
+  await new Promise(resolve => server.close(resolve));
   await context.setOffline(true);
   await page.reload();
   const { results, recovered } = await page.evaluate(async ({ modes, profiles, sources }) => {
@@ -176,7 +173,7 @@ try {
   }, { record, sources, entry: manifest.files.find(f => f.path === 'crispllvm-adapter.js') });
   assert.equal(images.length, 2);
   assert.equal(results.length, 12);
-  assert.equal(unexpected, 0);
+  assert.deepEqual(attempts, [], 'HTTP access outside the offline shell: ' + attempts.join(', '));
   const recovery = bootBench(Uint8Array.from(recovered));
   assert.equal(recovery.result, 54);
   assert.equal(recovery.latch, 54);
@@ -191,12 +188,12 @@ try {
   });
   verifyCandidate(pending, sums);
   const report = { schema: 'crispllvm-z80-browser/1', compiler: manifest.inputs.llvm.commit, board: native.board,
-    engine, browser: browser.version(), record, cases, bundled, recovered: recovery.result, unexpected,
+    engine, browser: browser.version(), record, cases, bundled, recovered: recovery.result, unexpected: attempts.length,
     checksumsSha256: sums.get('SHA256SUMS'), inventorySha256: sums.get('inventory.json'), pass: true };
   renameSync(pending, candidate);
   writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
   console.log(engine, browser.version(), pin, '12 native matches, two bundled matches, recovery', recovery.result);
 } finally {
   await browser.close();
-  server.close();
+  if (server.listening) server.close();
 }

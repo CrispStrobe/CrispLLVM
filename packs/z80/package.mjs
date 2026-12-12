@@ -107,7 +107,7 @@ export function stageCandidate(dir, input = buildInput) {
   for (const p of ['NOTICE', 'LICENSE']) stage(p, read(p));
   for (const p of ['inputs.json', 'README.md']) stage(p, read('packs/z80/' + p));
   const recipes = ['scripts/inputs.mjs', 'scripts/bundle-adapter.mjs', ...['build-inputs.mjs', 'build-wasm.sh',
-    'qualify.mjs', 'check-browser.mjs', 'package.mjs', 'package.json', 'fixture/boot.s', 'fixture/cpm.s',
+    'qualify.mjs', 'check-browser.mjs', 'offline.mjs', 'package.mjs', 'package.json', 'fixture/boot.s', 'fixture/cpm.s',
     'fixture/bench.ld', 'fixture/cpm.ld'].map(p => 'packs/z80/' + p)];
   const inventory = { schema: 'crispllvm-z80-inventory/1', name, version, target, manifestSha256: pin,
     recipe: Object.fromEntries(recipes.map(path => [path, digest(read(path))])),

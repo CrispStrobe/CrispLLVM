@@ -79,8 +79,10 @@ The compiler returns the image bytes and exported symbol addresses.
 The [browser workflow](.github/workflows/z80-browser.yml) builds LLVM-Z80
 independently of the released packages. It compares each browser's output
 with the [native fixtures](packs/z80/README.md#bench-checks) and runs the
-results on the bench and CP/M simulators. Z80 is pending browser qualification
-and has no public download or Brickwright Code tab option yet.
+results on the bench and CP/M simulators. The [release preflight](docs/Z80-RELEASE.md)
+checks the 0.1.0 candidate and its evidence before packaging. Browser
+qualification is pending. No public Z80 download or Brickwright Code tab
+option is available yet.
 
 ## Layout
 

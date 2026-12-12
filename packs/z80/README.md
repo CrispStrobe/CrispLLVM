@@ -7,7 +7,7 @@ The **cpm** profile creates a COM file for the 64 KiB CP/M 2.2 machine.
 Each profile has its own startup, linker script and memory map.
 
 The Linux reference is [qualified](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314).
-The browser package is in development. Use the [browser workflow](../../.github/workflows/z80-browser.yml)
+Version `0.1.0` identifies the browser candidate under test. Use the [browser workflow](../../.github/workflows/z80-browser.yml)
 for the build and comparison results. There is no public Z80 release or
 Brickwright editor route yet. The general compiler and LLVM-MOS install independently.
 
@@ -85,13 +85,19 @@ node packs/z80/check-browser.mjs webkit
 ```
 
 CI compares two independent tool builds. Each browser installs the package
-in IndexedDB, reloads offline, builds six ROMs and six COM files and repeats
+in IndexedDB. The test shuts down its server and reloads offline. It rejects
+HTTP requests outside the cached page and client modules, including attempts
+blocked by the browser. Each engine builds six ROMs and six COM files and repeats
 one build per profile with the single-file adapter. The harness checks sizes,
 digests and symbol addresses against the Linux results. Node runs the emitted
 bytes on the same pinned simulators and compares the observed state and
 cycle counts. The suite also checks diagnostics, memory overflow, a further
 edit to 54, overlapping work, cancellation and removal. The three browser
 reports must agree on the package checksums before CI uploads the artifact.
+The [release preflight](../../docs/Z80-RELEASE.md) reconstructs the package
+and checks the native and browser results together. Its three digests in
+the Actions summary identify the candidate, its full contents and its evidence.
+Publication requires a separate release request.
 
 ## Repeat the Linux reference
 

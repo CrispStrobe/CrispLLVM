@@ -47,8 +47,9 @@ the active document. The companion files used by symbol queries are temporary.
 | Area | Evidence needed |
 | --- | --- |
 | LLVM-10 | [Native ROM and CP/M qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314) passed. Qualify the [development compiler](packs/z80/README.md) in three browsers, verify the two builds and review the inventory before a separate release. |
+| LLVM-10d | [Review the 0.1.0 candidate](docs/Z80-RELEASE.md) after browser qualification. The packaging controls run in CI. Tagging, Pages and Brickwright adoption remain separate. |
 | LLVM-11 | Establish a separate Xtensa pin and select one chip. |
-| LLVM-13 | Ship adapter 0.8.0 in a future general compiler release. Recheck the [navigation binding](https://github.com/CrispStrobe/brickwright/pull/2681) against that pin. |
+| LLVM-13 | Verify [the v0.5.0 pin](https://github.com/CrispStrobe/CrispLLVM/pull/20) before merging [the release request](https://github.com/CrispStrobe/CrispLLVM/pull/21). Recheck the [navigation binding](https://github.com/CrispStrobe/brickwright/pull/2681) against that pin. |
 | LLVM-03 | Collect named Safari, iOS and Android runs with the [manual harness](reports/README.md#llvm-03-device-runs). |
 
 ## Task status
