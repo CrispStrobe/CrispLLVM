@@ -7,14 +7,20 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
 ## Current releases
 
-[v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0) ships adapter 0.8.0 from
-`48205f55395781db45ad6d8fa37dd7f240ba590b`. The [combined main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
-and [tag build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719) both passed. The public
-[manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json)
-SHA-256 is `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
-Use the release hash for installations. CI manifests carry a different version.
-The [Pages run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525) checks the published bytes and
-[three consumer reports](tests/consumers/README.md).
+[v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0) ships buffered
+WASI input and the console host corrections with adapter 0.8.0, from
+`a20c9ed0c9c9f893c6511cc543c2ba888ac7b634`. The [main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188),
+[tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128),
+[fresh public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750)
+and [consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707)
+passed. The first post-deployment general install had a package-fetch failure;
+its cause remains undetermined, with the separate successful replay recorded
+in [HISTORY.md](HISTORY.md). The public [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json)
+SHA-256 is `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
+Use this release hash for installations; the original main build has a distinct
+CI version and pin. The release carries [four consumer reports](tests/consumers/README.md#repeat-a-published-release-run),
+including the separate CrispBASIC INPUT receipt. Editor adoption and named
+Safari/mobile runs remain separate acceptance work.
 
 [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) has its own
 [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json), install location and
@@ -42,7 +48,7 @@ the active document. The companion files used by symbol queries are temporary.
 
 - `gh run list -R CrispStrobe/CrispLLVM --limit 5`
 - `gh release list -R CrispStrobe/CrispLLVM`
-- `curl -sI https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json`
+- `curl -sI https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json`
 
 **Build and test notes**
 
@@ -58,8 +64,8 @@ the active document. The companion files used by symbol queries are temporary.
 | --- | --- |
 | LLVM-10d | [Z80 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654) and mirrored. A local Chromium install from Pages matched four native images offline; the [hosted post-deployment check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49019731022/job/150790555258) also passed. Brickwright adoption remains separate. |
 | LLVM-11 | [ESP32 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248) and [installed from Pages offline](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855). Supplier release and live-install acceptance are complete for the classic ESP32 simulator. Brickwright adoption, hardware and SDK acceptance remain open. |
-| LLVM-12 / LLVM-08b | Qualify and publish a new general package for buffered stdin and the merged WASI host corrections. The released package must pass the capability-selected CrispBASIC INPUT evidence; editor adoption remains separate. |
-| LLVM-13 | Track [Brickwright’s published navigation check](https://github.com/CrispStrobe/brickwright/pull/2693) independently of its production compiler selection. |
+| LLVM-12 / LLVM-08b | [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0), its [fresh public install](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) and [four verified consumer receipts](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707) complete the supplier release for buffered stdin and the WASI host corrections. Editor adoption remains open; consumers must check the manifest stdin capability. |
+| LLVM-13 | Brickwright's [local published-v0.5.0 navigation replay](https://github.com/CrispStrobe/brickwright/blob/94f2dc3ce5d10bddd1f3cdb975ac73a7f642dedf/docs/LLVM-WASM-ROADMAP.md#published-navigation-replay) passed. The [hosted replay](https://github.com/CrispStrobe/brickwright/actions/runs/49083618738/job/150983959287) remains open after a package-download failure (`bits/socket.h: download failed: Failed to fetch`). Production compiler adoption remains separate. |
 | LLVM-03 | Collect named Safari, iOS and Android runs with the [manual harness](reports/README.md#llvm-03-device-runs) and check the pair with the [receipt verifier](reports/README.md#validate-a-receipt-pair). |
 
 ## Task status
@@ -77,57 +83,42 @@ the active document. The companion files used by symbol queries are temporary.
 | LLVM-09 MOS | Released separately as [mos-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) | [Package contract](packs/mos/README.md) and [release verification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48938595856). |
 | LLVM-10 Z80 | Released separately as [z80-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0) | [Archive and manifest pins](README.md#z80-bench-and-cpm-with-llvm-z80-010). Bench ROMs and CP/M commands passed the [native and three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323). Brickwright adoption remains open. |
 | LLVM-11 Xtensa | Released separately as [xtensa-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0); [live mirror verified](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855) | [Classic ESP32 compiler](README.md#classic-esp32-with-llvm-xtensa-010). Two independent tool builds and six native comparisons in each of three browsers passed [stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497). Chromium installed the release and booted six images offline. Editor, hardware and SDK acceptance remain separate. |
-| **LLVM-12** runtimes (slice 1: WASI console C) | slice 1 released in v0.2.0; slice 2 in v0.3.0, slice 3 in v0.4.0 | `wasm32-wasi-console` profile: wasi-libc wasi-sdk-34 built from its locked commit (new Git input kind: commit + tree verified) by the native reference Clang, dlmalloc, static, given our compiler-rt wasm32 builtins (no download); linked as the Clang driver links wasm32-wasip1. `packages/runner/wasi-console.mjs` (also in the adapter bundle): argv/environ, stdout/stderr, empty stdin through v0.5.0, proc_exit, clocks, random; no filesystem; refuses undeclared imports. Fixture: stdio/printf %f/%lld, malloc, qsort, snprintf, sqrt, stderr, exit 42/48. Validated locally (Clang 18, 7/7). setjmp/longjmp over Wasm exception handling (`-mllvm -wasm-enable-sjlj -mexception-handling`, `libsetjmp`), needed by CrispBASIC's error trapping; Clang 18's older sjlj lowering cannot use wasi-libc 34's `libsetjmp`, LLVM ≥ 19 can. **Slice 2, C++ on the WASI console**: `.cpp`/`.cc` units on `wasm32-wasi-console` compile as C++20 with `-fno-exceptions -fno-rtti -fno-threadsafe-statics` and link CrispLLVM's original `libcxxrt-lite.a` (2 KB: operator new/delete over malloc, exhaustion aborts; pure/deleted virtual traps); global constructors/destructors run via crt1-command/`__cxa_atexit`. `tests/wasi-cxx-cases.mjs`: a multi-file fixture (virtual dispatch, templates, lambdas, constexpr, global and local statics, new[]/delete[], a C unit via `extern "C"`) matches the native x86-64 clang++ reference byte for byte, exit 42/48 at -O0/-O2; `throw`, `dynamic_cast`, `<typeinfo>`, `<vector>` are located refusals; a pure virtual call traps (WebAssembly's call_indirect signature check fires before `__cxa_pure_virtual`); colliding object names and C++ on a C-only profile are refused. Validated locally with the CI's LLVM 23 native toolchain and runtime: 11/11. See T5 for the separate libc++ profile. |
-| LLVM-08a CrispLib | v0.5.0 supplier evidence and [strict checks](tests/consumers/README.md#strict-c89-and-shared-vectors) | All 56 strict WASI programs passed on v0.5.0 locally, including fixed-point BMP280. WASI and RV32 each passed 284 vectors before and after the edit. [Hosted v0.4.0 replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48980457614). |
-| LLVM-08b CrispBASIC | v0.5.0 supplier evidence | 1,270 exact matches, one expected runtime refusal, 50 exporter refusals and one input skip. |
-| LLVM-08c CrispLogo | v0.5.0 supplier evidence | 15/15 terminating cases matched the native route. The native loop timeout and graphical turtle callbacks remain outside this comparison. |
+| **LLVM-12** runtimes (slice 1: WASI console C) | slice 1 released in v0.2.0; slice 2 in v0.3.0, slice 3 in v0.4.0; buffered input and host corrections in v0.6.0 | `wasm32-wasi-console` profile: wasi-libc wasi-sdk-34 built from its locked commit (new Git input kind: commit + tree verified) by the native reference Clang, dlmalloc, static, given our compiler-rt wasm32 builtins (no download); linked as the Clang driver links wasm32-wasip1. `packages/runner/wasi-console.mjs` (also in the adapter bundle): argv/environ, stdout/stderr, buffered stdin from v0.6.0 (empty through v0.5.0), proc_exit, clocks, random; no filesystem; refuses undeclared imports. Fixture: stdio/printf %f/%lld, malloc, qsort, snprintf, sqrt, stderr, exit 42/48. Validated locally (Clang 18, 7/7). setjmp/longjmp over Wasm exception handling (`-mllvm -wasm-enable-sjlj -mexception-handling`, `libsetjmp`), needed by CrispBASIC's error trapping; Clang 18's older sjlj lowering cannot use wasi-libc 34's `libsetjmp`, LLVM ≥ 19 can. **Slice 2, C++ on the WASI console**: `.cpp`/`.cc` units on `wasm32-wasi-console` compile as C++20 with `-fno-exceptions -fno-rtti -fno-threadsafe-statics` and link CrispLLVM's original `libcxxrt-lite.a` (2 KB: operator new/delete over malloc, exhaustion aborts; pure/deleted virtual traps); global constructors/destructors run via crt1-command/`__cxa_atexit`. `tests/wasi-cxx-cases.mjs`: a multi-file fixture (virtual dispatch, templates, lambdas, constexpr, global and local statics, new[]/delete[], a C unit via `extern "C"`) matches the native x86-64 clang++ reference byte for byte, exit 42/48 at -O0/-O2; `throw`, `dynamic_cast`, `<typeinfo>`, `<vector>` are located refusals; a pure virtual call traps (WebAssembly's call_indirect signature check fires before `__cxa_pure_virtual`); colliding object names and C++ on a C-only profile are refused. Validated locally with the CI's LLVM 23 native toolchain and runtime: 11/11. See T5 for the separate libc++ profile. |
+| LLVM-08a CrispLib | v0.6.0 supplier evidence and [tagged strict receipt](reports/crisplib-0.6.0-strict.json) | The [v0.6.0 tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) passed 56 strict C89 WASI programs, including fixed-point BMP280, and 284 shared vectors on WASI and RV32 before and after the header edit (exit 42/48), with located error controls. This receipt is separate from the 47-program default release report. |
+| LLVM-08b CrispBASIC | v0.6.0 supplier evidence, including [INPUT](tests/consumers/README.md#crispbasic-input) | Historical comparison: 1,270 exact matches, one expected runtime refusal, 50 exporter refusals and one input skip. A separate required receipt covers that input fixture, edited input/source, early EOF and the exporter diagnostic. |
+| LLVM-08c CrispLogo | v0.6.0 supplier evidence | 15/15 terminating cases matched the native route. The native loop timeout and graphical turtle callbacks remain outside this comparison. |
 | **LLVM-13** language service (supplier half) | syntax and completion in v0.3.0, signature help in v0.4.0, navigation in v0.5.0 | No separate clangd pack: the request field `operation` (`check` = `-fsyntax-only` diagnostics; `complete` = Clang's own `-code-completion-at` with macros) runs the pack's Clang with the target's real flags, include directories and runtime headers; results carry the source-state digest so stale ones can be dropped. `tests/analyze-cases.mjs` (in node-qualify): struct members, header functions with signatures and parameters, header macros, `riscv32-console` offering its runtime's `bw_puts`/`bw_putc`, wasi-libc's `snprintf` versus a located missing `<stdio.h>` on the freestanding profile, located `check` errors and a clean check, the offered call building for real, a new digest after a header edit, an out-of-unit position refused — 10/10 on the v0.2.0 candidate's hosted compiler. Measured in Node (warm, median of 5, wasi with stdio/stdlib/string): complete 148 ms, check 112 ms, build 218 ms; peak Wasm memory 147 MiB in all three (the same Clang instance). Signature help includes the active parameter and range. See the navigation and consumer work above. |
 | **LLVM-14** debug info (supplier half) | merged, STM32 in v0.3.0, RV32 in v0.4.0 | Request `debug: true` (only targets declaring `debugInfo`; others refuse): `-g -fdebug-compilation-dir=/src`. First target `stm32f103-console` at -O0, bound to LabWired's own DWARF debugger (`source_line_to_pc`, breakpoints, `frame_variables`, `step_source_line`). Qualification: `fixtures/stm32/debug.c` binds `debug.c:10`, stops per iteration with `total`/`i` 0/1, 1/2, 5/3, 14/4, steps into `square()` with `x = 4`; the native -g build (runtime/resource dirs mapped) must be byte-identical including DWARF. Validated locally (Clang 18 + LabWired) 14/14. The earlier single-frame observation did not reproduce with the locked tools. Read the callee after its prologue on line 4. The `square(i + 10)` control checks distinct values for callee `x = 14` and caller `i = 4`, `total = 434`. |
 
-## LLVM-12 and LLVM-08b · Buffered input in development
+## LLVM-12 and LLVM-08b · Buffered input released in v0.6.0
 
-The v0.6.0 release request selects `a20c9ed0c9c9f893c6511cc543c2ba888ac7b634`
-and [successful main build 49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188).
-Its downloaded two-build, native and three-browser reports pass the release
-verifier; the actual CrispBASIC INPUT receipt passes its four-journey verifier.
-The candidate manifest SHA-256 is
-`0147722f74c19772ea1b8107b0fe9e586e61ef6c2907850ff0c4d30e7485c80e`.
-Changing only its package version projects the v0.6.0 manifest SHA-256
-`1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
-The tag build, publication, live mirror check and four attached release
-consumer receipts must pass before this release is complete.
+The [WASI runner](docs/WORKER-API.md#buffered-standard-input) reads a fixed
+buffer per run. Check the verified manifest's `stdin` capability before using
+this option: adapter 0.8.0 is shared with v0.5.0, whose runner starts at EOF.
+Live terminal input and filesystem access remain outside scope.
 
-The [WASI runner](docs/WORKER-API.md#buffered-standard-input) can read a
-fixed buffer per run. The previous release results above still describe
-empty stdin. Check the verified pack’s `stdin` capability before using
-this option. The compiler protocol and the shared MOS and Z80 sources are
-unchanged. Live terminal input and filesystem access remain outside scope.
+[Release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) requires identical native and hosted
+Wasm for the [vectored read program](tests/wasi-input-cases.mjs), then all six
+input cases offline in Chromium, Firefox and WebKit. The [fresh public Pages check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750)
+repeats those cases after installing the published package and reloading
+offline, alongside navigation, libc++, signature help and RV32 debug checks.
+The [original public receipt](reports/pages-0.6.0-chromium.json) records zero
+unexpected HTTP requests. Inventory and worker identity come from the exact
+reviewed manifest rather than fixed sizes for earlier package versions.
 
-[PR qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48982226125) covers a [vectored read program](tests/wasi-input-cases.mjs)
-in Node and the bundled Chromium, Firefox and WebKit Workers. The
-[CrispBASIC probe](tests/consumers/README.md#crispbasic-input) covers the
-previously skipped program, edited input, edited source, premature EOF
-and an exporter diagnostic. Release qualification requires identical
-native and hosted Wasm plus all three browser reports for any package
-advertising this capability. Publication and editor adoption are pending.
+The released host counts captured output in guest bytes across both streams,
+validates write/random memory ranges, chunks large random requests and refuses
+inherited or non-function imports. The [console contract](docs/WORKER-API.md#console-output-limits)
+and [36 real-Wasm regressions](tests/wasi-host.mjs) cover these corrections in
+the source host and generated general adapter.
 
-The development WASI host now counts captured output in guest bytes across
-both streams, validates write/random memory ranges, chunks large random
-requests and refuses inherited or non-function imports. The
-[console contract](docs/WORKER-API.md#console-output-limits) and
-[36 real-Wasm regressions](tests/wasi-host.mjs) cover these corrections in
-the source host and generated general adapter. [Hosted package qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034970856)
-passed in Node/native and all three browser engines. General release
-publication remains pending; the standalone ESP32 adapter is unchanged.
-
-The [release evidence workflow](.github/workflows/consumer-evidence.yml) now
-uses the verified manifest to require `crispbasic-input.json` alongside the
-three historical consumer reports. It validates the four recorded input
-journeys, exporter diagnostic and package/source identities before completion
-or attachment, including resumed uploads. Local validation replayed the actual
-INPUT package and all three historical release cohorts. [Hosted integration](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812886)
-and the [published-consumer replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812850)
-passed. The next general release remains a separate acceptance step.
+The [four attached consumer reports](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
+include the historical cohorts and [CrispBASIC INPUT](tests/consumers/README.md#crispbasic-input).
+The separate input receipt validates four exact journeys and a located
+exporter diagnostic against the release manifest and pinned consumer source.
+Historical comparison reports keep their input skip. Publication and live
+installation are complete; editor adoption remains open. See [HISTORY.md](HISTORY.md)
+for the candidate pins, original receipts and release evidence.
 
 ## WASI libc++ profile in v0.4.0
 
