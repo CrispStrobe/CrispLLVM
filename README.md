@@ -178,6 +178,12 @@ The [verification instructions](tests/consumers/README.md#crispbasic-input)
 describe the checks and resumable publication. A general release containing
 buffered input is still pending.
 
+The development console host also enforces a shared byte limit for stdout
+and stderr, rejects undeclared imports, and supports large random-byte
+requests. See [console output limits](docs/WORKER-API.md#console-output-limits)
+for truncation and UTF-8 behavior. These corrections require a new qualified
+general release before applications can consume them from a published pack.
+
 ## Check a download
 
 Download the [v0.5.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)

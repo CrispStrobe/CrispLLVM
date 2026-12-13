@@ -3,6 +3,23 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — WASI console host boundaries
+
+- Corrected three reproduced host defects: UTF-8 output was counted as
+  JavaScript characters, inherited property names passed the import gate,
+  and random requests above WebCrypto's per-call limit threw. Capture now
+  preserves a bounded byte prefix across both output streams, the import
+  gate requires declared functions, and random filling uses bounded chunks.
+- Invalid `fd_write` and `random_get` memory ranges return WASI `FAULT`;
+  invalid output limits reject. Final decoded text is also delivered to
+  the output callback, including an incomplete UTF-8 prefix at termination.
+- Thirty-six small real-Wasm regressions passed against the source host
+  and freshly bundled general adapter. The general unit suite, input-lock
+  lint and whitespace checks passed. The standalone ESP32 adapter's digest
+  is unchanged by the patch. [Hosted qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034970856)
+  passed, including Node/native and all three browser engines. General
+  release publication remains pending.
+
 ## 2026-12-12 — Buffered-input release evidence
 
 - The LLVM-08 release workflow derives required receipts from the verified
@@ -19,8 +36,9 @@ report).
   with the pinned exporter passed four INPUT runs and the source diagnostic.
   Its receipt matched the retained report byte for byte. The memory-constrained
   local replay used Node 24.24.0 with `--liftoff-only`; compiler and package
-  bytes were unchanged. Hosted integration and general release publication
-  are still pending.
+  bytes were unchanged. [Hosted integration](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812886)
+  and the [published-consumer replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812850)
+  passed. General release publication remains pending.
 
 ## 2026-12-12 — Classic ESP32 release controls
 
