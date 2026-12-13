@@ -3,6 +3,41 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — Development atomic storage activation
+
+- Cache Storage previously deleted an active compiler before copying its
+  replacement from staging. A failed copy or final record write could therefore
+  erase a working installation. Current source writes a separate generation in
+  the same cache and activates it with one record write. New readers accept the
+  previous flat layout; a successful reinstall migrates it. Public installation
+  records retain their existing fields.
+- Failed staging or activation preserves the previous installation. Failures
+  collecting retired data after activation keep the new installation active,
+  with cleanup retried by the next writer. Rollback preserves the original
+  error even when cleanup fails. IndexedDB now waits for request and transaction
+  settlement and closes connections on failure paths. Reinstallation repairs
+  damaged cache records without discarding unknown old data before activation;
+  genuine storage read errors still propagate.
+- The [Node storage controls](tests/consumers/install-storage.test.mjs) cover
+  write failures, first-install rollback, cleanup failures, legacy migration,
+  damaged-record recovery and cancellation during activation. The [browser controls](tests/browser/install-storage.mjs)
+  inject native IndexedDB transaction failures and Cache Storage write failures
+  against the generated adapter, verify exact retained member bytes, and check
+  recovery and removal. Local Chromium passed both backends, including the
+  existing [two-tab concurrency checks](tests/browser/concurrent-installs.mjs).
+  The new storage suite is required by the general browser CI matrix.
+- MOS qualification now follows its shared core, bundler, input lock, npm
+  dependencies and notice files. This closes a trigger gap that previously
+  skipped MOS when its embedded installer changed. Z80 and ESP32 already
+  qualify shared core changes. All three optional browser workflows now also
+  run on `main` when their compiler build inputs or workflow change, populating
+  both independent cache slots for later PRs. Shared adapter-only changes keep
+  their PR qualification without adding another main build. This addresses
+  repeated cold builds caused by caches confined to earlier PR merge refs.
+- These are source improvements awaiting a later qualified package release.
+  General v0.6.1 and optional MOS/Z80/Xtensa 0.1.0 archives and manifest pins
+  retain their original bytes.
+
 ## 2026-12-13 — v0.6.1 reliability release and live installation
 
 - [Release request #46](https://github.com/CrispStrobe/CrispLLVM/pull/46)

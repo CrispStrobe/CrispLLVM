@@ -27,11 +27,13 @@ function fixture(t) {
   globalThis.caches = {
     has: async n => stores.has(n),
     delete: async n => stores.delete(n),
+    keys: async () => [...stores.keys()],
     open: async n => {
       if (!stores.has(n)) stores.set(n, new Map());
       const entries = stores.get(n);
       return {
         put: async (key, response) => { entries.set(key, response.clone()); },
+        delete: async key => entries.delete(key),
         match: async key => entries.get(key)?.clone(),
         keys: async () => [...entries.keys()],
       };

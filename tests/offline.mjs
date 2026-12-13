@@ -31,7 +31,9 @@ async function estimate() {
 async function memberStore(storage, name) {
   if (storage === 'cache') {
     const cache = await caches.open(name);
-    const key = (p) => new URL(p, KEY_ORIGIN).href;
+    const active = await (await cache.match(new URL('.crispllvm-installed.json', KEY_ORIGIN).href)).json();
+    const prefix = active.generation ? `.crispllvm-generations/${active.generation}/` : '';
+    const key = (p) => new URL(prefix + p, KEY_ORIGIN).href;
     return {
       read: async (p) => { const r = await cache.match(key(p)); return r ? new Uint8Array(await r.arrayBuffer()) : null; },
       write: (p, b) => cache.put(key(p), new Response(b)),

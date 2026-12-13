@@ -45,6 +45,14 @@ For browser checks, install the chosen Playwright browser. The
 [device harness](../reports/README.md#llvm-03-device-runs) also works without
 Playwright and with an extracted release pack.
 
+Optional MOS, Z80 and Xtensa compiler workflows keep two independent toolchain
+cache slots. They refresh caches on `main` when a compiler build input or the
+family's browser workflow changes, so later PRs can reuse those tools while
+rebuilding and qualifying the current adapter and runtime. Shared adapter-only
+changes still run the full relevant PR qualification. A cache miss or eviction
+rebuilds the affected toolchain; both slots must still compare identically and
+pass the native and browser checks.
+
 ## Repository layout
 
 | Path | Purpose |

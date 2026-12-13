@@ -2,7 +2,29 @@ name: MOS browser
 
 on:
   pull_request:
-    paths: ['packs/mos/**', '.github/workflows/mos-browser.yml']
+    # The MOS adapter embeds the shared core and the package recipe reads the
+    # shared lock, bundler and notices. Qualify changes to those inputs too.
+    paths:
+      - 'packs/mos/**'
+      - '.github/workflows/mos-browser.yml'
+      - 'packages/core/**'
+      - 'scripts/bundle-adapter.mjs'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'NOTICE'
+  # Main-scoped tool caches can be restored by later PRs. Refresh them only
+  # when compiler build inputs or this workflow change.
+  push:
+    branches: [main]
+    paths:
+      - 'packs/mos/build-*'
+      - 'packs/mos/inputs.json'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - '.github/workflows/mos-browser.yml'
   workflow_dispatch:
 
 permissions:

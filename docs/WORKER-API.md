@@ -149,6 +149,20 @@ receives `{ file, done, total, bytes, totalBytes }`. A cancellation through the
 last progress callback discards the staged members and preserves the previous
 installation. Activation itself runs to completion.
 
+**Unreleased storage correction:** current source writes each replacement into
+an inactive generation on both backends. A failed member or activation-record
+write preserves the previous installation. The installation becomes active
+through one record write, without copying its members again. If collecting
+retired data fails after activation, the successful installation remains active;
+the next install retries that cleanup, and `removePackage` removes the entire
+installation. Rollback cleanup can also fail, in which case the caller still
+receives the original error and the next writer collects the inactive data.
+Readers reject a damaged installation record; reinstalling can repair it while
+preserving all previous entries until the new generation activates. Storage
+read failures still propagate to the caller.
+These corrections are not included in general v0.6.1 or the optional 0.1.0
+releases.
+
 The general v0.6.1 installer retries a failed manifest or member download at most
 twice (150 ms, then 300 ms). This covers rejected fetches, failed response-body
 reads and HTTP 408, 500, 502, 503 or 504. Other HTTP statuses, manifest-pin
@@ -186,10 +200,32 @@ backends in Chromium and Firefox, and IndexedDB in WebKit. Run
 Playwright and the selected browser. The test uses two small synthetic files
 and the real adapter bundle.
 
+The [storage-failure test](../tests/browser/install-storage.mjs) injects failing
+Cache Storage writes and real IndexedDB transaction errors, using the same
+browser/backend matrix. It checks retained package bytes, failed activation,
+post-activation cleanup, recovery and legacy-cache upgrades. Run
+`node tests/browser/install-storage.mjs --browser chromium` to repeat it.
+
 | `storage` | Layout | Notes |
 | --- | --- | --- |
 | `'indexeddb'` (default) | database `<name>`, store `entries`: `active` → `{ generation, record }`; `<generation>:<path>` → bytes | A new generation is written beside the active one and activated by one small write; old generations are then deleted. Qualified in Chromium, Firefox and WebKit. |
-| `'cache'` | Cache Storage `<name>`: `https://crispllvm.pack/<path>`, record at `.crispllvm-installed.json`, staging `<name>.staging` | Playwright's Linux WebKit drops Cache Storage entries across navigations, so this backend is not qualified there. A consumer whose service worker purges unknown caches must retain `<name>`. |
+| `'cache'` (current source) | Cache Storage `<name>`: members at `https://crispllvm.pack/.crispllvm-generations/<generation>/<path>`; `{ generation, record }` at `https://crispllvm.pack/.crispllvm-installed.json` | Activation replaces only the record. A consumer whose service worker purges unknown caches must retain `<name>`. Playwright's Linux WebKit drops Cache Storage entries across navigations, so this backend is not qualified there. |
+
+Released Cache Storage adapters through general v0.6.1 and optional 0.1.0 use
+root member paths, a flat installation record and `<name>.staging`. Current
+source can read those installations and upgrades their layout only after a
+successful replacement. Older adapters cannot read the new generation layout.
+Use the matching adapter for installation and compiler loading; when reverting
+to an older adapter with a custom cache name, remove and reinstall that cache.
+Public `installRecord` and `inspectPackage().record` results keep their existing
+shape.
+
+Writer locks do not reserve a generation for readers. Finish an in-progress
+compiler load (await `compiler.capabilities()`) and close manual
+`installationReader` handles before replacing or removing that same
+installation. A reader racing those operations can report missing members;
+the loader still checks every digest. Default manifest-derived names keep
+different package versions in separate installations.
 
 The Worker reads every member at start-up and closes its storage connection
 before it reports ready, so terminating Workers never holds an installation open;

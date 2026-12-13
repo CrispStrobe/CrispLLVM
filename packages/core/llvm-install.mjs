@@ -14,10 +14,13 @@
 //       '<generation>:<path>' -> Uint8Array (manifest.json included)
 //     A new generation is written beside the active one and activated by one
 //     small write; older generations are then deleted.
-//   'cache' — Cache Storage <name>: members at https://crispllvm.pack/<path>,
-//     record at https://crispllvm.pack/.crispllvm-installed.json, staging in
-//     <name>.staging. Playwright's Linux WebKit drops Cache Storage entries across
-//     navigations, which is why IndexedDB is the default.
+//   'cache' — Cache Storage <name>: record { generation, record } at
+//     https://crispllvm.pack/.crispllvm-installed.json; members below
+//     https://crispllvm.pack/.crispllvm-generations/<generation>/.
+//     Replacing the record activates the verified generation without copying it.
+//     Legacy installations with a flat record and root member paths remain readable.
+//     Playwright's Linux WebKit drops Cache Storage entries across navigations,
+//     which is why IndexedDB is the default.
 // The installation name is options.cacheName, or crispllvm-pack-<manifest sha256>.
 import { sha256Hex } from './llvm-core.mjs';
 import { PackageError } from './package-loader.mjs';
@@ -25,7 +28,9 @@ import { PackageError } from './package-loader.mjs';
 const PREFIX = 'crispllvm-pack-';
 const KEY_ORIGIN = 'https://crispllvm.pack/';
 const RECORD = '.crispllvm-installed.json';
+const GENERATIONS = '.crispllvm-generations/';
 const keyFor = (path) => new URL(path, KEY_ORIGIN).href;
+const randomGeneration = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 export const DEFAULT_STORAGE = 'indexeddb';
 
 export function cacheNameFor(manifestSha256) {
@@ -34,32 +39,95 @@ export function cacheNameFor(manifestSha256) {
 
 // ---- Cache Storage backend -------------------------------------------------
 
+const generationPrefix = (generation) => keyFor(`${GENERATIONS}${generation}/`);
+function memberKey(path, generation) {
+  if (!generation) return keyFor(path); // published flat Cache Storage layout
+  const prefix = generationPrefix(generation);
+  const key = new URL(path, prefix).href;
+  if (!key.startsWith(prefix)) throw new PackageError(`${path}: member escapes its installation generation`, path);
+  return key;
+}
+class CacheRecordError extends PackageError {
+  constructor() { super('invalid Cache Storage installation record', RECORD); }
+}
+function validInstallRecord(record) {
+  return record && typeof record === 'object' && !Array.isArray(record) &&
+    typeof record.manifestSha256 === 'string' && /^[0-9a-f]{64}$/.test(record.manifestSha256);
+}
+async function cacheActive(cache) {
+  const response = await cache.match(keyFor(RECORD));
+  if (!response) return null;
+  // Storage/body read errors are not malformed metadata and must propagate.
+  const text = await response.text();
+  let saved;
+  try { saved = JSON.parse(text); }
+  catch (error) {
+    if (error instanceof SyntaxError) throw new CacheRecordError();
+    throw error;
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new CacheRecordError();
+  if (!Object.hasOwn(saved, 'generation')) {
+    if (!validInstallRecord(saved)) throw new CacheRecordError();
+    return { generation: null, record: saved };
+  }
+  if (typeof saved.generation !== 'string' || !/^[0-9a-f]{16}$/.test(saved.generation) ||
+      !validInstallRecord(saved.record)) {
+    throw new CacheRecordError();
+  }
+  return saved;
+}
+async function deleteCacheKeys(cache, keep) {
+  for (const request of await cache.keys()) {
+    if (!keep(typeof request === 'string' ? request : request.url)) await cache.delete(request);
+  }
+}
+
 const cacheBackend = {
   async begin(name) {
-    const stagingName = `${name}.staging`;
-    await caches.delete(stagingName);
-    const staging = await caches.open(stagingName);
+    await caches.delete(`${name}.staging`); // abandoned staging from the flat layout
+    const cache = await caches.open(name);
+    let active = null, damagedRecord = false;
+    try { active = await cacheActive(cache); }
+    catch (error) {
+      if (!(error instanceof CacheRecordError)) throw error;
+      damagedRecord = true;
+    }
+    // Collect only inactive data. Legacy root members stay live until activation.
+    // When the record is damaged, its active generation is unknown: preserve all
+    // previous bytes until the replacement commits, including on failed repair.
+    if (!damagedRecord) {
+      await deleteCacheKeys(cache, (key) => key === keyFor(RECORD) || (active &&
+        (active.generation ? key.startsWith(generationPrefix(active.generation)) : !key.startsWith(keyFor(GENERATIONS)))));
+    }
+    const generation = randomGeneration();
+    const prefix = generationPrefix(generation);
+    let activated = false;
     return {
-      put: (path, bytes) => staging.put(keyFor(path), new Response(bytes)),
+      put: (path, bytes) => cache.put(memberKey(path, generation), new Response(bytes)),
       async commit(record) {
-        await caches.delete(name);
-        const finalCache = await caches.open(name);
-        for (const req of await staging.keys()) await finalCache.put(req, await staging.match(req));
-        await caches.delete(stagingName);
-        await finalCache.put(keyFor(RECORD), new Response(JSON.stringify(record)));
+        // A failed put leaves the previous record and all its members untouched.
+        await cache.put(keyFor(RECORD), new Response(JSON.stringify({ generation, record })));
+        activated = true;
+        // Activation has committed. Collection failure must not roll it back or
+        // report that a working installation failed; the next writer retries it.
+        try { await deleteCacheKeys(cache, (key) => key === keyFor(RECORD) || key.startsWith(prefix)); } catch {}
       },
-      abort: () => caches.delete(stagingName),
+      async abort() {
+        if (activated) return;
+        if (!active && !damagedRecord) await caches.delete(name);
+        else await deleteCacheKeys(cache, (key) => !key.startsWith(prefix));
+      },
     };
   },
   async open(name) {
     if (!(await caches.has(name))) return null;
     const cache = await caches.open(name);
-    const res = await cache.match(keyFor(RECORD));
-    if (!res) return null;
+    const active = await cacheActive(cache);
+    if (!active) return null;
     return {
-      record: await res.json(),
+      record: active.record,
       async read(path) {
-        const r = await cache.match(keyFor(path));
+        const r = await cache.match(memberKey(path, active.generation));
         return r ? new Uint8Array(await r.arrayBuffer()) : null;
       },
       close() {},
@@ -101,21 +169,32 @@ async function withStore(db, mode, fn) {
   const tx = db.transaction(STORE, mode);
   const done = new Promise((resolve, reject) => {
     tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('transaction aborted'));
   });
-  const value = await fn(tx.objectStore(STORE));
-  await done;
-  return value;
+  const operation = (async () => {
+    try { return await fn(tx.objectStore(STORE)); }
+    catch (error) {
+      try { tx.abort(); } catch {} // it may already have aborted
+      throw error;
+    }
+  })();
+  // A failed request also rejects the transaction. Observe both and wait for
+  // settlement before closing the connection or starting rollback work.
+  const [result, completion] = await Promise.allSettled([operation, done]);
+  if (result.status === 'rejected') throw result.reason;
+  if (completion.status === 'rejected') throw completion.reason;
+  return result.value;
 }
 async function deleteKeys(db, keep) {
   await withStore(db, 'readwrite', (store) => new Promise((resolve, reject) => {
     const cursor = store.openKeyCursor();
     cursor.onsuccess = () => {
-      const c = cursor.result;
-      if (!c) { resolve(); return; }
-      if (!keep(String(c.key))) store.delete(c.key);
-      c.continue();
+      try {
+        const c = cursor.result;
+        if (!c) { resolve(); return; }
+        if (!keep(String(c.key))) store.delete(c.key);
+        c.continue();
+      } catch (error) { reject(error); }
     };
     cursor.onerror = () => reject(cursor.error);
   }));
@@ -124,32 +203,37 @@ async function databaseExists(name) {
   if (typeof indexedDB.databases === 'function') return (await indexedDB.databases()).some((d) => d.name === name);
   return true; // engines without databases(): open() creates an empty one, which reads as "not installed"
 }
-const randomGeneration = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
-
 const indexedDbBackend = {
   async begin(name) {
     const db = await openDb(name);
     const generation = randomGeneration();
-    const active = await withStore(db, 'readonly', (s) => request(s.get('active')));
-    // Leftovers of an interrupted earlier install are not the active generation.
-    await deleteKeys(db, (k) => k === 'active' || (active && k.startsWith(`${active.generation}:`)));
+    try {
+      const active = await withStore(db, 'readonly', (s) => request(s.get('active')));
+      // Leftovers of an interrupted earlier install are not the active generation.
+      await deleteKeys(db, (k) => k === 'active' || (active && k.startsWith(`${active.generation}:`)));
+    } catch (error) { db.close(); throw error; }
+    let activated = false;
     return {
       put: (path, bytes) => withStore(db, 'readwrite', (s) => request(s.put(bytes, `${generation}:${path}`))),
       async commit(record) {
         await withStore(db, 'readwrite', (s) => request(s.put({ generation, record }, 'active')));
-        await deleteKeys(db, (k) => k === 'active' || k.startsWith(`${generation}:`));
-        db.close();
+        activated = true;
+        try { await deleteKeys(db, (k) => k === 'active' || k.startsWith(`${generation}:`)); }
+        catch {} // a later writer retries collection of the retired generation
+        finally { db.close(); }
       },
       async abort() {
-        await deleteKeys(db, (k) => !k.startsWith(`${generation}:`));
-        db.close();
+        try { if (!activated) await deleteKeys(db, (k) => !k.startsWith(`${generation}:`)); }
+        finally { db.close(); }
       },
     };
   },
   async open(name) {
     if (!(await databaseExists(name))) return null;
     const db = await openDb(name);
-    const active = await withStore(db, 'readonly', (s) => request(s.get('active')));
+    let active;
+    try { active = await withStore(db, 'readonly', (s) => request(s.get('active'))); }
+    catch (error) { db.close(); throw error; }
     if (!active) { db.close(); return null; }
     return {
       record: active.record,
@@ -183,8 +267,8 @@ const indexedDbBackend = {
     const out = [];
     for (const name of await this.names()) {
       const db = await openDb(name);
-      out.push({ name, entries: await withStore(db, 'readonly', (s) => request(s.count())) });
-      db.close();
+      try { out.push({ name, entries: await withStore(db, 'readonly', (s) => request(s.count())) }); }
+      finally { db.close(); }
     }
     return out;
   },
@@ -312,15 +396,18 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
         signal?.throwIfAborted();
         await staged.put('manifest.json', manifestBytes);
         signal?.throwIfAborted();
+        // Cancellation stops before activation. Once the record write starts,
+        // finish commit/collection even if the caller aborts in the meantime.
+        const next = { cacheName, storage: storage || DEFAULT_STORAGE, manifestSha256, name: manifest.name, version: manifest.version,
+          files: manifest.files.length, installedBytes, installedAt: new Date().toISOString(), source: base };
+        await staged.commit(next);
+        return next;
       } catch (e) {
-        await staged.abort();
+        // Cleanup can itself fail (for example after a storage device error).
+        // Keep the original failure; begin() collects the abandoned generation.
+        try { await staged.abort(); } catch {}
         throw e;
       }
-      // Once activation starts, aborting could delete the newly active generation.
-      const next = { cacheName, storage: storage || DEFAULT_STORAGE, manifestSha256, name: manifest.name, version: manifest.version,
-        files: manifest.files.length, installedBytes, installedAt: new Date().toISOString(), source: base };
-      await staged.commit(next);
-      return next;
     });
     await new Promise((r) => setTimeout(r, 50)); // let the last resource entries arrive
     return { ...record, installMs: performance.now() - t0, downloadRetries, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
