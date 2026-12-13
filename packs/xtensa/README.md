@@ -133,7 +133,8 @@ hashes and require byte-identical ELFs across the three browsers.
 
 Use the [0.1.0 mirror](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json)
 or serve an extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz)
-over HTTPS or localhost. See the [archive checksum and extraction commands](../../README.md#classic-esp32-with-llvm-xtensa-010).
+over HTTPS or localhost. Verify the [archive checksum](../../docs/BUILD.md#published-archives)
+before extracting it into an empty directory.
 The 15 payload files total 69,820,875 bytes, excluding the manifest.
 
 Set the package URL and reviewed manifest pin:

@@ -4,6 +4,8 @@
 
 CrispLLVM is designed for browser IDEs, educational tools, retrocomputing and embedded-system simulators. [Brickwright](https://github.com/CrispStrobe/brickwright) is its first editor integration.
 
+[Try it in an editor](#try-it-in-an-editor) · [Add it to a web app](#use-crispllvm-in-your-own-web-app) · [Download packages](#downloads-and-offline-installation) · [Build from source](docs/BUILD.md)
+
 ## Choose a compiler
 
 The general compiler covers five targets in one installation. The other three compiler families are optional, independently installed packages; you do not need to download all of them.
@@ -38,13 +40,13 @@ Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus th
 
 <a id="v060"></a>
 
-The current general release is **v0.6.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz). The installed payload is about 99.3 MiB. You only need a modern browser on HTTPS or localhost.
+The current general release is **v0.6.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz). The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
 
 Every release contains a self-contained JavaScript module, `crispllvm-adapter.js`. It includes the Worker code; there is no npm runtime dependency or need to build LLVM yourself. Pin the manifest digest, verify the adapter before importing it, and let the adapter verify the rest of the package.
 
 ### First program
 
-Run this as an ES module in a browser. It installs the pinned compiler, compiles a C function to WebAssembly, and runs its export. The first installation downloads the package.
+Save this as `main.mjs` and load it from a page with `<script type="module" src="./main.mjs"></script>`. It installs the pinned compiler, compiles a C function to WebAssembly, and prints `42` in the browser console. The first installation downloads the package.
 
 ```js
 const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/';
@@ -102,32 +104,44 @@ try {
 }
 ```
 
-This example shows the **online bootstrap**, not a complete offline web app. For offline reloads, retain the verified adapter (for example with the app's offline assets or its own IndexedDB entry), verify it again against the pinned manifest, and create the compiler from the existing package without downloading it again. The compiler installer does not install your application shell. Keep enough browser storage for the pack and a staged update.
+`runExport` runs the exported function on the calling thread and has no built-in timeout. For editable programs that may loop indefinitely, run it inside a Worker that your application can terminate. The console example below uses `runWasiInWorker`, which provides Stop and a time limit.
+
+For **offline reloads**, retain the verified adapter and manifest with your application's offline assets, then verify the saved bytes against the same pins before importing. The compiler can reuse its installed package; your application must also retain its page and scripts. The example above fetches the adapter and manifest on each page load. Keep enough browser storage for the pack and a staged update.
+
+If your application sets a Content Security Policy, it must permit package downloads, module imports and Workers from Blob URLs, and WebAssembly compilation.
 
 ### Supplying input to a WASI program
 
-With `llvm` and an installed compiler handle from the example, use the WASI target for ordinary console programs:
+Append this to the same module to compile an ordinary console program. It reuses the verified adapter and installed package from the first example, with a fresh compiler handle:
 
 ```js
-const result = await compiler.compile({
-  target: 'wasm32-wasi-console', opt: '-O2',
-  units: ['main.c'], exports: [],
-  files: { 'main.c': `#include <stdio.h>
+if (manifest.targets['wasm32-wasi-console']?.stdin?.mode !== 'buffered' ||
+    llvm.WASI_STDIN?.mode !== 'buffered') throw new Error('Input-capable pack required');
+
+const consoleCompiler = llvm.createCompiler({ cacheName, manifestSha256: pin });
+try {
+  const result = await consoleCompiler.compile({
+    target: 'wasm32-wasi-console', opt: '-O2',
+    units: ['main.c'], exports: [],
+    files: { 'main.c': `#include <stdio.h>
 int main(void) {
   int a, b;
   if (scanf("%d %d", &a, &b) != 2) return 1;
   printf("%d\\n", a * b);
   return 0;
 }` }
-});
-if (!result.ok) throw new Error(result.log);
-if (manifest.targets['wasm32-wasi-console']?.stdin?.mode !== 'buffered' ||
-    llvm.WASI_STDIN?.mode !== 'buffered') throw new Error('Input-capable pack required');
-const run = llvm.runWasiInWorker(result.artifact, { stdin: '6 7\n', timeoutMs: 5000 });
-console.log((await run.result).stdout); // 42
+  });
+  if (!result.ok) throw new Error(result.log);
+  const run = llvm.runWasiInWorker(result.artifact, { stdin: '6 7\n', timeoutMs: 5000 });
+  const { stdout, stderr, exitCode } = await run.result;
+  if (exitCode !== 0) throw new Error(stderr || 'Program exited with code ' + exitCode);
+  console.log(stdout); // 42
+} finally {
+  consoleCompiler.dispose();
+}
 ```
 
-Run the second example before disposing the compiler, or create a fresh handle from the same installation. Each run reads a fixed UTF-8 string or byte buffer (up to 1 MiB); it does not wait for live keystrokes.
+Each run reads a fixed UTF-8 string or byte buffer (up to 1 MiB); it does not wait for live keystrokes. `run.stop()` stops execution, and `timeoutMs` bounds its running time. In an editor, keep a compiler handle for repeated builds and call `dispose()` when the editor closes.
 
 For C++20 use `.cpp` or `.cc` units on the WASI target and select `cxxLibrary: 'libc++'` for the supported standard-library subset. See the [complete C++ example](docs/WORKER-API.md#c-standard-library-on-wasi).
 
@@ -202,11 +216,9 @@ See [archive checksums for all four releases](docs/BUILD.md#published-archives).
 
 Release packages are built from locked source inputs, compared across independent builds, checked against native compilers and exercised in browser Workers. The general [v0.6.0 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) and [public offline installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) passed. Each optional package has its own release evidence.
 
-### Testing CrispLib on two targets
+[CrispLib](tests/consumers/README.md#strict-c89-and-shared-vectors), [CrispBASIC and CrispLogo](tests/consumers/README.md) also provide real programs for compiler testing. Their release reports identify the supported cases and remaining gaps.
 
-[CrispLib](tests/consumers/README.md#strict-c89-and-shared-vectors), [CrispBASIC and CrispLogo](tests/consumers/README.md) are tested as real compiler consumers; the results and exact scopes are linked from the releases, not claims that all programs in those projects are supported.
-
-### Build
+To contribute, start with the source-only checks in the build guide. Compiler and runtime changes also need the relevant native and browser comparisons.
 
 - [Build from source, test and verify releases](docs/BUILD.md)
 - [Worker API reference](docs/WORKER-API.md)

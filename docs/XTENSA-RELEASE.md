@@ -27,7 +27,7 @@ installed the release, reloaded offline and booted all six images in Chromium.
 
 The manifest describes 15 payload files totaling 69,820,875 installed bytes.
 The evidence checksum-list digest is distinct from the compressed evidence
-archive's digest. See the [download and installation guide](../README.md#classic-esp32-with-llvm-xtensa-010)
+archive's digest. See the [download and installation guide](../packs/xtensa/README.md#using-the-published-package)
 and [published release request](../.github/xtensa-release.json).
 
 The profile is freestanding C11 for the RAM-loaded classic ESP32 simulator.

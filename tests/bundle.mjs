@@ -114,6 +114,29 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
       built.ok && r?.exitCode === 42 && r.stdout.startsWith('sorted: -7 3 3 19 42 100\n') &&
       streamed.filter(([fd]) => fd === 1).map(([, t]) => t).join('') === r.stdout && r.stderr === 'done\n',
       { exitCode: r?.exitCode, error: r?.error, log: built.ok ? undefined : built.log });
+    if (built.ok) {
+      let cloneRun, cloneThrown = null;
+      try { cloneRun = adapter.runWasiInWorker(built.artifact, { args: ['program', () => {}] }); }
+      catch (e) { cloneThrown = e.message; }
+      const cloneError = cloneRun ? await cloneRun.result.then(() => null, (e) => e) : null;
+      cloneRun?.stop();
+      check('an uncloneable WASI request rejects its result without throwing away the handle',
+        cloneThrown === null && cloneError?.code === 'failed', { thrown: cloneThrown, code: cloneError?.code });
+
+      const failedOutput = adapter.runWasiInWorker(built.artifact, {
+        onOutput() { throw new Error('output destination failed'); },
+      });
+      const outputError = await failedOutput.result.then(() => null, (e) => e);
+      failedOutput.stop();
+      check('an output callback failure stops the WASI run with its original message',
+        outputError?.code === 'failed' && outputError.message === 'output destination failed',
+        { code: outputError?.code, error: outputError?.message });
+
+      const replay = await adapter.runWasiInWorker(built.artifact).result;
+      check('the original artifact remains reusable after WASI startup and callback failures',
+        replay.exitCode === r?.exitCode && replay.stdout === r?.stdout && replay.stderr === r?.stderr,
+        { exitCode: replay.exitCode });
+    }
     if (wasi.libcxx) {
       const { LIBCXX_FILES, libcxxRequest, matchesWords } = await import('./wasi-libcxx-cases.mjs');
       const files = Object.fromEntries(await Promise.all(LIBCXX_FILES.map(async (p) => {
@@ -146,6 +169,15 @@ export async function bundleSuite({ packageUrl, manifestSha256, fixture, wasiFix
     const err = stuck ? await stuck.result.then(() => null, (e) => e) : null;
     check('a program that never returns is stopped by the time limit, with its output kept',
       err?.code === 'timeout' && seen.join('').includes('started') && performance.now() - t0 < 5000, { code: err?.code, seen });
+    const stoppedOutput = [];
+    const stopped = loop.ok ? adapter.runWasiInWorker(loop.artifact, {
+      onOutput: (fd, text) => { stoppedOutput.push(text); stopped.stop(); },
+    }) : null;
+    const stoppedError = stopped ? await stopped.result.then(() => null, (e) => e) : null;
+    stopped?.stop();
+    check('an output callback can stop a nonterminating WASI program',
+      stoppedError?.code === 'stopped' && stoppedOutput.join('').includes('started'),
+      { code: stoppedError?.code, seen: stoppedOutput });
     wasiCompiler.dispose();
   }
 
