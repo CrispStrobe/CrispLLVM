@@ -189,7 +189,35 @@ Brickwright editor adoption, physical hardware and SDK acceptance remain
 separate. See the [release procedure](../../docs/XTENSA-RELEASE.md) for the
 artifact and source checks used before publication.
 
-## Check the adapter 0.8.0 candidate offline
+## Check the buffered-input v0.6.0 candidate offline
+
+[Main run 49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188)
+qualified commit `a20c9ed0c9c9f893c6511cc543c2ba888ac7b634` in Node/native
+and Chromium, Firefox and WebKit. Its 287 payload files total 104,110,800
+bytes installed. The original CI version is `0.0.0-ci.a20c9ed0c9c9`.
+
+| Manifest | SHA-256 |
+| --- | --- |
+| Original main build | `0147722f74c19772ea1b8107b0fe9e586e61ef6c2907850ff0c4d30e7485c80e` |
+| Projected v0.6.0 release | `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383` |
+
+Download `llvm-01-qualification` from that run and unpack its
+`crispllvm-wasm-minimal` directory without changing the manifest. Run
+
+```sh
+node tests/consumers/verify-pages.mjs --version 0.6.0 \
+  --candidate /path/to/crispllvm-wasm-minimal
+```
+
+The test verifies the original candidate pin and the stable version projection,
+then installs and executes the original bytes. After the servers close and
+the page reloads offline, it retains the libc++, signature help, RV32 debug
+and source-navigation checks and exercises all six buffered-stdin cases.
+The receipt identifies `source: "main-build"`; it does not claim publication.
+The tag build must produce the independently recorded stable pin, and its
+public Pages installation must pass again before release acceptance.
+
+## Check the source-navigation v0.5.0 candidate offline
 
 [Main run 48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097)
 built commit `48205f55395781db45ad6d8fa37dd7f240ba590b` twice. Both packs

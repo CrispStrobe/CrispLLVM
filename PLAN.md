@@ -86,6 +86,17 @@ the active document. The companion files used by symbol queries are temporary.
 
 ## LLVM-12 and LLVM-08b · Buffered input in development
 
+The v0.6.0 release request selects `a20c9ed0c9c9f893c6511cc543c2ba888ac7b634`
+and [successful main build 49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188).
+Its downloaded two-build, native and three-browser reports pass the release
+verifier; the actual CrispBASIC INPUT receipt passes its four-journey verifier.
+The candidate manifest SHA-256 is
+`0147722f74c19772ea1b8107b0fe9e586e61ef6c2907850ff0c4d30e7485c80e`.
+Changing only its package version projects the v0.6.0 manifest SHA-256
+`1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
+The tag build, publication, live mirror check and four attached release
+consumer receipts must pass before this release is complete.
+
 The [WASI runner](docs/WORKER-API.md#buffered-standard-input) can read a
 fixed buffer per run. The previous release results above still describe
 empty stdin. Check the verified pack’s `stdin` capability before using

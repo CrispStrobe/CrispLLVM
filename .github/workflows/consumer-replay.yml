@@ -12,6 +12,9 @@ on:
       - 'tests/consumers/pack.mjs'
       - 'tests/consumers/releases.mjs'
       - 'tests/consumers/verify-release.mjs'
+      - 'tests/consumers/general-pages*.mjs'
+      - 'tests/consumers/verify-pages.mjs'
+      - '.github/release.json'
       - '.github/workflows/consumer-replay.yml'
       - '.github/workflows/consumer-evidence.yml'
   workflow_dispatch:
@@ -20,6 +23,59 @@ permissions:
   contents: read
 
 jobs:
+  candidate-install:
+    name: Reviewed general candidate offline installation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - name: Select the exact reviewed main build
+        id: candidate
+        run: |
+          node --input-type=module - <<'JS' >> "$GITHUB_OUTPUT"
+          import assert from 'node:assert/strict';
+          import { selectRelease } from './tests/consumers/releases.mjs';
+          const release = selectRelease('auto');
+          assert.match(release.candidatePin, /^[a-f0-9]{64}$/, 'expected a reviewed candidate pin');
+          console.log('version=' + release.version);
+          console.log('commit=' + release.commit);
+          console.log('run=' + release.run);
+          JS
+      - name: Download the successful main build's original package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACK_COMMIT: ${{ steps.candidate.outputs.commit }}
+          PACK_RUN: ${{ steps.candidate.outputs.run }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PACK_RUN" |
+            jq -e --arg sha "$PACK_COMMIT" '.head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .path == ".github/workflows/build.yml" and .conclusion == "success"'
+          gh run download "$PACK_RUN" -R "$GITHUB_REPOSITORY" -n llvm-01-qualification -D candidate
+      - name: Prepare the browser and verify acceptance controls
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/consumers/releases.test.mjs tests/consumers/general-pages.test.mjs
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps --only-shell chromium
+      - name: Install original candidate bytes and run offline
+        env:
+          PACK_VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          node tests/consumers/verify-pages.mjs --version "$PACK_VERSION" \
+            --candidate candidate/crispllvm-wasm-minimal > candidate-chromium.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: general-v${{ steps.candidate.outputs.version }}-candidate-install
+          path: candidate-chromium.json
+          if-no-files-found: error
+          retention-days: 30
+
   replay:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

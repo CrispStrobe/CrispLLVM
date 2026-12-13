@@ -18,6 +18,14 @@ const releases = {
     commit: '48205f55395781db45ad6d8fa37dd7f240ba590b', run: 48941474097,
     candidatePin: 'c2020bc8214b024583fd094916420ad68f8196709a62dd293a28aecea548f269',
     pin: 'fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff',
+    adapter: '0.8.0', navigation: ['hover', 'definition'],
+  },
+  '0.6.0': {
+    commit: 'a20c9ed0c9c9f893c6511cc543c2ba888ac7b634', run: 49077885188,
+    candidatePin: '0147722f74c19772ea1b8107b0fe9e586e61ef6c2907850ff0c4d30e7485c80e',
+    pin: '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383',
+    adapter: '0.8.0', navigation: ['hover', 'definition'],
+    stdin: { mode: 'buffered', maxBytes: 1 << 20 },
   },
 };
 
@@ -87,17 +95,18 @@ function verifyLegacyReports(dir, manifest, pin) {
   }
 }
 
-export async function verifyRelease(dir, { version, pin, commit }, fetchMirror = fetch) {
+export async function verifyRelease(dir, { version, pin, commit, adapter, navigation, stdin }, fetchMirror = fetch) {
   const bytes = readFileSync(join(dir, 'manifest.json'));
   assert.equal(sha256(bytes), pin, 'release manifest differs from the reviewed pin');
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.version, version);
   assert.equal(manifest.inputs.sourceRevision, commit);
   assert.equal(Object.keys(manifest.targets).length, 5);
-  if (version === '0.5.0') {
-    assert.equal(manifest.adapter, '0.8.0', 'expected navigation adapter');
-    assert.deepEqual(manifest.navigation?.operations, ['hover', 'definition'], 'missing navigation operations');
+  if (adapter) assert.equal(manifest.adapter, adapter, 'expected navigation adapter');
+  if (navigation) {
+    assert.deepEqual(manifest.navigation?.operations, navigation, 'missing navigation operations');
   }
+  if (stdin) assert.deepEqual(manifest.targets['wasm32-wasi-console']?.stdin, stdin, 'missing buffered stdin capability');
   const notes = readFileSync(join(dir, 'NOTES.md'), 'utf8');
   for (const name of Object.keys(manifest.targets)) assert.ok(notes.includes('`' + name + '`'), name);
   assert.ok(notes.includes(pin));
