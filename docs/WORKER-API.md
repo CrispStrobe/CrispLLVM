@@ -155,8 +155,13 @@ reads and HTTP 408, 500, 502, 503 or 504. Other HTTP statuses, manifest-pin
 mismatches and member-integrity failures are not retried. Cancellation stops
 pending retries and leaves the previous installation intact. Successful installs
 report the total number of additional download attempts as `downloadRetries`;
-this is separate from the per-URL resource timing data. Published v0.6.0 retains
-its original single-attempt behavior.
+this is separate from resource timing data. `transfer.reportedFiles` counts
+unique URLs, while `transfer.transferSize` and `transfer.encodedBodySize` sum
+all distinct observed attempts, including retries. Repeated timing entries
+are counted once. Byte totals remain `null` when the browser reports no
+entries or does not support resource observation; they cover only the timing
+data the browser exposes. These corrections are unreleased. Published v0.6.0
+retains its original single-attempt behavior.
 
 Use `inspectPackage(name, { storage })` to verify the saved files offline.
 It reports `{ installed, complete, missing, invalid }`. Use

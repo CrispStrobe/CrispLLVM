@@ -3,6 +3,19 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — Development retry-transfer measurement correction
+
+- The installer now sums Resource Timing bytes across distinct download
+  attempts while retaining the unique-URL `reportedFiles` count. Previously,
+  a successful retry replaced the failed attempt's entry and understated
+  transfer bytes. Duplicate callback/final-drain entries are counted once.
+- [Three focused controls](tests/consumers/install-download.test.mjs) cover
+  retry totals, duplicate and pending entries, unrelated traffic, and unknown
+  measurements when observation is empty or unsupported. All eight installer
+  controls and the combined 68 installer/compiler/WASI lifecycle controls
+  passed locally. This source fix is unreleased; existing package bytes and
+  pins remain unchanged.
+
 ## 2026-12-13 — Development reliability fixes and integration controls
 
 - [#44](https://github.com/CrispStrobe/CrispLLVM/pull/44) fixes WASI run startup,
