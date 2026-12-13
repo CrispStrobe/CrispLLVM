@@ -16,7 +16,13 @@ assert.notEqual(current.pin, old.pin);
 const next = selectRelease('0.5.0');
 assert.deepEqual(selectRelease('auto', { tag: 'v0.5.0', commit: next.commit, run: next.run }), next);
 assert.notEqual(next.candidatePin, next.pin);
-assert.throws(() => selectRelease('0.6.0'), /no reviewed release pin/);
+const buffered = selectRelease('0.6.0');
+const bufferedRequest = { tag: 'v0.6.0', commit: buffered.commit, run: buffered.run };
+assert.deepEqual(selectRelease('auto', bufferedRequest), buffered);
+assert.notEqual(buffered.candidatePin, buffered.pin);
+assert.throws(() => selectRelease('0.7.0'), /no reviewed release pin/);
+assert.throws(() => selectRelease('auto', { ...bufferedRequest, commit: next.commit }), /source commit/);
+assert.throws(() => selectRelease('auto', { ...bufferedRequest, run: next.run }), /main run/);
 assert.throws(() => selectRelease('auto', { ...request, tag: 'v0.5.0' }), /source commit/);
 const encode = m => Buffer.from(JSON.stringify(m, null, 2) + '\n');
 const candidate = { version: '0.0.0-ci.' + next.commit.slice(0, 12), inputs: { sourceRevision: next.commit }, files: [] };
@@ -49,16 +55,24 @@ assert.throws(() => select(index()), /empty release index/);
 assert.throws(() => select(index(current, { ...next, pin: next.candidatePin })), /unreviewed mirror digest/);
 assert.throws(() => select(index(next, { ...next, version: '0.10.0' })), /no reviewed release pin/);
 assert.throws(() => select(deployed.replace('packs/0.5.0/', 'packs/mos/0.5.0/')), /packs\/0.5.0/);
+const withBuffered = index(next, buffered, old, current);
+assert.deepEqual(selectDeployment(deployed, sha256(deployed), bufferedRequest),
+  { indexSha256: sha256(deployed), requested: '0.6.0', published: '0.5.0' });
+assert.deepEqual(selectDeployment(withBuffered, sha256(withBuffered), bufferedRequest),
+  { indexSha256: sha256(withBuffered), requested: '0.6.0', published: '0.6.0' });
+assert.throws(() => selectDeployment(withBuffered, sha256(deployed), bufferedRequest), /differs from deployment/);
+const candidateIndex = index(next, { ...buffered, pin: buffered.candidatePin });
+assert.throws(() => selectDeployment(candidateIndex, sha256(candidateIndex), bufferedRequest), /unreviewed mirror digest/);
 
 const tmp = mkdtempSync(join(tmpdir(), 'crispllvm-release-'));
 try {
   mkdirSync(join(tmp, 'reports'));
   const write = (name, data) => writeFileSync(join(tmp, 'reports', name + '.json'), JSON.stringify(data));
-  for (const release of [old, current, next]) {
+  for (const release of [old, current, next, buffered]) {
     const { version, commit } = release;
-    const wasi = version === old.version ? {} : { libcxx: {} };
+    const wasi = version === old.version ? {} : { libcxx: {}, ...(release.stdin ? { stdin: release.stdin } : {}) };
     const targets = { a: {}, b: {}, c: {}, d: {}, 'wasm32-wasi-console': wasi };
-    const navigation = version === next.version ? { adapter: '0.8.0', navigation: { operations: ['hover', 'definition'] } } : {};
+    const navigation = release.navigation ? { adapter: release.adapter, navigation: { operations: release.navigation } } : {};
     const bytes = JSON.stringify({ version, ...navigation, inputs: { sourceRevision: commit }, targets, files: [{}] });
     const pin = sha256(bytes);
     const fixture = { ...release, pin };
@@ -90,8 +104,19 @@ try {
       write('reproducibility', { identical: true, differing: [], files: 1, manifestSha256: pin });
       await assert.rejects(verify(), /node.json/);
       write('node', { pass: true, package: version, manifestSha256: pin, native: { checks: [{}] } });
-      if (version === next.version) {
-        await assert.rejects(verify(), /missing navigation/);
+      if (release.navigation) {
+        await assert.rejects(verify(), release.stdin ? /stdin evidence/ : /missing navigation/);
+        if (release.stdin) {
+          const missingInput = JSON.parse(bytes);
+          delete missingInput.targets['wasm32-wasi-console'].stdin;
+          const missing = JSON.stringify(missingInput);
+          writeFileSync(join(tmp, 'manifest.json'), missing);
+          await assert.rejects(verify({ ...fixture, pin: sha256(missing) }), /buffered stdin capability/);
+          missingInput.targets['wasm32-wasi-console'].stdin = { mode: 'buffered', maxBytes: 1024 };
+          const wrongLimit = JSON.stringify(missingInput);
+          writeFileSync(join(tmp, 'manifest.json'), wrongLimit);
+          await assert.rejects(verify({ ...fixture, pin: sha256(wrongLimit) }), /buffered stdin capability/);
+        }
         const stale = JSON.stringify({ ...JSON.parse(bytes), adapter: '0.7.0' });
         writeFileSync(join(tmp, 'manifest.json'), stale);
         await assert.rejects(verify({ ...fixture, pin: sha256(stale) }), /navigation adapter/);

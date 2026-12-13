@@ -9,7 +9,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import { selectDeployment, selectRelease, verifyCandidateManifest } from './releases.mjs';
 import { sha256 } from './pack.mjs';
 import { optionalRelease, optionalDeployment, checkOptional } from './optional-pages.mjs';
-import { qualifyNavigation } from '../navigation-cases.mjs';
+import { generalManifest, generalInitScript, checkGeneral } from './general-pages.mjs';
 
 const { values } = parseArgs({ options: {
   browser: { type: 'string', default: 'chromium' },
@@ -103,12 +103,10 @@ try {
     }
   }
   const release = select(deployment?.published ?? values.version);
-  if (!family) assert.ok(['0.4.0', '0.5.0'].includes(release.version), 'expected a WASI libc++ release');
-  const navigation = !family && release.version === '0.5.0';
   const version = candidate?.version ?? release.version;
   const pin = candidate ? release.candidatePin : release.pin;
   const base = local ? 'http://127.0.0.1:' + mirror.address().port + '/' : packs + version + '/';
-  const { record: installation, adapterSha256 } = await page.evaluate(async ({ base, pin }) => {
+  const { record: installation, adapterSha256, manifestText } = await page.evaluate(async ({ base, pin }) => {
     // Check the adapter before executing any code from the package.
     async function verified(path, expected) {
       const response = await fetch(base + path, { cache: 'no-store' });
@@ -119,7 +117,8 @@ try {
       if (hex !== expected) throw new Error('SHA-256 mismatch for ' + path);
       return bytes;
     }
-    const manifest = JSON.parse(new TextDecoder().decode(await verified('manifest.json', pin)));
+    const manifestText = new TextDecoder('utf-8', { fatal: true }).decode(await verified('manifest.json', pin));
+    const manifest = JSON.parse(manifestText);
     const item = manifest.files.find(f => f.path === 'crispllvm-adapter.js');
     const bytes = await verified(item.path, item.sha256);
     if (bytes.byteLength !== item.bytes) throw new Error('wrong adapter size');
@@ -131,15 +130,16 @@ try {
     const record = await window.adapter.installPackage(base, { manifestSha256: pin });
     const verifiedPack = await window.adapter.inspectPackage(record.cacheName);
     if (!verifiedPack.complete) throw new Error('incomplete installation');
-    return { record, adapterSha256: item.sha256 };
+    return { record, adapterSha256: item.sha256, manifestText };
   }, { base, pin });
   assert.equal(installation.manifestSha256, pin);
   assert.equal(installation.version, version);
   assert.equal(installation.storage, 'indexeddb');
+  const general = family ? null : generalManifest(manifestText, release, { candidate: Boolean(candidate) });
   if (mirror) await new Promise(resolve => mirror.close(resolve));
   // Inject only the shared test cases. The adapter is imported from the
   // independently verified package again after the page reload.
-  if (navigation) await page.addInitScript({ content: 'window.qualifyNavigation = ' + qualifyNavigation.toString() });
+  if (general) await page.addInitScript({ content: generalInitScript(general) });
 
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/shell.js');
@@ -170,7 +170,7 @@ try {
     try { window.adapter = await import(url); } finally { URL.revokeObjectURL(url); }
   }, adapterSha256);
   const results = family ? await checkOptional(page, installation, release) :
-    await checkGeneral(page, installation, navigation);
+    await checkGeneral(page, installation, general);
   assert.deepEqual(unexpected, [], 'offline HTTP requests: ' + unexpected.join(', '));
   const source = candidate ? 'main-build' : local ? 'local-pack' : 'pages';
   console.log(JSON.stringify({ source, family, sourceRevision: release.commit, deployment,
@@ -180,70 +180,4 @@ try {
   if (mirror?.listening) mirror.close();
   if (server.listening) server.close();
   await browser.close();
-}
-
-async function checkGeneral(page, installation, navigation) {
-  assert.equal(installation.files, navigation ? 287 : 286);
-  assert.equal(installation.installedBytes, navigation ? 104096725 : 104056555);
-  const results = await page.evaluate(async ({ cacheName, manifestSha256, navigation }) => {
-    const { adapter } = window;
-    const compiler = adapter.createCompiler({ cacheName, manifestSha256 });
-    async function compile(request) {
-      const result = await compiler.compile({ exports: [], ...request });
-      if (!result.ok) throw new Error(result.log);
-      return result;
-    }
-    try {
-      const { targets, operations } = await compiler.capabilities();
-      let symbols;
-      if (navigation) {
-        if (!['hover', 'definition'].every(op => operations?.includes(op))) throw new Error('missing navigation operations');
-        symbols = await window.qualifyNavigation(request => compiler.compile(request), adapter.runExport);
-      }
-      const examples = [];
-      for (const word of ['wasm', 'browser']) {
-        const program = await compile({
-          target: 'wasm32-wasi-console', opt: '-O2', units: ['main.cpp'], cxxLibrary: 'libc++',
-          files: { 'main.cpp': `#include <algorithm>
-#include <string>
-#include <vector>
-#include <stdio.h>
-int main() {
-  std::vector<std::string> words{"${word}", "clang"};
-  std::sort(words.begin(), words.end());
-  for (const auto& s : words) puts(s.c_str());
-  return 6 * words.front().size() + 12;
-}` },
-        });
-        const { stdout, stderr, exitCode } = await adapter.runWasiInWorker(program.artifact).result;
-        examples.push({ stdout, stderr, exitCode, sha256: program.sha256 });
-      }
-      const prefix = 'int answer(void){return scale(6, ';
-      const completion = await compile({
-        operation: 'complete', target: 'wasm32-unknown-unknown', units: ['main.c'], opt: '-O0',
-        files: { 'main.c': 'int scale(int n, int factor);\n' + prefix + '7);}' },
-        at: { file: 'main.c', line: 2, column: prefix.length + 1 },
-      });
-      const rv = await compile({
-        target: 'riscv32-console', opt: '-O0', debug: true, units: ['main.c'],
-        files: { 'main.c': 'int main(void){return 42;}' },
-      });
-      return { adapter: adapter.ADAPTER_VERSION, targets, examples, symbols, signatures: completion.signatures,
-        debugLine: new TextDecoder().decode(rv.artifact).includes('.debug_line') };
-    } finally { compiler.dispose(); }
-  }, { ...installation, navigation });
-  assert.equal(results.adapter, navigation ? '0.8.0' : '0.7.0');
-  if (navigation) {
-    assert.equal(results.symbols.checks.length, 21);
-    assert.deepEqual(results.symbols.checks.filter(c => !c.pass), []);
-    assert.equal(results.symbols.pass, true);
-  }
-  assert.equal(results.targets.length, 5);
-  assert.ok(results.debugLine);
-  assert.ok(results.signatures.some(s => s.activeParameter === 'int factor' &&
-    s.signature.slice(...s.activeRange) === 'int factor'));
-  assert.deepEqual(results.examples.map(p => [p.stdout, p.stderr, p.exitCode]),
-    [['clang\nwasm\n', '', 42], ['browser\nclang\n', '', 54]]);
-  assert.notEqual(results.examples[0].sha256, results.examples[1].sha256);
-  return results;
 }
