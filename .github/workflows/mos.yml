@@ -2,10 +2,31 @@ name: MOS reference
 
 on:
   pull_request:
-    paths: ['packs/mos/**', '.github/workflows/mos.yml', 'package-lock.json']
+    # Package tests also exercise the shared adapter, lock and license inputs.
+    paths:
+      - 'packs/mos/**'
+      - '.github/workflows/mos.yml'
+      - 'packages/core/**'
+      - 'scripts/bundle-adapter.mjs'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'NOTICE'
   push:
     branches: [main]
-    paths: ['packs/mos/**', '.github/workflows/mos.yml', 'package-lock.json']
+    paths:
+      - 'packs/mos/**'
+      - '.github/workflows/mos.yml'
+      - 'packages/core/**'
+      - 'scripts/bundle-adapter.mjs'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'LICENSE'
+      - 'NOTICE'
   workflow_dispatch:
 
 permissions:
