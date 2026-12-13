@@ -3,6 +3,50 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — Classic ESP32 0.1.0 publication and live installation
+
+- [#34](https://github.com/CrispStrobe/CrispLLVM/pull/34) preserved the qualified source commit
+  `6245a6076b4e19aa4e1231c4d106e4ee56185fb3` in main's ancestry.
+  The separate [release request #37](https://github.com/CrispStrobe/CrispLLVM/pull/37) published
+  [xtensa-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0).
+  The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248)
+  verified the distribution, tagged the qualified commit, downloaded the four
+  published assets and required byte-for-byte agreement.
+- The compiler archive is 25,362,115 bytes, SHA-256
+  `ec5898b6e1b1e94c274ffb95285d3a90fd6cc898b48e41e2c5acb0ead74ec677`.
+  Its 15 payload files total 69,820,875 bytes installed; the manifest pin is
+  `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
+  The evidence archive SHA-256 is
+  `69aa3b80ba52f582b6175f7bb86caaf5c000e0e77f2716c98522d06b6450da5a`.
+  The verified five-report evidence digest remains
+  `efc7622bbf85ccf09bf028268f8f34d1409df4e423db2405d57e3a4975a555b8`.
+- [Hosted qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
+  matched two independent toolchains, then six native comparisons in each of
+  Chromium 159.0.8154.6, Firefox 159.0 and WebKit 27.2. The separate Chromium
+  candidate-install receipt matched all six complete hosted ELFs, native CPU
+  observations and three located C-error recoveries. Every journey reloaded
+  offline with zero unexpected HTTP requests.
+- During integration, the pinned Espressif native archive and both LabWired
+  files were downloaded and hash-verified. The unmodified native qualifier
+  rebuilt and booted all six programs; its report matched the hosted
+  `native.json` byte for byte, SHA-256
+  `06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b`.
+  The saved native ELF matched `ad03a95a88155608b3580801158d8647e6be85889d82dfd5e9a9c034fcbd707f`.
+  No LLVM source build was needed. Local verification passed 42 ESP32 controls
+  and a separate 78-check integration suite.
+- The [Pages deployment and live check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855)
+  verified the independent Xtensa index and manifest, installed all 15 files
+  in Chromium and reloaded offline. Six compiled images matched the reviewed
+  hosted digests and native simulator observations; the three C-error/recovery
+  checks passed with zero unexpected HTTP requests. Header edits changed
+  UART0 output and the return value from 42 to 48 at `-O0`, `-Os` and `-O2`.
+  The [original live receipt](reports/xtensa-0.1.0-pages-chromium.json) is
+  retained alongside the source so this evidence survives artifact expiry.
+- This completes supplier publication and live-install acceptance for the
+  classic ESP32 simulator profile. Brickwright adoption, physical hardware,
+  SDK support and named Safari/mobile runs remain separate. The merged WASI
+  host fixes and buffered-input evidence still await a new general release.
+
 ## 2026-12-12 — Classic ESP32 0.1.0 candidate and deployment check
 
 - The [stable recipe](packs/xtensa/package.mjs) embeds version `0.1.0` and
@@ -18,7 +62,7 @@ report).
   complete hosted ELFs agree across both journeys and all three engines.
   The native fixture and reference are unchanged from
   [run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
-- The [consumer check](tests/consumers/README.md#classic-esp32-candidate-and-mirror)
+- The [consumer check](tests/consumers/README.md#classic-esp32-010-and-mirror)
   pins the native report independently of the compiler package. It compares
   full hosted ELF hashes and boots the images on verified LabWired, checking
   loaded memory, symbols, relocations, UART output, return values, signed

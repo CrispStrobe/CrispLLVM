@@ -133,28 +133,30 @@ a separate JSON receipt for each successful installation. Run
 `node --test tests/consumers/optional-pages.test.mjs` for the index,
 inventory and output checks without a browser.
 
-### Classic ESP32 candidate and mirror
+### Classic ESP32 0.1.0 and mirror
 
-The reviewed `0.1.0` ESP32 candidate has 15 files totaling 69,820,875 bytes
-and manifest SHA-256
+The published [LLVM-Xtensa 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0)
+contains 15 payload files totaling 69,820,875 bytes, with manifest SHA-256
 `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
-No public ESP32 release exists yet. The [release procedure](../../docs/XTENSA-RELEASE.md)
-requires a fresh successful hosted run and a separate request before publication.
+[Stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
+and [publication](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248) passed. The
+[live Pages check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855) installed this
+release and verified all six simulator boots after an offline reload.
 
-Use the dependencies above, fetch the two pinned simulator files and test an
-extracted candidate. This command checks the real package, including its own
-adapter, against the independently reviewed pin:
+Use the dependencies above, fetch the two pinned simulator files and test the
+public [Xtensa mirror](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json):
 
 ```sh
 node scripts/inputs.mjs harness
-node tests/consumers/verify-pages.mjs --family xtensa --pack /path/to/candidate
+node tests/consumers/verify-pages.mjs --family xtensa --version 0.1.0
 ```
 
 Select another installed engine with `--browser firefox` or `--browser webkit`.
-Once publication completes, omit `--pack` to install from the public
-[Xtensa mirror](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json).
-As with MOS and Z80, a local receipt identifies `source: "local-pack"` and the
-deployment receipt identifies `source: "pages"`.
+Add `--pack /path/to/extracted/pack` to check a downloaded archive, including
+its own adapter, against the same reviewed manifest pin. A local receipt
+identifies `source: "local-pack"`; a public installation identifies
+`source: "pages"`. The publication and browser-qualified package have identical
+bytes, so either path must reproduce the same images.
 
 After the servers close and the page reloads offline, the packaged compiler
 builds the original project and a header edit at `-O0`, `-Os` and `-O2`.
@@ -164,17 +166,28 @@ Worker then loads the verified LabWired engine and compares the CPU-visible
 bytes, symbols, relocations, UART output, return value, signed products,
 execution steps and stack use against [the pinned native report](xtensa-0.1.0-native.json).
 This report comes from the unchanged native fixture in
-[run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
-The receipt's `referenceRun` identifies that oracle, not the current candidate's
-hosted qualification. Native and hosted full ELF hashes differ because of
-non-loaded compiler metadata; loaded memory and execution must agree.
+[run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394) and was reproduced
+byte for byte during stable qualification and local integration. The receipt's
+`referenceRun` identifies that oracle; stable browser qualification is
+[run 49029999497](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497).
+Native and hosted full ELF hashes differ because of non-loaded compiler
+metadata; loaded memory and execution must agree.
 
-The ESP32 browser workflow repeats this consumer check and retains a separate
-`xtensa-candidate-install` receipt. The Pages job fetches the simulator and runs
-the same check after publication, passing the staged Xtensa index digest.
-Missing releases, unknown pins, altered native evidence and incomplete or
-changed compiler outputs fail verification. Run the controls with
+The ESP32 browser workflow retains its separate `xtensa-candidate-install`
+receipt. Each Pages deployment fetches the simulator and runs the same check,
+passing the staged Xtensa index digest. The live receipt is stored in
+`pages-optional-chromium-<attempt>` as `pages-xtensa-chromium.json`. Missing
+releases, unknown pins, altered native evidence and incomplete or changed
+compiler outputs fail verification. Run the controls with
 `node --test tests/consumers/optional-pages.test.mjs tests/consumers/xtensa-pages.test.mjs`.
+
+The [first public installation receipt](../../reports/xtensa-0.1.0-pages-chromium.json)
+is retained byte for byte from the successful Pages artifact.
+
+This journey qualifies the RAM-loaded classic ESP32 simulator profile.
+Brickwright editor adoption, physical hardware and SDK acceptance remain
+separate. See the [release procedure](../../docs/XTENSA-RELEASE.md) for the
+artifact and source checks used before publication.
 
 ## Check the adapter 0.8.0 candidate offline
 

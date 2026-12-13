@@ -1,11 +1,17 @@
 # LLVM-11 · Classic ESP32
 
-This is a Linux x86-64 reference for the original ESP32 (Xtensa LX6). It
-builds a freestanding C11 program and runs it on Brickwright's LabWired
-simulator. Editing one header changes the UART0 output and the return value
-from 42 to 48. The [workflow](../../.github/workflows/xtensa.yml) uploads
-only the JSON results. See the [browser development build](#browser-development-build)
-for the separate WebAssembly compiler.
+[LLVM-Xtensa 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0)
+is a separate offline compiler package for freestanding C11 on the original
+ESP32 (Xtensa LX6). It returns an ELF image for the RAM-loaded LabWired
+simulator. Start with [Using the published package](#using-the-published-package)
+for installation and the project API. Hardware boot, ESP-IDF, Arduino,
+ESP8266, ESP32-S3 and Brickwright editor adoption remain outside this release.
+
+This directory also contains the Linux x86-64 reference that builds and runs
+the same fixture. Editing one header changes UART0 output and the return
+value from 42 to 48. The [native workflow](../../.github/workflows/xtensa.yml)
+retains its JSON report; the [browser workflow](#browser-compiler-build-and-qualification)
+compares the separate WebAssembly compiler against that reference.
 
 ## Repeat the checks
 
@@ -34,8 +40,8 @@ using the archive or loading the simulator.
 [Espressif LLVM esp-22.1.4_20260825](https://github.com/espressif/llvm-project/releases/tag/esp-22.1.4_20260825)
 has a [separate source pin](inputs.json) and
 [license](https://github.com/espressif/llvm-project/blob/3f19539fb25df04eb74664ddf9dc81574953192c/LICENSE.TXT).
-This check runs the release binaries. A future source build must verify
-the commit and tree against the pin.
+The native check runs the vendor's release binaries. The browser compiler
+builds the pinned source and verifies its commit and tree before compilation.
 
 | Input | Role |
 | --- | --- |
@@ -80,18 +86,20 @@ data changes while the instruction bytes stay identical within each pair.
 These measurements apply to the simulator fixture. They do not establish
 hardware boot, ESP-IDF, Arduino, ESP8266, ESP32-S3 or RISC-V support.
 
-## Browser development build
+## Browser compiler build and qualification
 
 The [ESP32 browser workflow](../../.github/workflows/xtensa-browser.yml)
 builds Clang and LLD twice from the pinned Espressif source commit. Each
 build verifies the Git tree and Ninja archive, generates its own native
 TableGen tools and targets only Xtensa. The job compares the entire tool
-directories, including notices, before starting browser checks. The development
-toolchains passed [hosted qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
-The current `0.1.0` candidate passed all six comparisons in each of three local
-browsers using those verified tools. Fresh hosted stable qualification and a
-separate publication request remain open. This target has no public release
-or Brickwright binding.
+directories, including notices, before starting browser checks.
+[Stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497) at
+`6245a6076b4e19aa4e1231c4d106e4ee56185fb3` reproduced six native results in
+each of Chromium 159.0.8154.6, Firefox 159.0 and WebKit 27.2, with zero
+unexpected offline requests. The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248)
+shipped those exact package bytes as 0.1.0; the
+[live Pages check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855) then repeated the
+six-image installation and boot journey in Chromium.
 
 To repeat one build, start at the repository root in the emsdk container
 pinned in [the input lock](../../lock/inputs.json) with no `xtensa-wasm/`
@@ -121,14 +129,24 @@ and UART output. The vendor tools record a tag and our source build records
 a commit, so non-loaded ELF metadata may differ. Reports retain both file
 hashes and require byte-identical ELFs across the three browsers.
 
-### Try a qualified development artifact
+### Using the published package
 
-Download `xtensa-development` and `xtensa-browser-comparison` from the same
-successful run. Serve the development directory over HTTPS or localhost.
-Take `pin` from `record.manifestSha256` in the reviewed browser reports.
+Use the [0.1.0 mirror](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json)
+or serve an extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz)
+over HTTPS or localhost. See the [archive checksum and extraction commands](../../README.md#classic-esp32-with-llvm-xtensa-010).
+The 15 payload files total 69,820,875 bytes, excluding the manifest.
+
+Set the package URL and reviewed manifest pin:
+
+```js
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/';
+const pin = 'fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec';
+```
+
 Use the [verified adapter bootstrap](../../docs/WORKER-API.md#consuming-a-pack-without-shipping-crispllvm-code)
-to import the package's own `crispllvm-adapter.js` as `api`. With `base` set
-to the directory URL ending in a slash, install once and keep the record.
+to verify that manifest and import its own `crispllvm-adapter.js` as `api`.
+For a self-hosted copy, change `base` to its directory URL with a trailing
+slash and keep the pin. Install once, retain the record and create a compiler:
 
 ```js
 const record = await api.installPackage(base, { manifestSha256: pin, storage: 'indexeddb' });
@@ -150,20 +168,27 @@ per file and 512 KiB total. Choose `-O0`, `-Os` (default) or `-O2`.
 Only one request runs at a time. Disposing stops an active request.
 The ELF is for the RAM-loaded simulator profile described above.
 
-### Check the 0.1.0 candidate
+### Check the 0.1.0 installation
 
-The [candidate manifest pin](../../docs/XTENSA-RELEASE.md) differs from the
-earlier `0.1.0-dev` artifact. Install the candidate using the same API above
-and its own pin; changing the version in an old manifest does not qualify it.
-With an extracted candidate directory, repeat the deployment journey:
+With the repository's locked dependencies and Chromium installed, fetch the
+pinned simulator and repeat the public deployment journey:
 
 ```sh
 node scripts/inputs.mjs harness
-node tests/consumers/verify-pages.mjs --family xtensa --pack /path/to/candidate
+node tests/consumers/verify-pages.mjs --family xtensa --version 0.1.0
 ```
 
-The [acceptance check](../../tests/consumers/README.md#classic-esp32-candidate-and-mirror)
-compiles and boots six pinned ELF images after an offline page reload. It
-also verifies recovery after a C error. Once the separate release has been
-published, omit `--pack` to install from the public mirror. A local receipt
-identifies `source: "local-pack"`; it is not evidence of a published compiler.
+To check an extracted archive, add `--pack /path/to/extracted/pack`.
+Select another installed engine with `--browser firefox` or `--browser webkit`.
+The [acceptance check](../../tests/consumers/README.md#classic-esp32-010-and-mirror)
+compiles and boots six pinned ELF images after an offline page reload, and
+requires recovery after a C error at each optimization level. The public
+receipt identifies `source: "pages"`; a local archive check identifies
+`source: "local-pack"`.
+
+During release integration, a fresh run of the native qualifier with the
+hash-verified vendor archive reproduced the hosted report byte for byte,
+SHA-256 `06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b`.
+All 42 ESP32 controls passed, including ELF mutations and simulator failures.
+The [history](../../HISTORY.md#2026-12-13--classic-esp32-010-publication-and-live-installation)
+records the independent artifact checks and publication evidence.

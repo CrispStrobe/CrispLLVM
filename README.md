@@ -14,7 +14,7 @@ Board targets use the consuming application's simulator.
 | Inspect a symbol or find a definition | [Source navigation](#source-navigation) in v0.5.0 supports hover and go-to-definition in C and C++ projects. |
 | Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
 | Compile Z80 C or a CP/M 2.2 command | [LLVM-Z80 0.1.0](#z80-bench-and-cpm-with-llvm-z80-010) builds bench ROMs and COM files with a separate offline compiler. |
-| Test C on the classic ESP32 | The [development compiler](#classic-esp32-development-compiler) produces ELF images for the Xtensa LX6 simulator. |
+| Compile C for the classic ESP32 simulator | [LLVM-Xtensa 0.1.0](#classic-esp32-with-llvm-xtensa-010) installs independently and produces ELF images for the RAM-loaded Xtensa LX6 simulator. |
 
 See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
@@ -23,7 +23,8 @@ See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd
 
 Adapter **0.8.0** adds source navigation and reports compiler initialization
 failures immediately. The five targets remain freestanding Wasm, WASI,
-RV32, Arduino Uno and STM32F103. The W65C02 and Z80 use separate compilers.
+RV32, Arduino Uno and STM32F103. The W65C02, Z80 and classic ESP32 use
+separate compilers.
 
 Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json)
 to SHA-256 `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
@@ -114,43 +115,50 @@ Pages, reloaded offline and reproduced four native images with zero
 unexpected HTTP requests. See [the repeat instructions](tests/consumers/README.md#optional-compilers-after-deployment)
 and [mirror verification](docs/Z80-RELEASE.md#check-the-public-mirror).
 
-## Classic ESP32 development compiler
+## Classic ESP32 with LLVM-Xtensa 0.1.0
 
-The [separate WebAssembly compiler](packs/xtensa/README.md#browser-development-build)
-builds freestanding C11 with the locked Espressif Clang and LLD. Use the
-`xtensa-development` artifact from the [qualified run](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
-The two tool builds matched byte for byte. Chromium, Firefox and WebKit
-each installed the package, reloaded offline and compiled six programs.
-Their loaded bytes, symbols, relocations and LabWired execution matched
-the independent Linux reference. A header edit changed UART0 output
-and return values from 42 to 48 at `-O0`, `-Os` and `-O2`.
+The [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0)
+provides a separate offline compiler for freestanding C11 on the classic
+ESP32 (Xtensa LX6). It accepts C source files and headers and returns an ELF
+image for the RAM-loaded simulator. Choose `-O0`, `-Os` or `-O2`.
+The [project API](packs/xtensa/README.md#using-the-published-package) documents
+the file limits and verified adapter bootstrap. Brickwright editor adoption,
+hardware boot, ESP-IDF, Arduino, ESP8266 and ESP32-S3 remain outside this release.
 
-The qualified artifact at `7afe4c2` has 15 payload files totaling
-69,818,171 bytes, with manifest SHA-256
-`f58eaecbe9817952e6fc533286c3eb47b416061179b6ae39cf2efd9dbe9153d6`.
-Current source builds include the later installer change and carry
-their own pin. [The combined local check](https://github.com/CrispStrobe/CrispLLVM/pull/25)
-passed the same images in all three engines. No public ESP32 release
-or editor route is selected yet. Hardware, ESP8266, ESP32-S3, ESP-IDF
-and Arduino acceptance remain outside this profile.
+For browser integration, use the
+[versioned manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json)
+with SHA-256 `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
+The 15 payload files total 69,820,875 bytes installed, excluding the manifest.
+The [Xtensa index](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json)
+keeps this package separate from the general, MOS and Z80 compilers.
 
-[Release preparation](docs/XTENSA-RELEASE.md) now checks the exact package,
-tool digests and native/three-browser evidence before creating reproducible
-distribution files. The publication workflow accepts a separate, stable
-`xtensa-v<version>` request and the mirror keeps an independent Xtensa index.
-The current recipe is a **0.1.0 candidate**, including the later installer
-change. A [local repeat](reports/xtensa-0.1.0-local.json) with the verified hosted toolchains passed six native
-comparisons in each of Chromium 158, Firefox 159 and WebKit 27.2. Its 15
-payload files total 69,820,875 bytes; the manifest SHA-256 is
-`fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
-This pin identifies the candidate; no `xtensa-v0.1.0` release is published yet.
+To use the [downloadable compiler archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz),
+save it in an empty directory. On macOS or Linux run
 
-The [optional compiler acceptance check](tests/consumers/README.md#classic-esp32-candidate-and-mirror)
-now installs the same package, reloads offline, compiles all six programs and
-boots them against the pinned native reference. CI repeats this journey before
-publication, and Pages will run it after the first ESP32 deployment. Fresh
-hosted qualification, a separate release request and a live mirror receipt
-remain the next acceptance steps.
+```sh
+echo 'ec5898b6e1b1e94c274ffb95285d3a90fd6cc898b48e41e2c5acb0ead74ec677  crispllvm-xtensa-esp32-0.1.0.tar.gz' | shasum -a 256 -c -
+mkdir esp32
+tar -xzf crispllvm-xtensa-esp32-0.1.0.tar.gz -C esp32
+echo 'fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec  esp32/manifest.json' | shasum -a 256 -c -
+```
+
+The archive is 25,362,115 bytes. Serve `esp32/` on localhost or HTTPS and use
+the [installation example](packs/xtensa/README.md#using-the-published-package)
+with the same manifest pin. The installer verifies every payload member.
+The release also carries [native and browser evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0-evidence.tar.gz)
+and the [distribution checksums](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/SHA256SUMS).
+
+[Stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
+compared two independent compiler builds. Chromium, Firefox and WebKit each
+reloaded offline and compiled six programs whose loaded memory, symbols,
+relocations and LabWired execution matched the Linux reference. A header edit
+changed UART0 output and return values from 42 to 48 at all three optimization
+levels. The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248)
+verified the four published assets. The [live Pages check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855)
+installed all 15 files in Chromium, reloaded offline and reproduced six
+boots matching the native reference and recovery after three C errors, with
+zero unexpected HTTP requests. See the [repeat instructions](tests/consumers/README.md#classic-esp32-010-and-mirror)
+and [release procedure](docs/XTENSA-RELEASE.md).
 
 ## Layout
 
@@ -168,7 +176,7 @@ remain the next acceptance steps.
 | `packages/runner` | Separate runner for freestanding modules; refuses missing artifacts and undeclared imports. |
 | `fixtures/two-file` | Original two-unit + header C fixture: returns 42, 48 after the header edit. |
 | `tests/` | Unit checks, the shared LLVM-01 cases, Node + native-reference harness, browser (Playwright) harness. |
-| `packs/` | Independent MOS and Z80 compilers, target runtimes and machine tests. |
+| `packs/` | Independent MOS, Z80 and Xtensa compilers, target runtimes and machine tests. |
 | `patches/` | Ordered patch series against the pins (currently empty). |
 
 LLVM sources are never committed; they are fetched by digest into a build cache.

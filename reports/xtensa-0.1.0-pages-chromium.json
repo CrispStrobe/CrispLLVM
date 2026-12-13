@@ -1,0 +1,339 @@
+{
+  "source": "pages",
+  "family": "xtensa",
+  "sourceRevision": "8bdfcfffef83f67e02c6f4186f31f0e0bdb02a82",
+  "deployment": {
+    "family": "xtensa",
+    "indexSha256": "2fae47cf6ead0f0b6c472af2a3453850db59f07b3e26b6d863e9882daf1e4cac",
+    "published": "0.1.0"
+  },
+  "browser": "chromium",
+  "browserVersion": "159.0.8154.6",
+  "installation": {
+    "cacheName": "crispllvm-pack-fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec",
+    "storage": "indexeddb",
+    "manifestSha256": "fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec",
+    "name": "crispllvm-xtensa-esp32",
+    "version": "0.1.0",
+    "files": 15,
+    "installedBytes": 69820875,
+    "installedAt": "2026-12-13T06:37:22.175Z",
+    "source": "https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/",
+    "installMs": 4112.900000000023,
+    "transfer": {
+      "expectedFiles": 16,
+      "reportedFiles": 16,
+      "transferSize": 0,
+      "encodedBodySize": 0
+    }
+  },
+  "offlineReload": true,
+  "offlineRequests": 0,
+  "results": {
+    "referenceRun": 49008516394,
+    "referenceRole": "native-oracle",
+    "nativeSha256": "06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b",
+    "compiler": "3f19539fb25df04eb74664ddf9dc81574953192c",
+    "board": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
+    "simulator": "labwired-core@fa992f357df88dbd50057a31f13dbcc0835a95cd",
+    "diagnostics": [
+      {
+        "opt": "-O0",
+        "message": "clang failed for bad.o: bad.c:1:25: error: use of undeclared identifier 'missing'"
+      },
+      {
+        "opt": "-Os",
+        "message": "clang failed for bad.o: bad.c:1:25: error: use of undeclared identifier 'missing'"
+      },
+      {
+        "opt": "-O2",
+        "message": "clang failed for bad.o: bad.c:1:25: error: use of undeclared identifier 'missing'"
+      }
+    ],
+    "cases": [
+      {
+        "profile": "esp32",
+        "opt": "-O0",
+        "factor": 7,
+        "nativeBytes": 9428,
+        "nativeSha256": "ad03a95a88155608b3580801158d8647e6be85889d82dfd5e9a9c034fcbd707f",
+        "bytes": 9516,
+        "sha256": "0ec408e24bd66dcc34eff3daa64b33a5cc9a803895ebbb35e991b1768b566bcf",
+        "iramBytes": 288,
+        "iramSha256": "a1a53387e95724d58e889db8fa950fd1c703cc8cb7563fc3eb65492249865133",
+        "dramBytes": 36,
+        "dramSha256": "be7c14a61370348a4cf435125742628d0f3153b8ff580da773857311b4e25163",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414180,
+          "__bss_end": 1073414216,
+          "__stack_top": 1073610752,
+          "main": 1074266188,
+          "result": 1073414180,
+          "products": 1073414184,
+          "calc": 1074266380,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 9,
+          "R_XTENSA_SLOT0_OP": 12,
+          "call8": 1,
+          "j": 1,
+          "l32r": 10
+        },
+        "result": 42,
+        "uart": "42\n",
+        "steps": 326,
+        "stackBytes": 96,
+        "calls": 9,
+        "products": [
+          -229376,
+          -1799,
+          -56,
+          -7,
+          0,
+          7,
+          1792,
+          229369
+        ]
+      },
+      {
+        "profile": "esp32",
+        "opt": "-O0",
+        "factor": 8,
+        "nativeBytes": 9428,
+        "nativeSha256": "eb5b2bb2df59c4b1eb561ea76435938c6b2a2bec76ff7bb72679283ad5d09d1f",
+        "bytes": 9516,
+        "sha256": "9b5c17f61bddd781e8b33951775cb83ed8b8fc8555f667c25421ee53d2a7f441",
+        "iramBytes": 288,
+        "iramSha256": "a1a53387e95724d58e889db8fa950fd1c703cc8cb7563fc3eb65492249865133",
+        "dramBytes": 36,
+        "dramSha256": "d488ff5229cd2973b79b857758f183527b2791ee05b6dab8cffb684c7139c184",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414180,
+          "__bss_end": 1073414216,
+          "__stack_top": 1073610752,
+          "main": 1074266188,
+          "result": 1073414180,
+          "products": 1073414184,
+          "calc": 1074266380,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 9,
+          "R_XTENSA_SLOT0_OP": 12,
+          "call8": 1,
+          "j": 1,
+          "l32r": 10
+        },
+        "result": 48,
+        "uart": "48\n",
+        "steps": 326,
+        "stackBytes": 96,
+        "calls": 9,
+        "products": [
+          -262144,
+          -2056,
+          -64,
+          -8,
+          0,
+          8,
+          2048,
+          262136
+        ]
+      },
+      {
+        "profile": "esp32",
+        "opt": "-Os",
+        "factor": 7,
+        "nativeBytes": 9404,
+        "nativeSha256": "d8f11314a82c42914a0a0fd63dfd43f58d76fefeb4ad5f8d2e1ee8e50193a76a",
+        "bytes": 9492,
+        "sha256": "111e81e563e358b2fe447abc24873b5bf3ba8fd068ac9d86dc7578190934839f",
+        "iramBytes": 212,
+        "iramSha256": "0858200dcc7a920906133a3671b81d001aecf2cfb7cc942efb9b0cca58d82366",
+        "dramBytes": 36,
+        "dramSha256": "be7c14a61370348a4cf435125742628d0f3153b8ff580da773857311b4e25163",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414180,
+          "__bss_end": 1073414216,
+          "__stack_top": 1073610752,
+          "main": 1074266188,
+          "result": 1073414180,
+          "products": 1073414184,
+          "calc": 1074266308,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 9,
+          "R_XTENSA_SLOT0_OP": 10,
+          "call8": 1,
+          "j": 1,
+          "l32r": 8
+        },
+        "result": 42,
+        "uart": "42\n",
+        "steps": 197,
+        "stackBytes": 64,
+        "calls": 9,
+        "products": [
+          -229376,
+          -1799,
+          -56,
+          -7,
+          0,
+          7,
+          1792,
+          229369
+        ]
+      },
+      {
+        "profile": "esp32",
+        "opt": "-Os",
+        "factor": 8,
+        "nativeBytes": 9404,
+        "nativeSha256": "53a5702839987db02c02c1ba9fc28335d26c356824d123cdfafddaab979a6227",
+        "bytes": 9492,
+        "sha256": "40c871892abe90f68d6a81407b44c620ca9f5c9b6ac0fafe6a39b7c2a6d0b659",
+        "iramBytes": 212,
+        "iramSha256": "0858200dcc7a920906133a3671b81d001aecf2cfb7cc942efb9b0cca58d82366",
+        "dramBytes": 36,
+        "dramSha256": "d488ff5229cd2973b79b857758f183527b2791ee05b6dab8cffb684c7139c184",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414180,
+          "__bss_end": 1073414216,
+          "__stack_top": 1073610752,
+          "main": 1074266188,
+          "result": 1073414180,
+          "products": 1073414184,
+          "calc": 1074266308,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 9,
+          "R_XTENSA_SLOT0_OP": 10,
+          "call8": 1,
+          "j": 1,
+          "l32r": 8
+        },
+        "result": 48,
+        "uart": "48\n",
+        "steps": 197,
+        "stackBytes": 64,
+        "calls": 9,
+        "products": [
+          -262144,
+          -2056,
+          -64,
+          -8,
+          0,
+          8,
+          2048,
+          262136
+        ]
+      },
+      {
+        "profile": "esp32",
+        "opt": "-O2",
+        "factor": 7,
+        "nativeBytes": 9516,
+        "nativeSha256": "c254c93bca76cfcf5f8629dbbc096adf605c455640a42914081d5d70988a40ba",
+        "bytes": 9604,
+        "sha256": "1842b21109d2317e5847ff6839dd57a6466046e3bd9165d6bbb8af991dba9fcc",
+        "iramBytes": 328,
+        "iramSha256": "c184020da9eade233d309692240d141869149d96e6ab0fc7fc9540237905de7d",
+        "dramBytes": 4,
+        "dramSha256": "e8613f5a5bc9f9feeda32a8e7c80b69dd4878e47b6a91723fb15eb84236b6a2b",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414148,
+          "__bss_end": 1073414184,
+          "__stack_top": 1073610752,
+          "main": 1074266220,
+          "result": 1073414148,
+          "products": 1073414152,
+          "calc": 1074266424,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 15,
+          "R_XTENSA_SLOT0_OP": 18,
+          "call8": 1,
+          "j": 1,
+          "l32r": 16
+        },
+        "result": 42,
+        "uart": "42\n",
+        "steps": 170,
+        "stackBytes": 64,
+        "calls": 9,
+        "products": [
+          -229376,
+          -1799,
+          -56,
+          -7,
+          0,
+          7,
+          1792,
+          229369
+        ]
+      },
+      {
+        "profile": "esp32",
+        "opt": "-O2",
+        "factor": 8,
+        "nativeBytes": 9516,
+        "nativeSha256": "5f27652958fa06d0539ede63ae57ca3c827b49df76d85ae7d303f5b9f8e12d41",
+        "bytes": 9604,
+        "sha256": "ba5a05396fb96b87ff15831cb2701a50c1044d1c00d1ed80ea471ba0a09b0d12",
+        "iramBytes": 328,
+        "iramSha256": "c184020da9eade233d309692240d141869149d96e6ab0fc7fc9540237905de7d",
+        "dramBytes": 4,
+        "dramSha256": "dc765660b06ee03dd16fd7ca5b957e8c805161ac2c4af28c5a100ab2ab432ca1",
+        "symbols": {
+          "_start": 1074266124,
+          "bw_halt": 1074266151,
+          "__bss_start": 1073414148,
+          "__bss_end": 1073414184,
+          "__stack_top": 1073610752,
+          "main": 1074266220,
+          "result": 1073414148,
+          "products": 1073414152,
+          "calc": 1074266424,
+          "scale": 1073414144
+        },
+        "relocations": {
+          "R_XTENSA_32": 15,
+          "R_XTENSA_SLOT0_OP": 18,
+          "call8": 1,
+          "j": 1,
+          "l32r": 16
+        },
+        "result": 48,
+        "uart": "48\n",
+        "steps": 170,
+        "stackBytes": 64,
+        "calls": 9,
+        "products": [
+          -262144,
+          -2056,
+          -64,
+          -8,
+          0,
+          8,
+          2048,
+          262136
+        ]
+      }
+    ]
+  },
+  "pass": true
+}
