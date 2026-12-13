@@ -3,6 +3,47 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — Development reliability fixes and integration controls
+
+- [#44](https://github.com/CrispStrobe/CrispLLVM/pull/44) fixes WASI run startup,
+  message-transfer and output-callback failures in the [run handle](packages/runner/wasi-worker.mjs).
+  Each failure settles the result and releases the Worker, Blob URL and
+  watchdog. [29 regressions](tests/consumers/wasi-lifecycle.test.mjs) cover the
+  source host and generated adapter. [Full general qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49104972368)
+  passed before the merge at `43923ce`.
+- [#43](https://github.com/CrispStrobe/CrispLLVM/pull/43) fixes pending compiler
+  capability and job promises when Worker startup, cancellation, disposal or
+  request transfer fails. [The host](packages/worker/llvm-host.mjs) preserves
+  queued jobs and newer Workers, including cancellation while formatting an
+  unprintable exception. Its [31 regressions](tests/consumers/compiler-lifecycle.test.mjs)
+  and [full general qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49106480438)
+  passed at `53ea8b5`. See the [integration checks on #43](https://github.com/CrispStrobe/CrispLLVM/pull/43/checks)
+  for qualification together with the installer and WASI fixes.
+- [#42](https://github.com/CrispStrobe/CrispLLVM/pull/42) adds at most two retries
+  for transient manifest/member download failures while preserving aborts,
+  integrity checks and staged rollback. [Five installer controls](tests/consumers/install-download.test.mjs)
+  exercise these paths. Its earlier [general](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49097754979)
+  and [Z80](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49097755004)
+  qualifications passed. The ESP32 native and browser checks passed, but the
+  final installation harness compared the changed development manifest with
+  the published pin. The [candidate verifier](tests/consumers/xtensa-candidate.mjs)
+  now checks the current recipe, independent tool checksums, native report and
+  all three browser reports, then retains the independent native oracle and
+  six reviewed image digests. [Six controls](tests/consumers/xtensa-candidate.test.mjs)
+  cover the new mode; published-package pin checks remain strict. Updated
+  head `e079e1f` passed the [general build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49117718910),
+  [ESP32 candidate acceptance](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49117718945),
+  [Z80 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49117718938)
+  and [published consumer replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49117718983)
+  before the merge at `70686b7`.
+- All three changes together passed all 110 consumer controls,
+  adapter unit and release controls, and [36 real-Wasm host checks](tests/wasi-host.mjs)
+  locally. The [checks on #43](https://github.com/CrispStrobe/CrispLLVM/pull/43/checks)
+  gate integration of the combined source with current main.
+  These are development changes: no package was released, and existing
+  manifests and release pins remain unchanged. New package qualification and
+  publication, editor adoption and named Safari/mobile receipts remain open.
+
 ## 2026-12-13 — v0.6.0 buffered input, host corrections and live installation
 
 - [Release request #38](https://github.com/CrispStrobe/CrispLLVM/pull/38) selected

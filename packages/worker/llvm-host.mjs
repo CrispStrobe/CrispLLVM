@@ -51,36 +51,50 @@ export function createCompiler(where, options = {}) {
   const { workerUrl, source } = resolveSource(where);
   const limits = { ...DEFAULT_LIMITS, ...(options.limits || {}) };
   const queue = [];
-  let slot = null; // { worker, generation, ready: Promise<capabilities> }
+  let slot = null; // { worker, generation, ready, rejectReady, initTimer }
   let generation = 0;
   let running = null; // { id, resolve, reject, timer, generation }
   let nextJob = 1;
   let disposed = false;
   const stats = { workersStarted: 0, workersTerminated: 0, ignoredMessages: 0 };
+  const failureMessage = (error) => {
+    // postMessage can propagate arbitrary values thrown by request getters.
+    // Formatting one must not interrupt Worker retirement or promise settlement.
+    try { return String(error?.message ?? error); }
+    catch { return 'the compiler Worker failed'; }
+  };
 
   function startWorker() {
     const gen = ++generation;
-    const worker = new Worker(workerUrl, { type: 'module' });
-    stats.workersStarted++;
     let settleReady;
     let initStage = 'start-worker';
     const ready = new Promise((resolve, reject) => { settleReady = { resolve, reject }; });
     ready.catch(() => {}); // observed through capabilities()/jobs
+    const s = { worker: null, generation: gen, ready, rejectReady: settleReady.reject, initTimer: null };
+    slot = s;
+    let worker;
+    try {
+      worker = new Worker(workerUrl, { type: 'module' });
+      s.worker = worker;
+      stats.workersStarted++;
+    } catch (e) {
+      replaceWorker(new CompileStopped('init-error', `compiler Worker could not start: ${failureMessage(e)}`), s);
+      return s;
+    }
     // A Worker that never finishes loading is stopped and named, not awaited forever.
-    const initTimer = setTimeout(() => {
+    s.initTimer = setTimeout(() => {
       if (!slot || slot.generation !== gen) return;
       const e = new CompileStopped('init-timeout', `compiler did not load within ${limits.initTimeLimitMs} ms (stalled at ${initStage})`);
-      settleReady.reject(e);
-      replaceWorker();
+      replaceWorker(e, s);
       failRunning('init-timeout', e.message);
     }, limits.initTimeLimitMs);
-    ready.then(() => clearTimeout(initTimer), () => clearTimeout(initTimer));
+    ready.then(() => clearTimeout(s.initTimer), () => clearTimeout(s.initTimer));
     worker.onmessage = ({ data }) => {
       if (!slot || slot.generation !== gen) { stats.ignoredMessages++; return; }
       if (data.type === 'stage') { initStage = data.stage; stats.lastInitStage = data.stage; } else if (data.type === 'ready') settleReady.resolve(data.capabilities);
       else if (data.type === 'init-error') {
         const e = Object.assign(new Error(data.error.message), data.error);
-        settleReady.reject(e);
+        replaceWorker(e, s);
         failRunning('init-error', e.message);
       } else if (data.type === 'job-stage') {
         if (running && running.id === data.jobId && running.generation === gen) running.stage = data.stage;
@@ -96,20 +110,29 @@ export function createCompiler(where, options = {}) {
     worker.onerror = (e) => {
       if (!slot || slot.generation !== gen) return;
       e.preventDefault?.();
-      settleReady.reject(new Error(`worker error: ${e.message}`));
-      replaceWorker();
-      failRunning('worker-crashed', `compiler worker failed: ${e.message}`);
+      const error = new CompileStopped('worker-crashed', `compiler worker failed: ${e.message}`);
+      replaceWorker(error, s);
+      failRunning(error.code, error.message);
     };
-    worker.postMessage({ type: 'init', source, limits });
-    slot = { worker, generation: gen, ready };
-    return slot;
+    try {
+      worker.postMessage({ type: 'init', source, limits });
+    } catch (e) {
+      replaceWorker(new CompileStopped('init-error', `compiler Worker initialization could not be sent: ${failureMessage(e)}`), s);
+    }
+    return s;
   }
 
-  function replaceWorker() {
-    if (!slot) return;
-    slot.worker.terminate();
-    stats.workersTerminated++;
+  function replaceWorker(error, expected = slot) {
+    if (!expected || slot !== expected) return;
     slot = null; // the next job starts a new generation
+    clearTimeout(expected.initTimer);
+    // capabilities() and jobs may both be waiting for this generation. Every
+    // retirement settles its ready promise, including Stop/dispose before init.
+    expected.rejectReady(error);
+    if (expected.worker) {
+      expected.worker.terminate();
+      stats.workersTerminated++;
+    }
   }
 
   function failRunning(code, message) {
@@ -130,16 +153,29 @@ export function createCompiler(where, options = {}) {
     try {
       await s.ready;
     } catch (e) {
-      if (running === mine) { replaceWorker(); failRunning('init-error', e.message); }
+      if (running === mine) {
+        replaceWorker(e, s);
+        failRunning(e instanceof CompileStopped ? e.code : 'init-error', e.message);
+      }
       return;
     }
     if (running !== mine) return; // cancelled while the Worker was starting
     mine.timer = setTimeout(() => {
       if (running !== mine) return;
-      replaceWorker();
-      failRunning('timeout', `compile exceeded ${limits.timeLimitMs} ms${mine.stage ? ` (last stage: ${mine.stage})` : ''}`);
+      const e = new CompileStopped('timeout', `compile exceeded ${limits.timeLimitMs} ms${mine.stage ? ` (last stage: ${mine.stage})` : ''}`);
+      replaceWorker(e, s);
+      failRunning(e.code, e.message);
     }, limits.timeLimitMs);
-    s.worker.postMessage({ type: 'compile', jobId: mine.id, request: mine.request });
+    try {
+      s.worker.postMessage({ type: 'compile', jobId: mine.id, request: mine.request });
+    } catch (e) {
+      if (running !== mine) return;
+      const error = new CompileStopped('worker-crashed', `compiler request could not be sent: ${failureMessage(e)}`);
+      // Reading a caller-thrown value can itself cancel or replace this job.
+      if (running !== mine) return;
+      replaceWorker(error, s);
+      failRunning(error.code, error.message);
+    }
   }
 
   function submit(request) {
@@ -163,8 +199,9 @@ export function createCompiler(where, options = {}) {
       return true;
     }
     if (running && running.id === id) {
-      replaceWorker();
-      failRunning('cancelled', `${id} cancelled`);
+      const e = new CompileStopped('cancelled', `${id} cancelled`);
+      if (slot?.generation === running.generation) replaceWorker(e);
+      failRunning(e.code, e.message);
       return true;
     }
     return false;
@@ -181,8 +218,9 @@ export function createCompiler(where, options = {}) {
     if (disposed) return;
     disposed = true;
     for (const job of queue.splice(0)) job.reject(new CompileStopped('disposed', 'compiler disposed'));
-    replaceWorker();
-    failRunning('disposed', 'compiler disposed');
+    const e = new CompileStopped('disposed', 'compiler disposed');
+    replaceWorker(e);
+    failRunning(e.code, e.message);
   }
 
   return {

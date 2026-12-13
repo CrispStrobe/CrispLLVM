@@ -206,6 +206,15 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 `disposed`, `worker-crashed`, `init-error`) only when it was stopped; a build that
 *ran* and failed resolves with `ok: false`.
 
+In the development handle, disposing the compiler or cancelling its loading job
+also rejects pending `capabilities()` calls for that Worker generation. Worker
+construction and initialization-message failures reject with `init-error`.
+A request that cannot be sent to the Worker (for example, because it contains
+a function that cannot be cloned) rejects immediately with `worker-crashed`.
+The failed Worker is retired, and queued or later jobs can start a fresh one.
+An initialization error still retains its package-error details for capability
+callers. These recovery fixes are not included in the published v0.6.0 adapter.
+
 ## Request
 
 | Field | Meaning |
