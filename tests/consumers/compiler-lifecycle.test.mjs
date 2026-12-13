@@ -10,18 +10,20 @@ import { bundleAdapter } from '../../scripts/bundle-adapter.mjs';
 const bundle = bundleAdapter().replace(/^export \{[^\n]*\};$/m, '');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ constructorFailures = 0, initFailures = 0 } = {}) {
+function harness({ constructorFailures = 0, initFailures = 0,
+  constructorError = new Error('Worker construction refused'),
+  initError = new Error('Worker init dispatch refused') } = {}) {
   const workers = [], timers = new Map();
   let nextTimer = 1;
   class Worker {
     constructor() {
-      if (constructorFailures-- > 0) throw new Error('Worker construction refused');
+      if (constructorFailures-- > 0) throw constructorError;
       this.messages = [];
       this.terminations = 0;
       workers.push(this);
     }
     postMessage(data) {
-      if (data.type === 'init' && initFailures-- > 0) throw new Error('Worker init dispatch refused');
+      if (data.type === 'init' && initFailures-- > 0) throw initError;
       this.messages.push(structuredClone(data));
     }
     terminate() { this.terminations++; }
@@ -175,6 +177,88 @@ test('uncloneable request rejects promptly and does not strand a queued job', as
   assert.equal(goodResult.status, 'resolved');
   assert.equal(goodResult.value.ok, true);
   assert.equal(badResult.settlements, 1);
+  assert.equal(timers.size, 0);
+});
+
+const unprintableErrors = [
+  ['a null-prototype value', () => Object.create(null)],
+  ['a value with a throwing message getter', () => ({ get message() { throw new Error('cannot inspect error'); } })],
+  ['a value with an unprintable message', () => ({ message: Object.create(null) })],
+];
+
+for (const [label, makeError] of unprintableErrors) {
+  for (const kind of ['constructor', 'init']) {
+    for (const operation of ['capabilities', 'compile']) {
+      test(`${kind} throwing ${label} settles ${operation} and allows recovery`, async t => {
+        const { compiler, workers, timers } = harness({ [`${kind}Failures`]: 1, [`${kind}Error`]: makeError() });
+        t.after(() => compiler.dispose());
+        const result = observe(operation === 'capabilities' ? compiler.capabilities() : compiler.compile({}));
+        await tick();
+        rejected(result, 'init-error', /compiler Worker failed/);
+        assert.equal(compiler.stats.running, null);
+        assert.equal(timers.size, 0);
+        if (kind === 'init') assert.equal(workers[0].terminations, 1);
+        const next = compiler.submit({});
+        const nextResult = observe(next.result);
+        workers.at(-1).ready();
+        await tick();
+        workers.at(-1).result(next.id);
+        await tick();
+        assert.equal(nextResult.status, 'resolved');
+        assert.equal(nextResult.value.ok, true);
+        assert.equal(timers.size, 0);
+      });
+    }
+  }
+
+  test(`request getter throwing ${label} retires the Worker and restarts the queued job`, async t => {
+    const { compiler, workers, timers } = harness();
+    t.after(() => compiler.dispose());
+    const bad = compiler.submit({ get files() { throw makeError(); } });
+    const badResult = observe(bad.result);
+    const next = compiler.submit({});
+    const nextResult = observe(next.result);
+    workers[0].ready();
+    await tick();
+    rejected(badResult, 'worker-crashed', /compiler Worker failed/);
+    assert.equal(workers[0].terminations, 1);
+    assert.equal(workers.length, 2);
+    assert.equal(nextResult.status, 'pending');
+    assert.equal(timers.size, 1, 'only the replacement Worker initialization watchdog remains');
+    workers[0].result(bad.id);
+    workers[1].ready();
+    await tick();
+    workers[1].result(next.id);
+    await tick();
+    assert.equal(nextResult.status, 'resolved');
+    assert.equal(nextResult.value.ok, true);
+    assert.equal(badResult.settlements, 1);
+    assert.equal(timers.size, 0);
+  });
+}
+
+test('cancellation while formatting a transfer error preserves the replacement Worker and job', async t => {
+  const { compiler, workers, timers } = harness();
+  t.after(() => compiler.dispose());
+  const bad = compiler.submit({ get files() {
+    throw { get message() { bad.cancel(); return 'request getter failed'; } };
+  } });
+  const badResult = observe(bad.result);
+  const next = compiler.submit({});
+  const nextResult = observe(next.result);
+  workers[0].ready();
+  await tick();
+  rejected(badResult, 'cancelled');
+  assert.equal(workers[0].terminations, 1);
+  assert.equal(workers.length, 2);
+  assert.equal(workers[1].terminations, 0);
+  assert.equal(nextResult.status, 'pending');
+  workers[1].ready();
+  await tick();
+  workers[1].result(next.id);
+  await tick();
+  assert.equal(nextResult.status, 'resolved');
+  assert.equal(nextResult.value.ok, true);
   assert.equal(timers.size, 0);
 });
 

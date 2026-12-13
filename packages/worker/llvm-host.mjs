@@ -57,6 +57,12 @@ export function createCompiler(where, options = {}) {
   let nextJob = 1;
   let disposed = false;
   const stats = { workersStarted: 0, workersTerminated: 0, ignoredMessages: 0 };
+  const failureMessage = (error) => {
+    // postMessage can propagate arbitrary values thrown by request getters.
+    // Formatting one must not interrupt Worker retirement or promise settlement.
+    try { return String(error?.message ?? error); }
+    catch { return 'the compiler Worker failed'; }
+  };
 
   function startWorker() {
     const gen = ++generation;
@@ -72,7 +78,7 @@ export function createCompiler(where, options = {}) {
       s.worker = worker;
       stats.workersStarted++;
     } catch (e) {
-      replaceWorker(new CompileStopped('init-error', `compiler Worker could not start: ${e?.message || String(e)}`), s);
+      replaceWorker(new CompileStopped('init-error', `compiler Worker could not start: ${failureMessage(e)}`), s);
       return s;
     }
     // A Worker that never finishes loading is stopped and named, not awaited forever.
@@ -111,7 +117,7 @@ export function createCompiler(where, options = {}) {
     try {
       worker.postMessage({ type: 'init', source, limits });
     } catch (e) {
-      replaceWorker(new CompileStopped('init-error', `compiler Worker initialization could not be sent: ${e?.message || String(e)}`), s);
+      replaceWorker(new CompileStopped('init-error', `compiler Worker initialization could not be sent: ${failureMessage(e)}`), s);
     }
     return s;
   }
@@ -164,7 +170,9 @@ export function createCompiler(where, options = {}) {
       s.worker.postMessage({ type: 'compile', jobId: mine.id, request: mine.request });
     } catch (e) {
       if (running !== mine) return;
-      const error = new CompileStopped('worker-crashed', `compiler request could not be sent: ${e?.message || String(e)}`);
+      const error = new CompileStopped('worker-crashed', `compiler request could not be sent: ${failureMessage(e)}`);
+      // Reading a caller-thrown value can itself cancel or replace this job.
+      if (running !== mine) return;
       replaceWorker(error, s);
       failRunning(error.code, error.message);
     }
