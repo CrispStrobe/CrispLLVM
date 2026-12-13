@@ -15,6 +15,16 @@ on:
       - 'package-lock.json'
       - 'LICENSE'
       - 'NOTICE'
+  # Main-scoped tool caches can be restored by later PRs. Refresh them only
+  # when compiler build inputs or this workflow change.
+  push:
+    branches: [main]
+    paths:
+      - 'packs/mos/build-*'
+      - 'packs/mos/inputs.json'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - '.github/workflows/mos-browser.yml'
   workflow_dispatch:
 
 permissions:

@@ -29,7 +29,11 @@ report).
 - MOS qualification now follows its shared core, bundler, input lock, npm
   dependencies and notice files. This closes a trigger gap that previously
   skipped MOS when its embedded installer changed. Z80 and ESP32 already
-  qualify shared core changes.
+  qualify shared core changes. All three optional browser workflows now also
+  run on `main` when their compiler build inputs or workflow change, populating
+  both independent cache slots for later PRs. Shared adapter-only changes keep
+  their PR qualification without adding another main build. This addresses
+  repeated cold builds caused by caches confined to earlier PR merge refs.
 - These are source improvements awaiting a later qualified package release.
   General v0.6.1 and optional MOS/Z80/Xtensa 0.1.0 archives and manifest pins
   retain their original bytes.
