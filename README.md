@@ -10,8 +10,9 @@ Board targets use the consuming application's simulator.
 | Goal | Package and scope |
 | --- | --- |
 | Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Integrate the released compiler | [Adapter 0.8.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json) with the digest below. |
-| Inspect a symbol or find a definition | [Source navigation](#source-navigation) in v0.5.0 supports hover and go-to-definition in C and C++ projects. |
+| Integrate the released compiler | [Adapter 0.8.0](docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install v0.6.0 from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json) with the digest below. |
+| Supply input to a console program | [Buffered stdin](#supplying-input-to-a-wasi-program) in v0.6.0 accepts UTF-8 text or raw bytes for each WASI run, including exported CrispBASIC INPUT programs. |
+| Inspect a symbol or find a definition | [Source navigation](#source-navigation), introduced in v0.5.0, supports hover and go-to-definition in C and C++ projects. |
 | Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
 | Compile Z80 C or a CP/M 2.2 command | [LLVM-Z80 0.1.0](#z80-bench-and-cpm-with-llvm-z80-010) builds bench ROMs and COM files with a separate offline compiler. |
 | Compile C for the classic ESP32 simulator | [LLVM-Xtensa 0.1.0](#classic-esp32-with-llvm-xtensa-010) installs independently and produces ELF images for the RAM-loaded Xtensa LX6 simulator. |
@@ -19,32 +20,37 @@ Board targets use the consuming application's simulator.
 See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
 [supplier plan](PLAN.md) and [qualification history](HISTORY.md).
 
-## [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0)
+## [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
 
-Adapter **0.8.0** adds source navigation and reports compiler initialization
-failures immediately. The five targets remain freestanding Wasm, WASI,
-RV32, Arduino Uno and STM32F103. The W65C02, Z80 and classic ESP32 use
-separate compilers.
+This release adds buffered standard input and corrects the WASI console
+host's output limits, import checks and random-byte handling. It keeps adapter
+**0.8.0**, including source navigation and immediate compiler initialization
+diagnostics. The five targets are freestanding Wasm, WASI, RV32, Arduino Uno
+and STM32F103. The W65C02, Z80 and classic ESP32 use separate compilers.
 
-Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.5.0/manifest.json)
-to SHA-256 `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
-The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)
-contains 287 payload files totaling 104,096,725 bytes (99.3 MiB) installed,
-excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719),
-[Pages and consumer evidence](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525) and the
+Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json)
+to SHA-256 `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
+The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz)
+contains 287 payload files totaling 104,110,800 bytes (99.3 MiB) installed,
+excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128),
+[public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750),
+[consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707) and the
 [repeat instructions](tests/consumers/README.md).
-The [post-deployment check](tests/consumers/README.md#install-v050-from-the-live-mirror)
-installs from Pages, reloads offline, checks navigation and runs two C++20 programs.
+The [post-deployment check](tests/consumers/README.md#install-v060-from-the-live-mirror)
+installs from Pages, reloads offline and checks buffered input, navigation,
+two C++20 programs, signature help and RV32 debug information. All four
+consumer reports, including the separate [CrispBASIC INPUT receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json),
+are attached to the release.
 
-Use the [Worker API for v0.5.0](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md#c-standard-library-on-wasi).
+Use the [Worker API](docs/WORKER-API.md#c-standard-library-on-wasi).
 The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
 for the tested `<vector>`, `<string>` and `<algorithm>` profile.
 Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
 
 ## Source navigation
 
-[Hover and go-to-definition](https://github.com/CrispStrobe/CrispLLVM/blob/v0.5.0/docs/WORKER-API.md#source-navigation)
-use the installed Clang and the files in the request. Check for `hover`
+[Hover and go-to-definition](docs/WORKER-API.md#source-navigation), introduced
+in v0.5.0, use the installed Clang and the files in the request. Check for `hover`
 and `definition` in the compiler's advertised operations before enabling
 the commands. Existing v0.4.0 installations keep adapter 0.7.0.
 
@@ -184,37 +190,37 @@ Release assets carry the compiler payloads. CI artifacts hold development builds
 
 ## Supplying input to a WASI program
 
-The development runner accepts a string or up to 1 MiB of raw bytes at
-the start of a run. For example, pass `{ stdin: '7 6\n' }` to
+The v0.6.0 runner accepts a UTF-8 string or raw bytes, up to 1 MiB after
+encoding, at the start of a run. For example, pass `{ stdin: '7 6\n' }` to
 `runWasiInWorker` for a C program that reads two integers. Omit the option
 to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffered-standard-input)
-first. Both v0.4.0 and v0.5.0 start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
-uses the new runner to reproduce an interpreter transcript.
-Release evidence for a package advertising buffered input requires that
-companion report, including changed input, changed source and premature EOF.
-The [verification instructions](tests/consumers/README.md#crispbasic-input)
-describe the checks and resumable publication. A general release containing
-buffered input is still pending.
+first; the adapter version alone does not distinguish it from v0.5.0.
+Earlier packages start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
+reproduces an interpreter transcript and checks changed input, changed source,
+premature EOF and an exporter diagnostic. Its [v0.6.0 receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json)
+is additional to the historical comparison, which retains its input skip.
+Each run receives a fixed buffer. Live terminal input and filesystem access
+remain outside this profile.
 
-The development console host also enforces a shared byte limit for stdout
-and stderr, rejects undeclared imports, and supports large random-byte
-requests. See [console output limits](docs/WORKER-API.md#console-output-limits)
-for truncation and UTF-8 behavior. These corrections require a new qualified
-general release before applications can consume them from a published pack.
+The v0.6.0 console host enforces a shared guest-byte limit for stdout and
+stderr, rejects inherited or non-function imports, validates output and
+random memory ranges, and fills large random requests in bounded chunks.
+See [console output limits](docs/WORKER-API.md#console-output-limits) for
+truncation and UTF-8 behavior.
 
 ## Check a download
 
-Download the [v0.5.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crispllvm-wasm-minimal-0.5.0.tar.gz)
+Download the [v0.6.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz)
 and run these commands in the download directory on macOS or Linux.
 
 ```sh
-echo '6ecc1013a1084575197f3b67cc7b0c275ed01470fda46c34c86386144e4497df  crispllvm-wasm-minimal-0.5.0.tar.gz' | shasum -a 256 -c -
+echo '3bdd0e4f8da836e354171ad95108c56ea6f8d2dbfbe1835f76d9184ded1594d9  crispllvm-wasm-minimal-0.6.0.tar.gz' | shasum -a 256 -c -
 mkdir -p pkg
-tar -xzf crispllvm-wasm-minimal-0.5.0.tar.gz -C pkg
-shasum -a 256 pkg/manifest.json
+tar -xzf crispllvm-wasm-minimal-0.6.0.tar.gz -C pkg
+echo '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383  pkg/manifest.json' | shasum -a 256 -c -
 ```
 
-Compare the digest to the pin above. To try an installed browser, follow
+To try an installed browser, follow
 the [manual browser instructions](reports/README.md#llvm-03-device-runs).
 The harness checks a two-file program, an edit from 42 to 48, a reload
 with the compiler server stopped, damage detection and recovery. Native
@@ -228,7 +234,7 @@ The [LLVM-08a supplier checks](tests/consumers/README.md#strict-c89-and-shared-v
 run CrispLib under strict C89 on WASI and compare 284 shared test vectors
 on WASI and the RV32 simulator. The separate report covers the BMP280
 fixed-point build, a header edit and a failed compilation. The published
-[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.5.0/crisplib.json)
+[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crisplib.json)
 covers the original 47 programs with the default compiler settings.
 
 ## Build

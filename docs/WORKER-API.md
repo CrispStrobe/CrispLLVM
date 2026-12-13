@@ -1,6 +1,9 @@
 # Worker API (LLVM-02)
 
-Adapter version `0.8.0` shipped in [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0) (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`).
+Adapter version `0.8.0` first shipped in [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0)
+and remains the interface version in [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
+(`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`). The manifest identifies
+v0.6.0's buffered-input capability; the adapter version alone does not.
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -25,7 +28,8 @@ Use `runWasiInWorker(bytes, options)` in the single-file adapter to run a
 `wasm32-wasi-console` artifact. The handle exposes `stop()` and a `result`
 promise. The promise resolves to `{ exitCode, stdout, stderr, truncated }`
 or rejects with code `stopped`, `timeout` or `failed`. Options include
-`onOutput(fd, text)`, `timeoutMs`, `args`, `env`, `stdoutEncoding` and `maxOutputBytes`.
+`onOutput(fd, text)`, `timeoutMs`, `args`, `env`, `stdoutEncoding`, `maxOutputBytes`
+and, on an input-capable package, `stdin`.
 The host provides standard streams, arguments, environment, clocks and
 random bytes. It has no filesystem and rejects unsupported imports.
 `runWasiConsole(bytes, options)` runs on the calling thread and returns the
@@ -33,7 +37,7 @@ result promise directly. Use the Worker to enforce a time limit.
 
 ### Console output limits
 
-The development host retains at most `maxOutputBytes` guest bytes across
+The v0.6.0 host retains at most `maxOutputBytes` guest bytes across
 stdout and stderr together; the default is 1,048,576. The limit must be a
 nonnegative safe integer. A write crossing the limit retains the prefix that
 fits and sets `truncated: true`. The guest's write still succeeds and reports
@@ -50,14 +54,14 @@ Only explicitly provided WASI function imports are accepted; inherited
 JavaScript names and non-function imports are refused before instantiation.
 `fd_write` and `random_get` reject invalid memory ranges with WASI `FAULT`.
 Random requests larger than 65,536 bytes are filled in bounded chunks.
-These corrections are in development; existing published packages retain
-their bundled hosts until a new general package is qualified and released.
+These corrections ship in v0.6.0. Earlier installed packages retain their
+original bundled hosts.
 
 ### Buffered standard input
 
-Buffered input is in development. Releases through v0.5.0 ignore the
-`stdin` option. Check the verified manifest and runner before sending input. The compiler adapter version alone
-cannot distinguish these runners.
+Buffered input ships in v0.6.0. Releases through v0.5.0 ignore the `stdin`
+option. Check the verified manifest and runner before sending input; the
+compiler adapter version alone cannot distinguish these runners.
 
 ```js
 const input = manifest.targets['wasm32-wasi-console']?.stdin;

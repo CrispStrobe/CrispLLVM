@@ -3,6 +3,80 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — v0.6.0 buffered input, host corrections and live installation
+
+- [Release request #38](https://github.com/CrispStrobe/CrispLLVM/pull/38) selected
+  `a20c9ed0c9c9f893c6511cc543c2ba888ac7b634` from successful
+  [main build 49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188).
+  The [tag build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) published [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
+  after comparing both packages and qualifying Node/native and Chromium,
+  Firefox and WebKit. Adapter 0.8.0 remains the interface version.
+- The 287 payload files total 104,110,800 bytes installed, excluding the
+  manifest. The original CI manifest SHA-256 is
+  `0147722f74c19772ea1b8107b0fe9e586e61ef6c2907850ff0c4d30e7485c80e`.
+  Changing only its version projected the published manifest SHA-256
+  `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
+  The compiler archive SHA-256 is `3bdd0e4f8da836e354171ad95108c56ea6f8d2dbfbe1835f76d9184ded1594d9`.
+- Buffered stdin accepts UTF-8 text or raw bytes up to 1 MiB per run. The
+  six-case fixture covers text, binary input, empty/default input, invalid
+  type and size limit. Its 20,009-byte Wasm has SHA-256
+  `6e0cb095756b7622bb431b73bc102dfe2d2e791945379cbe7c8054d2d5df49cf`;
+  the native reference and hosted Clang emit identical bytes, and all three
+  browser bundles execute it offline. Source and bundled-host regressions
+  also cover the shared output byte cap, memory bounds, strict import
+  admission and large random-byte requests.
+- The [tagged strict CrispLib receipt](reports/crisplib-0.6.0-strict.json),
+  retained from the tag build's `llvm-01-qualification` artifact, passed
+  47 ordinary strict C89 programs and nine enabled variants, including
+  fixed-point BMP280. WASI and RV32 each passed 284 shared vectors before
+  and after the header edit, returning 42 and 48. Both targets located the
+  invalid edit; the strict language and unused-variable/parameter controls
+  also passed. Its package version, manifest pin and source revision bind
+  it to v0.6.0. This extended receipt is separate from the 47-program
+  default CrispLib report attached to the release.
+- The [reviewed-candidate check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49084956746/job/150988156798)
+  installed the unchanged main-build package in Chromium 159.0.8154.6,
+  closed both servers and reloaded offline. All six input cases, 21 navigation
+  cases, C++20 outputs 42/54, signature help and RV32 debug information passed
+  with zero unexpected HTTP requests. The [original candidate receipt](reports/general-0.6.0-candidate-chromium.json)
+  retains `source: "main-build"` and the candidate pin; it is distinct from
+  published-release evidence.
+- [#39](https://github.com/CrispStrobe/CrispLLVM/pull/39) made subsequent offline
+  checks use the verified published archive, preserving the original main
+  artifact path before publication. The [released-archive receipt](reports/general-0.6.0-archive-chromium.json)
+  passed the same offline suite with the stable manifest pin. Later replay
+  therefore does not depend on expiring Actions artifacts.
+- The [first post-deployment general install](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494483)
+  failed while fetching the 449-byte `resource/include/__float_header_macro.h`.
+  Its cause remains undetermined; the three optional-family installations
+  passed. [#40](https://github.com/CrispStrobe/CrispLLVM/pull/40) added bounded
+  browser-network and installation-progress diagnostics plus a fresh public
+  check in consumer CI. It added no automatic retry and changed no package bytes.
+- The separate [fresh public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750)
+  verified the pinned v0.6.0 manifest, installed all 287 files and repeated
+  the offline journeys in Chromium 159.0.8154.6 with zero unexpected HTTP
+  requests. The [original public receipt](reports/pages-0.6.0-chromium.json)
+  records `source: "pages"` and the stable pin. This explicit-version replay
+  is distinct from the original failed post-deployment job. The verifier
+  derives inventory, worker identity and optional navigation/input checks
+  from the exact reviewed manifest.
+- The separate [consumer qualification job](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707)
+  verified four reports, attached by the [publication job](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151023313360):
+  [CrispLib](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crisplib.json)
+  passed 47 programs; [CrispLogo](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crisplogo.json)
+  matched 15 terminating native programs; [CrispBASIC](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic.json)
+  retained 1,270 exact matches, one expected runtime refusal, 50 exporter
+  refusals and one historical input skip. The separate required
+  [CrispBASIC INPUT receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json)
+  passed the interpreter transcript, changed input, early EOF, changed source
+  and located exporter diagnostic. Complete and resumed uploads require all
+  four reports bound to the verified release manifest.
+- This completes the supplier release and public offline acceptance for
+  LLVM-12 buffered input and the WASI host corrections, with LLVM-08b input
+  evidence. Editor adoption and named native Safari, iOS and Android receipts
+  remain separate. The independently released MOS, Z80 and ESP32 packages
+  retain their own versions and acceptance scope.
+
 ## 2026-12-13 — Classic ESP32 0.1.0 publication and live installation
 
 - [#34](https://github.com/CrispStrobe/CrispLLVM/pull/34) preserved the qualified source commit
@@ -212,6 +286,8 @@ report).
   verified the release and attached all three supplier reports. The
   published manifest and Pages copy both hash to
   `fc261c0e8d072383a44f36f4546d7dc2ebad50509c8dcb08767c724a9d9d90ff`.
+  The 287 payload files total 104,096,725 bytes installed. The compiler archive
+  SHA-256 is `6ecc1013a1084575197f3b67cc7b0c275ed01470fda46c34c86386144e4497df`.
 - The [Z80 comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
   at `c05add2` matched two tool builds and 42 browser outputs across
   Chromium, Firefox and WebKit. The independent [ESP32 native reference](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48974423351)
@@ -220,6 +296,9 @@ report).
   WASI/RV32 checks. [#27](https://github.com/CrispStrobe/CrispLLVM/pull/27)
   added buffered input and exercised the skipped CrispBASIC fixture on
   the development runner. The v0.5.0 report keeps the historical skip.
+  The [local strict CrispLib comparison](tests/consumers/README.md#local-comparison-on-2026-12-12)
+  passed 56 WASI programs and 284 shared vectors on both WASI and RV32,
+  before and after the header edit, with located failure diagnostics.
 
 ## 2026-12-12 — First standalone LLVM-MOS release
 
