@@ -1,0 +1,296 @@
+{
+  "pass": true,
+  "chip": "esp32",
+  "abi": "windowed",
+  "compiler": {
+    "repository": "https://github.com/espressif/llvm-project.git",
+    "tag": "esp-22.1.4_20260825",
+    "commit": "3f19539fb25df04eb74664ddf9dc81574953192c",
+    "tree": "0c4754b5fdb9851f83b8d4956c4e36a1539151c9",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  },
+  "oracle": {
+    "url": "https://github.com/espressif/llvm-project/releases/download/esp-22.1.4_20260825/clang-esp-22.1.4_20260825-x86_64-linux-gnu.tar.xz",
+    "bytes": 430529640,
+    "sha256": "4700ed4eb331d70d2e8b0846a233b299f43f958d2ab824ce886764d8bd6eb0a1"
+  },
+  "tools": {
+    "clang": "Espressif clang version 22.1.4 (https://github.com/espressif/llvm-project.git esp-22.1.4_20260825)",
+    "lld": "Espressif LLD 22.1.4 (compatible with GNU linkers)",
+    "bootSha256": "6d48a325d9be2b788c7bf83cbf6283f3b546c70d3706cda823e756b961121302"
+  },
+  "board": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
+  "engine": "labwired-core@fa992f357df88dbd50057a31f13dbcc0835a95cd",
+  "cases": [
+    {
+      "opt": "-O0",
+      "factor": 7,
+      "bytes": 9428,
+      "sha256": "ad03a95a88155608b3580801158d8647e6be85889d82dfd5e9a9c034fcbd707f",
+      "iramBytes": 288,
+      "iramSha256": "a1a53387e95724d58e889db8fa950fd1c703cc8cb7563fc3eb65492249865133",
+      "dramBytes": 36,
+      "dramSha256": "be7c14a61370348a4cf435125742628d0f3153b8ff580da773857311b4e25163",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414180,
+        "__bss_end": 1073414216,
+        "__stack_top": 1073610752,
+        "main": 1074266188,
+        "result": 1073414180,
+        "products": 1073414184,
+        "calc": 1074266380,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 9,
+        "R_XTENSA_SLOT0_OP": 12,
+        "call8": 1,
+        "j": 1,
+        "l32r": 10
+      },
+      "result": 42,
+      "uart": "42\n",
+      "steps": 326,
+      "stackBytes": 96,
+      "calls": 9,
+      "products": [
+        -229376,
+        -1799,
+        -56,
+        -7,
+        0,
+        7,
+        1792,
+        229369
+      ]
+    },
+    {
+      "opt": "-O0",
+      "factor": 8,
+      "bytes": 9428,
+      "sha256": "eb5b2bb2df59c4b1eb561ea76435938c6b2a2bec76ff7bb72679283ad5d09d1f",
+      "iramBytes": 288,
+      "iramSha256": "a1a53387e95724d58e889db8fa950fd1c703cc8cb7563fc3eb65492249865133",
+      "dramBytes": 36,
+      "dramSha256": "d488ff5229cd2973b79b857758f183527b2791ee05b6dab8cffb684c7139c184",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414180,
+        "__bss_end": 1073414216,
+        "__stack_top": 1073610752,
+        "main": 1074266188,
+        "result": 1073414180,
+        "products": 1073414184,
+        "calc": 1074266380,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 9,
+        "R_XTENSA_SLOT0_OP": 12,
+        "call8": 1,
+        "j": 1,
+        "l32r": 10
+      },
+      "result": 48,
+      "uart": "48\n",
+      "steps": 326,
+      "stackBytes": 96,
+      "calls": 9,
+      "products": [
+        -262144,
+        -2056,
+        -64,
+        -8,
+        0,
+        8,
+        2048,
+        262136
+      ]
+    },
+    {
+      "opt": "-Os",
+      "factor": 7,
+      "bytes": 9404,
+      "sha256": "d8f11314a82c42914a0a0fd63dfd43f58d76fefeb4ad5f8d2e1ee8e50193a76a",
+      "iramBytes": 212,
+      "iramSha256": "0858200dcc7a920906133a3671b81d001aecf2cfb7cc942efb9b0cca58d82366",
+      "dramBytes": 36,
+      "dramSha256": "be7c14a61370348a4cf435125742628d0f3153b8ff580da773857311b4e25163",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414180,
+        "__bss_end": 1073414216,
+        "__stack_top": 1073610752,
+        "main": 1074266188,
+        "result": 1073414180,
+        "products": 1073414184,
+        "calc": 1074266308,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 9,
+        "R_XTENSA_SLOT0_OP": 10,
+        "call8": 1,
+        "j": 1,
+        "l32r": 8
+      },
+      "result": 42,
+      "uart": "42\n",
+      "steps": 197,
+      "stackBytes": 64,
+      "calls": 9,
+      "products": [
+        -229376,
+        -1799,
+        -56,
+        -7,
+        0,
+        7,
+        1792,
+        229369
+      ]
+    },
+    {
+      "opt": "-Os",
+      "factor": 8,
+      "bytes": 9404,
+      "sha256": "53a5702839987db02c02c1ba9fc28335d26c356824d123cdfafddaab979a6227",
+      "iramBytes": 212,
+      "iramSha256": "0858200dcc7a920906133a3671b81d001aecf2cfb7cc942efb9b0cca58d82366",
+      "dramBytes": 36,
+      "dramSha256": "d488ff5229cd2973b79b857758f183527b2791ee05b6dab8cffb684c7139c184",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414180,
+        "__bss_end": 1073414216,
+        "__stack_top": 1073610752,
+        "main": 1074266188,
+        "result": 1073414180,
+        "products": 1073414184,
+        "calc": 1074266308,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 9,
+        "R_XTENSA_SLOT0_OP": 10,
+        "call8": 1,
+        "j": 1,
+        "l32r": 8
+      },
+      "result": 48,
+      "uart": "48\n",
+      "steps": 197,
+      "stackBytes": 64,
+      "calls": 9,
+      "products": [
+        -262144,
+        -2056,
+        -64,
+        -8,
+        0,
+        8,
+        2048,
+        262136
+      ]
+    },
+    {
+      "opt": "-O2",
+      "factor": 7,
+      "bytes": 9516,
+      "sha256": "c254c93bca76cfcf5f8629dbbc096adf605c455640a42914081d5d70988a40ba",
+      "iramBytes": 328,
+      "iramSha256": "c184020da9eade233d309692240d141869149d96e6ab0fc7fc9540237905de7d",
+      "dramBytes": 4,
+      "dramSha256": "e8613f5a5bc9f9feeda32a8e7c80b69dd4878e47b6a91723fb15eb84236b6a2b",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414148,
+        "__bss_end": 1073414184,
+        "__stack_top": 1073610752,
+        "main": 1074266220,
+        "result": 1073414148,
+        "products": 1073414152,
+        "calc": 1074266424,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 15,
+        "R_XTENSA_SLOT0_OP": 18,
+        "call8": 1,
+        "j": 1,
+        "l32r": 16
+      },
+      "result": 42,
+      "uart": "42\n",
+      "steps": 170,
+      "stackBytes": 64,
+      "calls": 9,
+      "products": [
+        -229376,
+        -1799,
+        -56,
+        -7,
+        0,
+        7,
+        1792,
+        229369
+      ]
+    },
+    {
+      "opt": "-O2",
+      "factor": 8,
+      "bytes": 9516,
+      "sha256": "5f27652958fa06d0539ede63ae57ca3c827b49df76d85ae7d303f5b9f8e12d41",
+      "iramBytes": 328,
+      "iramSha256": "c184020da9eade233d309692240d141869149d96e6ab0fc7fc9540237905de7d",
+      "dramBytes": 4,
+      "dramSha256": "dc765660b06ee03dd16fd7ca5b957e8c805161ac2c4af28c5a100ab2ab432ca1",
+      "symbols": {
+        "_start": 1074266124,
+        "bw_halt": 1074266151,
+        "__bss_start": 1073414148,
+        "__bss_end": 1073414184,
+        "__stack_top": 1073610752,
+        "main": 1074266220,
+        "result": 1073414148,
+        "products": 1073414152,
+        "calc": 1074266424,
+        "scale": 1073414144
+      },
+      "relocations": {
+        "R_XTENSA_32": 15,
+        "R_XTENSA_SLOT0_OP": 18,
+        "call8": 1,
+        "j": 1,
+        "l32r": 16
+      },
+      "result": 48,
+      "uart": "48\n",
+      "steps": 170,
+      "stackBytes": 64,
+      "calls": 9,
+      "products": [
+        -262144,
+        -2056,
+        -64,
+        -8,
+        0,
+        8,
+        2048,
+        262136
+      ]
+    }
+  ],
+  "errors": {
+    "missing": "ld.lld: error: undefined symbol: calc",
+    "IRAM": "ld.lld: error: section '.text' will not fit in region 'IRAM': overflowed by 328 bytes",
+    "DRAM": "ld.lld: error: section '.bss' will not fit in region 'DRAM': overflowed by 40 bytes",
+    "noSdk": "invalid.c:1:10: fatal error: 'stdio.h' file not found"
+  }
+}

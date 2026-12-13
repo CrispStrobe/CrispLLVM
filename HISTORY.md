@@ -3,6 +3,43 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-12 — Classic ESP32 0.1.0 candidate and deployment check
+
+- The [stable recipe](packs/xtensa/package.mjs) embeds version `0.1.0` and
+  includes the shared installer fixes. The 15 payload files total 69,820,875
+  bytes, with manifest SHA-256
+  `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
+  The original independent hosted tool directories matched each other and
+  their recorded checksums. No LLVM source build ran locally.
+- [Local evidence](reports/xtensa-0.1.0-local.json) records six native-matched
+  compiler results and six further consumer boots in each of Chromium
+  158.0.8127.0, Firefox 159.0 and WebKit 27.2: 36 ESP32 boots in total.
+  Every run reloaded offline with zero unexpected HTTP requests. All six
+  complete hosted ELFs agree across both journeys and all three engines.
+  The native fixture and reference are unchanged from
+  [run 49008516394](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49008516394).
+- The [consumer check](tests/consumers/README.md#classic-esp32-candidate-and-mirror)
+  pins the native report independently of the compiler package. It compares
+  full hosted ELF hashes and boots the images on verified LabWired, checking
+  loaded memory, symbols, relocations, UART output, return values, signed
+  products, execution steps and stack use. A located C error must leave the
+  compiler usable for the next header edit at each optimization level.
+- The browser workflow now retains a separate candidate-install receipt.
+  Pages runs the same check after the first ESP32 publication; missing or
+  unreviewed deployment data then fails. Local controls passed: 42 ESP32
+  compiler/package/simulator tests, 17 consumer test entries, 35 release/mirror
+  tests, the general unit suite, input-lock lint and actionlint. Chromium
+  also repeated the two MOS and four Z80 image checks successfully.
+- [Hosted stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
+  passed at `6245a6076b4e19aa4e1231c4d106e4ee56185fb3`: two reproducible
+  tool builds, six native-matched boots in each browser and the Chromium
+  candidate-install journey. Downloaded artifacts matched GitHub's ZIP
+  digests and passed the exact-package verifier again during integration.
+  The hosted five-report evidence digest is
+  `efc7622bbf85ccf09bf028268f8f34d1409df4e423db2405d57e3a4975a555b8`.
+  A request-only release PR, publication and the live Pages receipt remain
+  open. These checks do not establish editor, hardware or SDK acceptance.
+
 ## 2026-12-12 — WASI console host boundaries
 
 - Corrected three reproduced host defects: UTF-8 output was counted as
