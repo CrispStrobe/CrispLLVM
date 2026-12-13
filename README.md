@@ -1,217 +1,185 @@
 # CrispLLVM
 
-CrispLLVM builds Clang and LLD as WebAssembly modules that run inside a
-browser Worker. Applications install a verified compiler package once, then
-compile and link locally. A separate Worker runs the resulting Wasm program.
-Board targets use the consuming application's simulator.
+**Compile C and C++ in the browser, even offline.** CrispLLVM packages real Clang and LLD compilers as WebAssembly. A web application can install a compiler once, compile and link multi-file projects locally in a background Worker, and run the resulting programs or load machine code into a simulator. No compiler server, native installation or account is required.
 
-## Which package do I need?
+CrispLLVM is designed for browser IDEs, educational tools, retrocomputing and embedded-system simulators. [Brickwright](https://github.com/CrispStrobe/brickwright) is its first editor integration.
 
-| Goal | Package and scope |
+## Choose a compiler
+
+The general compiler covers five targets in one installation. The other three compiler families are optional, independently installed packages; you do not need to download all of them.
+
+| I want to compile for… | Target / output | Package |
+| --- | --- | --- |
+| WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0) |
+| C or C++ console programs | `wasm32-wasi-console` · WASI Preview 1 Wasm | General |
+| RISC-V 32-bit console | `riscv32-console` · RV32IMAC ELF | General |
+| STM32F103C8 / Cortex-M3 | `stm32f103-console` · ARM ELF | General |
+| Arduino Uno / ATmega328P | `atmega328p-console` · AVR ELF and Intel HEX, integer C | General |
+| Eater W65C02 | 32 KiB ROM at `$8000` | [LLVM-MOS 0.1.0](#eater-w65c02-with-llvm-mos-010) |
+| Z80 bench or CP/M 2.2 | Bench ROM or `.COM` command | [LLVM-Z80 0.1.0](#z80-bench-and-cpm-with-llvm-z80-010) |
+| Classic ESP32 (Xtensa LX6) | RAM-loaded simulator ELF | [LLVM-Xtensa 0.1.0](#classic-esp32-with-llvm-xtensa-010) |
+
+### What the general compiler provides
+
+- Real Clang diagnostics for multi-file C projects and project headers, compile/link, and structured build results.
+- WASI console C with standard I/O, allocation, math, arguments, environment and clocks; C++20 with a lightweight default runtime or an opt-in libc++ profile for vectors, strings and algorithms.
+- Buffered standard input, stdout/stderr capture, cancellation and time limits for WASI programs.
+- Syntax checking, completion, signature help, hover and go-to-definition using the same installed compiler and target configuration.
+- DWARF source debug information for STM32F103 and RV32 (at `-O0` for RV32).
+- Verified, versioned offline packages, with IndexedDB as the default storage backend. Compilation and execution are separate operations.
+
+## Try it in an editor
+
+Start with [Brickwright's compiler walkthroughs](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) for C, C++, WebAssembly and simulated boards.
+
+Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus the separate Eater W65C02 compiler. The newer v0.6.0 supplier package is available for other integrations now. Navigation, buffered input and the Z80 and ESP32 packages require their own editor adoption and qualification; see the [shared roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/LLVM-WASM-ROADMAP.md).
+
+## Use CrispLLVM in your own web app
+
+<a id="v060"></a>
+
+The current general release is **v0.6.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz). The installed payload is about 99.3 MiB. You only need a modern browser on HTTPS or localhost.
+
+Every release contains a self-contained JavaScript module, `crispllvm-adapter.js`. It includes the Worker code; there is no npm runtime dependency or need to build LLVM yourself. Pin the manifest digest, verify the adapter before importing it, and let the adapter verify the rest of the package.
+
+### First program
+
+Run this as an ES module in a browser. It installs the pinned compiler, compiles a C function to WebAssembly, and runs its export. The first installation downloads the package.
+
+```js
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/';
+const pin = '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383';
+
+async function sha256(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function download(path) {
+  const response = await fetch(new URL(path, base), { cache: 'no-store' });
+  if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+const manifestBytes = await download('manifest.json');
+if (await sha256(manifestBytes) !== pin) throw new Error('Wrong manifest');
+const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+const entry = manifest.files.find(f => f.path === 'crispllvm-adapter.js');
+if (!entry) throw new Error('Adapter is missing');
+const bytes = await download(entry.path);
+if (bytes.length !== entry.bytes || await sha256(bytes) !== entry.sha256) {
+  throw new Error('Wrong adapter');
+}
+
+const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+let llvm;
+try {
+  llvm = await import(url);
+} finally {
+  URL.revokeObjectURL(url);
+}
+
+const cacheName = llvm.cacheNameFor(pin);
+if (!(await llvm.inspectPackage(cacheName)).complete) {
+  await llvm.installPackage(base, {
+    cacheName, manifestSha256: pin,
+    onProgress: ({ done, total }) => console.log(done + '/' + total)
+  });
+}
+
+const compiler = llvm.createCompiler({ cacheName, manifestSha256: pin });
+try {
+  const result = await compiler.compile({
+    target: 'wasm32-unknown-unknown',
+    opt: '-O2',
+    units: ['main.c'],
+    exports: ['answer'],
+    files: { 'main.c': 'int answer(void) { return 6 * 7; }' }
+  });
+  if (!result.ok) throw new Error(result.log);
+  console.log(await llvm.runExport(result.artifact, 'answer')); // 42
+} finally {
+  compiler.dispose();
+}
+```
+
+This example shows the **online bootstrap**, not a complete offline web app. For offline reloads, retain the verified adapter (for example with the app's offline assets or its own IndexedDB entry), verify it again against the pinned manifest, and create the compiler from the existing package without downloading it again. The compiler installer does not install your application shell. Keep enough browser storage for the pack and a staged update.
+
+### Supplying input to a WASI program
+
+With `llvm` and an installed compiler handle from the example, use the WASI target for ordinary console programs:
+
+```js
+const result = await compiler.compile({
+  target: 'wasm32-wasi-console', opt: '-O2',
+  units: ['main.c'], exports: [],
+  files: { 'main.c': `#include <stdio.h>
+int main(void) {
+  int a, b;
+  if (scanf("%d %d", &a, &b) != 2) return 1;
+  printf("%d\\n", a * b);
+  return 0;
+}` }
+});
+if (!result.ok) throw new Error(result.log);
+if (manifest.targets['wasm32-wasi-console']?.stdin?.mode !== 'buffered' ||
+    llvm.WASI_STDIN?.mode !== 'buffered') throw new Error('Input-capable pack required');
+const run = llvm.runWasiInWorker(result.artifact, { stdin: '6 7\n', timeoutMs: 5000 });
+console.log((await run.result).stdout); // 42
+```
+
+Run the second example before disposing the compiler, or create a fresh handle from the same installation. Each run reads a fixed UTF-8 string or byte buffer (up to 1 MiB); it does not wait for live keystrokes.
+
+For C++20 use `.cpp` or `.cc` units on the WASI target and select `cxxLibrary: 'libc++'` for the supported standard-library subset. See the [complete C++ example](docs/WORKER-API.md#c-standard-library-on-wasi).
+
+### Source navigation
+
+An IDE can use `compiler.capabilities()` to discover available targets and operations, then submit requests for `check`, `complete`, `hover` or `definition` instead of building. Results include structured diagnostics and a source-state digest so the editor can discard stale answers. See the [Worker API](docs/WORKER-API.md#request), [completion and signature help](docs/WORKER-API.md#completion-and-signature-help) and [navigation example](docs/WORKER-API.md#source-navigation).
+
+## Optional compiler packages
+
+### Eater W65C02 with LLVM-MOS 0.1.0
+
+Freestanding C for the Eater simulator with 16-bit integers and pointers. Compiles multiple translation units and headers into a 32 KiB ROM. Supports `-O0`, `-Os` and full LTO with `-Os`.
+
+[Usage and API](packs/mos/README.md#using-the-package) · [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02) · [Release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0)
+
+### Z80 bench and CP/M with LLVM-Z80 0.1.0
+
+Freestanding C11 for a Z80 bench ROM with port-0 I/O or a CP/M 2.2 command loaded at `$0100`. Returns image bytes and exported symbol addresses.
+
+[Project API](packs/z80/README.md#try-a-development-build) · [Release and mirror guide](docs/Z80-RELEASE.md) · [Release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0)
+
+### Classic ESP32 with LLVM-Xtensa 0.1.0
+
+Freestanding C11 for the classic ESP32 LX6 simulator. Produces a RAM-loaded ELF and supports `-O0`, `-Os` and `-O2`. This is not an ESP-IDF or Arduino SDK, a physical-device flashing tool, or a compiler for ESP8266 or ESP32-S3.
+
+[Installation and project API](packs/xtensa/README.md#using-the-published-package) · [Release and mirror guide](docs/XTENSA-RELEASE.md) · [Release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0)
+
+## Downloads and offline installation
+
+Use one of these immutable versioned manifests and its corresponding release. Each optional family supplies its own adapter and storage namespace; consult its project API rather than passing its target to the general compiler.
+
+| Package | Installed payload | Manifest | Download |
+| --- | ---: | --- | --- |
+| General v0.6.0 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz) |
+| MOS 0.1.0 | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
+| Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
+| Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
+
+These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest SHA-256 values in your integration:
+
+| Release | Manifest SHA-256 |
 | --- | --- |
-| Try C or C++ in Brickwright | The [Code walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) covers the [pinned v0.4.0 package](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Integrate the released compiler | [Adapter 0.8.0](docs/WORKER-API.md) covers freestanding Wasm, WASI, RV32, STM32F103 and ATmega328P. Install v0.6.0 from the [versioned mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json) with the digest below. |
-| Supply input to a console program | [Buffered stdin](#supplying-input-to-a-wasi-program) in v0.6.0 accepts UTF-8 text or raw bytes for each WASI run, including exported CrispBASIC INPUT programs. |
-| Inspect a symbol or find a definition | [Source navigation](#source-navigation), introduced in v0.5.0, supports hover and go-to-definition in C and C++ projects. |
-| Compile C for the Eater W65C02 | [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) builds a 32 KiB ROM. See the [API and limits](packs/mos/README.md#using-the-package) and [Brickwright integration](https://github.com/CrispStrobe/brickwright/pull/2680). |
-| Compile Z80 C or a CP/M 2.2 command | [LLVM-Z80 0.1.0](#z80-bench-and-cpm-with-llvm-z80-010) builds bench ROMs and COM files with a separate offline compiler. |
-| Compile C for the classic ESP32 simulator | [LLVM-Xtensa 0.1.0](#classic-esp32-with-llvm-xtensa-010) installs independently and produces ELF images for the RAM-loaded Xtensa LX6 simulator. |
+| General | `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383` |
+| MOS | `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c` |
+| Z80 | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` |
+| Xtensa | `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec` |
 
-See the [programme roadmap](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/LLVM-WASM-ROADMAP.md),
-[supplier plan](PLAN.md) and [qualification history](HISTORY.md).
+Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.json) · [MOS](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json) · [Z80](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json) · [Xtensa](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json).
 
-## [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
+### Check a download
 
-This release adds buffered standard input and corrects the WASI console
-host's output limits, import checks and random-byte handling. It keeps adapter
-**0.8.0**, including source navigation and immediate compiler initialization
-diagnostics. The five targets are freestanding Wasm, WASI, RV32, Arduino Uno
-and STM32F103. The W65C02, Z80 and classic ESP32 use separate compilers.
-
-Pin the [release manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json)
-to SHA-256 `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
-The [pack archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz)
-contains 287 payload files totaling 104,110,800 bytes (99.3 MiB) installed,
-excluding the manifest. See [release qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128),
-[public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750),
-[consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707) and the
-[repeat instructions](tests/consumers/README.md).
-The [post-deployment check](tests/consumers/README.md#install-v060-from-the-live-mirror)
-installs from Pages, reloads offline and checks buffered input, navigation,
-two C++20 programs, signature help and RV32 debug information. All four
-consumer reports, including the separate [CrispBASIC INPUT receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json),
-are attached to the release.
-
-Use the [Worker API](docs/WORKER-API.md#c-standard-library-on-wasi).
-The C++20 language-only runtime is the default. Select `cxxLibrary: 'libc++'`
-for the tested `<vector>`, `<string>` and `<algorithm>` profile.
-Exceptions, RTTI, threads, filesystem access and iostreams are outside it.
-
-## Source navigation
-
-[Hover and go-to-definition](docs/WORKER-API.md#source-navigation), introduced
-in v0.5.0, use the installed Clang and the files in the request. Check for `hover`
-and `definition` in the compiler's advertised operations before enabling
-the commands. Existing v0.4.0 installations keep adapter 0.7.0.
-
-## Eater W65C02 with LLVM-MOS 0.1.0
-
-This separate compiler installs independently of the general compiler. It supports
-freestanding C with 16-bit integers and pointers. Supply 1–16 C files
-plus headers. Choose `-O0`, `-Os` or `-Os` with full LTO. The result is a
-32 KiB ROM mapped at `$8000` on the Eater W65C02.
-
-For an app, pin the [MOS manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json)
-to SHA-256 `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c`.
-The 48 files require 67.7 MiB installed. The [MOS index](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json)
-lists this family separately from the [general compiler](https://crispstrobe.github.io/CrispLLVM/packs/index.json).
-
-To use the [downloadable archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz),
-save it in an empty directory. On macOS or Linux run
-
-```sh
-echo 'deb9d6ec0500054e4c8d62ab1601e9093571e20e3a75b45259fe646d8b056274  crispllvm-mos-eater-0.1.0.tar.gz' | shasum -a 256 -c -
-mkdir eater
-tar -xzf crispllvm-mos-eater-0.1.0.tar.gz -C eater
-(cd eater && shasum -a 256 -c SHA256SUMS)
-```
-
-To run C in the editor, follow the [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/b9dd9489a833d533db9f73be9894827d4a64917c/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02).
-For your own app, serve `eater/` on localhost or HTTPS. The [two-file example](packs/mos/README.md#modular-client)
-uses the supplied client and a header. An app that loads the adapter on
-demand only needs [the pinned pack](packs/mos/README.md#manifest-pinned-single-file-adapter).
-Compare the [native and browser results](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935429115)
-and the [published evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0-evidence.tar.gz).
-
-To check an installation, [run the optional compiler tests](tests/consumers/README.md#optional-compilers-after-deployment).
-They fetch the package from Pages, reload offline and run the compiled
-images on the pinned simulators. You can also check an extracted archive.
-
-## Z80 bench and CP/M with LLVM-Z80 0.1.0
-
-The [Z80 project API](packs/z80/README.md#try-a-development-build) accepts
-freestanding C11 source files and headers. Choose `bench` for a ROM that
-reads and writes port 0 or `cpm` for a CP/M 2.2 command loaded at `$0100`.
-The compiler returns the image bytes and exported symbol addresses.
-
-[Two builds and three browsers](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323)
-qualified the [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0). Chromium, Firefox and WebKit each matched
-12 native images and two builds with the bundled adapter, with zero
-unexpected offline requests. The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654)
-verified all five release assets. Brickwright adoption is separate.
-
-Download the [compiler archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz)
-into an empty directory and run
-
-```sh
-echo '2f688a7fc03e8edb8763f4ec2785760b075385118b52fbe63f67f4d77d815641  crispllvm-z80-0.1.0.tar.gz' | shasum -a 256 -c -
-mkdir z80
-tar -xzf crispllvm-z80-0.1.0.tar.gz -C z80
-(cd z80 && shasum -a 256 -c SHA256SUMS)
-```
-
-The archive is 25,285,426 bytes. The browser payload contains 18 files
-totaling 69,620,433 bytes. Pin its manifest to
-`02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408`.
-Serve `z80/` over localhost or HTTPS and use the [client example](packs/z80/README.md#try-a-development-build)
-with its embedded pin. The [Z80 mirror index](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json)
-lists the independently installed pack. The [mirror manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json)
-matches the release digest above. Chromium installed all 18 files from
-Pages, reloaded offline and reproduced four native images with zero
-unexpected HTTP requests. See [the repeat instructions](tests/consumers/README.md#optional-compilers-after-deployment)
-and [mirror verification](docs/Z80-RELEASE.md#check-the-public-mirror).
-
-## Classic ESP32 with LLVM-Xtensa 0.1.0
-
-The [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0)
-provides a separate offline compiler for freestanding C11 on the classic
-ESP32 (Xtensa LX6). It accepts C source files and headers and returns an ELF
-image for the RAM-loaded simulator. Choose `-O0`, `-Os` or `-O2`.
-The [project API](packs/xtensa/README.md#using-the-published-package) documents
-the file limits and verified adapter bootstrap. Brickwright editor adoption,
-hardware boot, ESP-IDF, Arduino, ESP8266 and ESP32-S3 remain outside this release.
-
-For browser integration, use the
-[versioned manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json)
-with SHA-256 `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec`.
-The 15 payload files total 69,820,875 bytes installed, excluding the manifest.
-The [Xtensa index](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json)
-keeps this package separate from the general, MOS and Z80 compilers.
-
-To use the [downloadable compiler archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz),
-save it in an empty directory. On macOS or Linux run
-
-```sh
-echo 'ec5898b6e1b1e94c274ffb95285d3a90fd6cc898b48e41e2c5acb0ead74ec677  crispllvm-xtensa-esp32-0.1.0.tar.gz' | shasum -a 256 -c -
-mkdir esp32
-tar -xzf crispllvm-xtensa-esp32-0.1.0.tar.gz -C esp32
-echo 'fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec  esp32/manifest.json' | shasum -a 256 -c -
-```
-
-The archive is 25,362,115 bytes. Serve `esp32/` on localhost or HTTPS and use
-the [installation example](packs/xtensa/README.md#using-the-published-package)
-with the same manifest pin. The installer verifies every payload member.
-The release also carries [native and browser evidence](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0-evidence.tar.gz)
-and the [distribution checksums](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/SHA256SUMS).
-
-[Stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
-compared two independent compiler builds. Chromium, Firefox and WebKit each
-reloaded offline and compiled six programs whose loaded memory, symbols,
-relocations and LabWired execution matched the Linux reference. A header edit
-changed UART0 output and return values from 42 to 48 at all three optimization
-levels. The [publication workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248)
-verified the four published assets. The [live Pages check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855)
-installed all 15 files in Chromium, reloaded offline and reproduced six
-boots matching the native reference and recovery after three C errors, with
-zero unexpected HTTP requests. See the [repeat instructions](tests/consumers/README.md#classic-esp32-010-and-mirror)
-and [release procedure](docs/XTENSA-RELEASE.md).
-
-## Layout
-
-| Path | Contents |
-| --- | --- |
-| `lock/inputs.json` | General compiler inputs with immutable identities, including LLVM release + commit + archive SHA-256, ninja, the build container by digest, harness versions, GitHub Actions by commit. |
-| `lock/package-allowlist.json` | The exact file list of the minimal browser pack with per-file license, and the compiler / compiler-host / target-runtime inventories. |
-| `scripts/inputs.mjs` | `fetch`, `verify`, `selftest` (altered inputs are rejected) and `lint` (no moving references, no undeclared downloads). |
-| `scripts/build-native.sh` | Native TableGen generators and a native reference Clang/LLD from the same source. |
-| `scripts/build-wasi-libcxx.sh` | Static libc++ and libc++abi built in two independent roots against the locked WASI sysroot. |
-| `scripts/build-wasm.sh` | Emscripten cross-build of Clang and LLD using those generators. |
-| `scripts/assemble-package.mjs` | Builds the general pack from the allowlist and writes `manifest.json` (length + SHA-256 per file). |
-| `packages/core` | Environment-neutral driver: fresh compiler instance per invocation, compile → link, structured diagnostics. Manifest-verifying loader. |
-| `packages/worker` | Module Worker and main-thread handle. |
-| `packages/runner` | Separate runner for freestanding modules; refuses missing artifacts and undeclared imports. |
-| `fixtures/two-file` | Original two-unit + header C fixture: returns 42, 48 after the header edit. |
-| `tests/` | Unit checks, the shared LLVM-01 cases, Node + native-reference harness, browser (Playwright) harness. |
-| `packs/` | Independent MOS, Z80 and Xtensa compilers, target runtimes and machine tests. |
-| `patches/` | Ordered patch series against the pins (currently empty). |
-
-LLVM sources are never committed; they are fetched by digest into a build cache.
-Release assets carry the compiler payloads. CI artifacts hold development builds.
-
-## Supplying input to a WASI program
-
-The v0.6.0 runner accepts a UTF-8 string or raw bytes, up to 1 MiB after
-encoding, at the start of a run. For example, pass `{ stdin: '7 6\n' }` to
-`runWasiInWorker` for a C program that reads two integers. Omit the option
-to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffered-standard-input)
-first; the adapter version alone does not distinguish it from v0.5.0.
-Earlier packages start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
-reproduces an interpreter transcript and checks changed input, changed source,
-premature EOF and an exporter diagnostic. Its [v0.6.0 receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json)
-is additional to the historical comparison, which retains its input skip.
-Each run receives a fixed buffer. Live terminal input and filesystem access
-remain outside this profile.
-
-The v0.6.0 console host enforces a shared guest-byte limit for stdout and
-stderr, rejects inherited or non-function imports, validates output and
-random memory ranges, and fills large random requests in bounded chunks.
-See [console output limits](docs/WORKER-API.md#console-output-limits) for
-truncation and UTF-8 behavior.
-
-## Check a download
-
-Download the [v0.6.0 pack](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz)
-and run these commands in the download directory on macOS or Linux.
+Download an archive and verify it against the release checksum before extracting it. For the general release, on macOS or Linux:
 
 ```sh
 echo '3bdd0e4f8da836e354171ad95108c56ea6f8d2dbfbe1835f76d9184ded1594d9  crispllvm-wasm-minimal-0.6.0.tar.gz' | shasum -a 256 -c -
@@ -220,48 +188,32 @@ tar -xzf crispllvm-wasm-minimal-0.6.0.tar.gz -C pkg
 echo '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383  pkg/manifest.json' | shasum -a 256 -c -
 ```
 
-To try an installed browser, follow
-the [manual browser instructions](reports/README.md#llvm-03-device-runs).
-The harness checks a two-file program, an edit from 42 to 48, a reload
-with the compiler server stopped, damage detection and recovery. Native
-Safari, iOS and mobile Chromium still need device-specific reports. Use the
-[receipt verifier](reports/README.md#validate-a-receipt-pair) to check a pair
-against the reviewed release pin before comparing device measurements.
+See [archive checksums for all four releases](docs/BUILD.md#published-archives). Serve the extracted directory over HTTPS or localhost; the adapter verifies every member when installing and loading the compiler. Use `inspectPackage` to check stored files and `removePackage` to reclaim storage. See [installation options](docs/WORKER-API.md#installation).
 
-## Testing CrispLib on two targets
+## Compatibility and limits
 
-The [LLVM-08a supplier checks](tests/consumers/README.md#strict-c89-and-shared-vectors)
-run CrispLib under strict C89 on WASI and compare 284 shared test vectors
-on WASI and the RV32 simulator. The separate report covers the BMP280
-fixed-point build, a header edit and a failed compilation. The published
-[CrispLib report](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crisplib.json)
-covers the original 47 programs with the default compiler settings.
+- **Browser support:** desktop Chromium, Firefox and Playwright WebKit have passed offline and native-reference qualification. Playwright WebKit is not a native Safari test; named macOS Safari, iOS and Android receipts are still needed. Browser storage eviction can require reinstalling a pack.
+- **Language and runtime:** the general board profiles are freestanding C, not full board SDKs. WASI C++20 lacks exceptions, RTTI, threads, filesystem, localization and iostream support; the libc++ subset is opt-in. The WASI console has no filesystem or interactive terminal input.
+- **Execution:** the freestanding Wasm runner requires explicit exports and no imports. WASI programs use a separate restricted host. Board images need an appropriate simulator or separately qualified hardware integration. A successful compile alone does not establish hardware or SDK compatibility.
+- **Language services:** navigation is bounded to the supplied project files and supported symbol kinds; it is not a persistent clangd workspace index.
+- **Offline:** the compiler can compile without contacting a server after installation; the application must also retain its own assets. Build and runtime Workers have resource limits.
 
-## Build
+## Evidence, development and contributing
 
-CI (`.github/workflows/build.yml`) is the reference build: it runs inside the
-pinned `emscripten/emsdk` container. Locally, inside that container:
+Release packages are built from locked source inputs, compared across independent builds, checked against native compilers and exercised in browser Workers. The general [v0.6.0 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) and [public offline installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) passed. Each optional package has its own release evidence.
 
-```sh
-node scripts/inputs.mjs fetch .cache/inputs
-scripts/build-native.sh .cache/inputs .cache/native-work native-out
-scripts/build-wasm.sh   .cache/inputs native-out .cache/wasm-work wasm-out
-scripts/build-wasi-libcxx.sh .cache/inputs native-out .cache/libcxx-work
-node scripts/assemble-package.mjs wasm-out pkg --native native-out
-npm ci --ignore-scripts --no-audit --no-fund
-node scripts/inputs.mjs harness .cache/harness
-LABWIRED_WASM=.cache/harness/labwired-wasm node tests/node-qualify.mjs pkg --native native-out
-npx playwright install chromium
-node tests/browser/qualify.mjs pkg --browser chromium
-```
+### Testing CrispLib on two targets
 
-Start with an empty libc++ work directory. A full build needs several GB of
-disk and RAM and takes hours on four cores. For the Linux x86-64 execution
-reference, set `LIBCXX_CXX` to a host clang++ with matching libc++ and
-libc++abi development packages (CI uses version 18). The independent host
-toolchain is a test dependency only.
+[CrispLib](tests/consumers/README.md#strict-c89-and-shared-vectors), [CrispBASIC and CrispLogo](tests/consumers/README.md) are tested as real compiler consumers; the results and exact scopes are linked from the releases, not claims that all programs in those projects are supported.
+
+### Build
+
+- [Build from source, test and verify releases](docs/BUILD.md)
+- [Worker API reference](docs/WORKER-API.md)
+- [Reproduce consumer checks](tests/consumers/README.md)
+- [Run on a real browser/device and validate receipts](reports/README.md#llvm-03-device-runs)
+- [Supplier roadmap](PLAN.md) and [development history](HISTORY.md)
 
 ## License
 
-Apache-2.0 for this repository's code (see `LICENSE`, `NOTICE`). Built packages
-carry LLVM (Apache-2.0 WITH LLVM-exception) and Emscripten runtime notices.
+CrispLLVM's own code is [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Compiled packages include LLVM (Apache-2.0 WITH LLVM-exception), Emscripten and the relevant runtime components with their own notices. The package inventories identify their individual licenses.
