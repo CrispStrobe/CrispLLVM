@@ -1,6 +1,10 @@
 // Compiler-free tests. Optionally replay the checks on downloaded release directories.
 import assert from 'node:assert/strict';
-import { readEvidence, verifyCrispLib, verifyEvidence } from './check-evidence.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { evidenceComplete, evidenceManifest, evidenceNames, readEvidence, verifyCrispLib, verifyEvidence } from './check-evidence.mjs';
 import { sha256 } from './pack.mjs';
 
 const common = { package: '0.5.0', manifestSha256: 'a'.repeat(64), adapter: '0.8.0', pass: true };
@@ -83,3 +87,84 @@ function check(reports, pins) {
 
 check({ crisplib, crisplogo, crispbasic }, fixturePins);
 for (const dir of process.argv.slice(2)) check(readEvidence(dir));
+
+const inputReceipt = JSON.parse(readFileSync(new URL('./fixtures/crispbasic-input.json', import.meta.url)));
+function bufferedEvidence() {
+  // Synthetic package identity around the recorded fixture; no release pin is
+  // invented or registered by these compiler-free validation controls.
+  const manifest = { version: '0.6.0', adapter: '0.9.0',
+    inputs: { sourceRevision: 'b'.repeat(40) },
+    targets: { 'wasm32-wasi-console': { stdin: { mode: 'buffered', maxBytes: 1 << 20 } } } };
+  const bytes = JSON.stringify(manifest) + '\n', pin = sha256(bytes);
+  const reports = structuredClone({ crisplib, crisplogo, crispbasic, 'crispbasic-input': inputReceipt });
+  for (const report of Object.values(reports)) {
+    report.package = manifest.version;
+    report.adapter = manifest.adapter;
+    report.manifestSha256 = pin;
+  }
+  reports['crispbasic-input'].sourceRevision = manifest.inputs.sourceRevision;
+  return { manifest, bytes, pin, reports };
+}
+
+test('requires a verified manifest for new packages and selects INPUT from its capability', () => {
+  const { manifest, bytes, pin, reports } = bufferedEvidence();
+  assert.throws(() => verifyEvidence(reports, pin, manifest.version, fixturePins), /verified manifest is required/);
+  assert.deepEqual(evidenceNames(evidenceManifest(bytes, pin, manifest.version)),
+    ['crisplib', 'crisplogo', 'crispbasic', 'crispbasic-input']);
+  verifyEvidence(reports, pin, manifest.version, fixturePins, bytes);
+  delete reports['crispbasic-input'];
+  assert.throws(() => verifyEvidence(reports, pin, manifest.version, fixturePins, bytes), /missing required/);
+  delete manifest.targets['wasm32-wasi-console'].stdin;
+  assert.throws(() => verifyEvidence(reports, pin, manifest.version, fixturePins, JSON.stringify(manifest)),
+    /different evidence manifest/);
+});
+
+test('cannot suppress INPUT with a changed, unsupported or mismatched manifest', () => {
+  const { manifest, bytes, pin } = bufferedEvidence();
+  assert.throws(() => evidenceManifest(bytes, '0'.repeat(64), manifest.version), /different evidence manifest/);
+  assert.throws(() => evidenceManifest(bytes, pin, '0.5.0'), /different evidence package/);
+  for (const edit of [
+    m => delete m.targets['wasm32-wasi-console'],
+    m => m.targets['wasm32-wasi-console'].stdin = null,
+    m => m.targets['wasm32-wasi-console'].stdin.mode = 'interactive',
+    m => delete m.inputs.sourceRevision,
+  ]) {
+    const changed = structuredClone(manifest);
+    edit(changed);
+    const text = JSON.stringify(changed);
+    assert.throws(() => evidenceManifest(text, sha256(text), changed.version));
+  }
+});
+
+test('historical reports keep their three-report contract with a verified manifest', () => {
+  const manifest = { version: common.package, adapter: common.adapter,
+    inputs: { sourceRevision: 'b'.repeat(40) }, targets: { 'wasm32-wasi-console': {} } };
+  const bytes = JSON.stringify(manifest), pin = sha256(bytes);
+  const reports = structuredClone({ crisplib, crisplogo, crispbasic });
+  for (const report of Object.values(reports)) report.manifestSha256 = pin;
+  assert.deepEqual(evidenceNames(evidenceManifest(bytes, pin, manifest.version)), ['crisplib', 'crisplogo', 'crispbasic']);
+  verifyEvidence(reports, pin, manifest.version, fixturePins, bytes);
+  reports['crispbasic-input'] = structuredClone(inputReceipt);
+  assert.throws(() => verifyEvidence(reports, pin, manifest.version, fixturePins, bytes), /requires a buffered-stdin/);
+});
+
+test('resumes incomplete uploads but refuses complete stale or altered INPUT receipts', () => {
+  const { manifest, bytes, pin, reports } = bufferedEvidence();
+  const dir = mkdtempSync(join(tmpdir(), 'crispllvm-evidence-'));
+  const complete = () => evidenceComplete(dir, pin, manifest.version, bytes, fixturePins);
+  const save = name => writeFileSync(join(dir, name + '.json'), JSON.stringify(reports[name]));
+  try {
+    assert.equal(complete(), false);
+    for (const name of ['crisplib', 'crisplogo', 'crispbasic']) save(name);
+    assert.equal(complete(), false, 'the three historical reports must not skip the INPUT probe');
+    save('crispbasic-input');
+    assert.equal(complete(), true);
+    reports['crispbasic-input'].runs[2].exitCode = 0;
+    save('crispbasic-input');
+    assert.throws(complete, /early EOF result/);
+    reports['crispbasic-input'].runs[2].exitCode = 1;
+    reports['crispbasic-input'].sourceRevision = 'c'.repeat(40);
+    save('crispbasic-input');
+    assert.throws(complete, /different sourceRevision/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
