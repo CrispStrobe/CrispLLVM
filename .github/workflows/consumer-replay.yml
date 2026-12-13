@@ -13,6 +13,7 @@ on:
       - 'tests/consumers/releases.mjs'
       - 'tests/consumers/verify-release.mjs'
       - 'tests/consumers/general-pages*.mjs'
+      - 'tests/consumers/pages-diagnostics*.mjs'
       - 'tests/consumers/verify-pages.mjs'
       - '.github/release.json'
       - '.github/workflows/consumer-replay.yml'
@@ -78,7 +79,7 @@ jobs:
       - name: Prepare the browser and verify acceptance controls
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test tests/consumers/releases.test.mjs tests/consumers/general-pages.test.mjs
+          node --test tests/consumers/releases.test.mjs tests/consumers/general-pages.test.mjs tests/consumers/pages-diagnostics.test.mjs
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           npx playwright install --with-deps --only-shell chromium
       - name: Install verified package bytes and run offline
@@ -87,15 +88,41 @@ jobs:
           PACK_SOURCE: ${{ steps.package.outputs.source }}
         run: |
           if [[ "$PACK_SOURCE" == release ]]; then
-            node tests/consumers/verify-pages.mjs --version "$PACK_VERSION" --pack pkg > package-chromium.json
+            node tests/consumers/verify-pages.mjs --version "$PACK_VERSION" --pack pkg \
+              --failure-report package-failure.json > package-chromium.json
           else
             node tests/consumers/verify-pages.mjs --version "$PACK_VERSION" \
-              --candidate candidate/crispllvm-wasm-minimal > package-chromium.json
+              --candidate candidate/crispllvm-wasm-minimal --failure-report package-failure.json > package-chromium.json
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: general-v${{ steps.candidate.outputs.version }}-offline-install
           path: package-chromium.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Install the reviewed release from public Pages and run offline
+        id: pages
+        if: steps.package.outputs.source == 'release'
+        env:
+          PACK_VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          node tests/consumers/verify-pages.mjs --version "$PACK_VERSION" \
+            --failure-report pages-failure.json > pages-chromium.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.pages.outcome == 'success'
+        with:
+          name: general-v${{ steps.candidate.outputs.version }}-public-pages-install
+          path: pages-chromium.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain browser installation failure diagnostics
+        if: ${{ always() && hashFiles('package-failure.json', 'pages-failure.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: general-v${{ steps.candidate.outputs.version }}-installation-failure
+          path: |
+            package-failure.json
+            pages-failure.json
           if-no-files-found: error
           retention-days: 30
 
