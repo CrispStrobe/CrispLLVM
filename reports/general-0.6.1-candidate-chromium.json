@@ -1,0 +1,292 @@
+{
+  "source": "main-build",
+  "sourceRevision": "3092ee5f34b8a6a2df91f9eff43df1aa3d7ce6c3",
+  "browser": "chromium",
+  "browserVersion": "159.0.8154.6",
+  "installation": {
+    "cacheName": "crispllvm-pack-0f0ce83eefce924335e0bdbc4a823fed16fbd0759016c72dfaacc5a020475877",
+    "storage": "indexeddb",
+    "manifestSha256": "0f0ce83eefce924335e0bdbc4a823fed16fbd0759016c72dfaacc5a020475877",
+    "name": "crispllvm-wasm-minimal",
+    "version": "0.0.0-ci.3092ee5f34b8",
+    "files": 287,
+    "installedBytes": 104119687,
+    "installedAt": "2026-12-13T14:42:55.458Z",
+    "source": "http://127.0.0.1:40647/",
+    "installMs": 1150.5,
+    "downloadRetries": 0,
+    "transfer": {
+      "expectedFiles": 288,
+      "reportedFiles": 288,
+      "transferSize": 0,
+      "encodedBodySize": 0
+    }
+  },
+  "offlineReload": true,
+  "offlineRequests": 0,
+  "results": {
+    "adapter": "0.8.0",
+    "workerAdapter": "0.8.0",
+    "package": {
+      "name": "crispllvm-wasm-minimal",
+      "version": "0.0.0-ci.3092ee5f34b8",
+      "manifestSha256": "0f0ce83eefce924335e0bdbc4a823fed16fbd0759016c72dfaacc5a020475877"
+    },
+    "targets": [
+      "wasm32-unknown-unknown",
+      "riscv32-console",
+      "wasm32-wasi-console",
+      "atmega328p-console",
+      "stm32f103-console"
+    ],
+    "examples": [
+      {
+        "stdout": "clang\nwasm\n",
+        "stderr": "",
+        "exitCode": 42,
+        "sha256": "9a7f7c274aa1b97417d2cf7d241cb401caf6d517e596db5a5ad463d27cb06352"
+      },
+      {
+        "stdout": "browser\nclang\n",
+        "stderr": "",
+        "exitCode": 54,
+        "sha256": "048ab065281df83485ea5c7f2bbc50812d00990189e519514427948142a04484"
+      }
+    ],
+    "symbols": {
+      "pass": true,
+      "checks": [
+        {
+          "name": "UTF-8 hover uses the actual header, cursor, source revision and type",
+          "pass": true,
+          "symbol": {
+            "name": "scale",
+            "kind": "FunctionDecl",
+            "type": "int (int)",
+            "range": {
+              "file": "use.c",
+              "line": 2,
+              "column": 36,
+              "length": 5
+            },
+            "declaration": {
+              "file": "include/api.h",
+              "line": 4,
+              "column": 5,
+              "length": 5
+            }
+          },
+          "diagnostics": []
+        },
+        {
+          "name": "shared header links the call to the body that computes 42",
+          "pass": true,
+          "definition": {
+            "file": "calc.c",
+            "line": 2,
+            "column": 5,
+            "length": 5
+          },
+          "value": 42,
+          "diagnostics": []
+        },
+        {
+          "name": "editing the implementation relocates the target and invalidates the old digest",
+          "pass": true
+        },
+        {
+          "name": "RV32 target macros change the selected declaration and type",
+          "pass": true,
+          "symbol": {
+            "name": "scale",
+            "kind": "FunctionDecl",
+            "type": "long (long)",
+            "range": {
+              "file": "use.c",
+              "line": 2,
+              "column": 36,
+              "length": 5
+            },
+            "declaration": {
+              "file": "include/api.h",
+              "line": 2,
+              "column": 6,
+              "length": 5
+            }
+          }
+        },
+        {
+          "name": "conflicting external bodies give no arbitrary jump",
+          "pass": true
+        },
+        {
+          "name": "a body in the active unit does not hide a conflicting external body",
+          "pass": true
+        },
+        {
+          "name": "two relative paths identify the same project header",
+          "pass": true
+        },
+        {
+          "name": "a prototype and a private namesake never become a definition",
+          "pass": true
+        },
+        {
+          "name": "local shadows the global",
+          "pass": true
+        },
+        {
+          "name": "C tentative definitions resolve to the initializer",
+          "pass": true
+        },
+        {
+          "name": "anonymous namespaces never share a function across units",
+          "pass": true
+        },
+        {
+          "name": "functions returning anonymous namespace types stay private",
+          "pass": true
+        },
+        {
+          "name": "static class methods can have external definitions",
+          "pass": true
+        },
+        {
+          "name": "a static data member declaration is not its out-of-class definition",
+          "pass": true
+        },
+        {
+          "name": "C++ calls a zero-argument C definition through the shared prototype",
+          "pass": true
+        },
+        {
+          "name": "member access targets the field",
+          "pass": true
+        },
+        {
+          "name": "qualified C++ call resolves the selected overload",
+          "pass": true,
+          "symbol": {
+            "name": "pick",
+            "kind": "FunctionDecl",
+            "type": "int (int)",
+            "range": {
+              "file": "main.cpp",
+              "line": 5,
+              "column": 23,
+              "length": 4
+            },
+            "declaration": {
+              "file": "main.cpp",
+              "line": 3,
+              "column": 5,
+              "length": 4
+            }
+          }
+        },
+        {
+          "name": "same-unit redeclarations follow Clang IDs to the body",
+          "pass": true
+        },
+        {
+          "name": "macro expansion is not a physical symbol",
+          "pass": true
+        },
+        {
+          "name": "comments do not resolve",
+          "pass": true
+        },
+        {
+          "name": "diagnostics suppress partial results",
+          "pass": true
+        }
+      ],
+      "samples": {
+        "hover": {
+          "peakBytes": 155648000,
+          "astBytes": 8959,
+          "totalMs": 116
+        },
+        "definition": {
+          "peakBytes": 155648000,
+          "astBytes": 18503,
+          "totalMs": 53.5
+        },
+        "build": {
+          "peakBytes": 155648000,
+          "totalMs": 127
+        }
+      }
+    },
+    "stdin": {
+      "pass": true,
+      "sha256": "6e0cb095756b7622bb431b73bc102dfe2d2e791945379cbe7c8054d2d5df49cf",
+      "bytes": 20009,
+      "checks": [
+        {
+          "name": "utf8",
+          "pass": true,
+          "result": {
+            "stdout": "5:61c3a9f09f\n3:98800a\n",
+            "stderr": "",
+            "exitCode": 0,
+            "truncated": false
+          }
+        },
+        {
+          "name": "binary",
+          "pass": true,
+          "result": {
+            "stdout": "5:00ff800102\n2:0304\n",
+            "stderr": "",
+            "exitCode": 0,
+            "truncated": false
+          }
+        },
+        {
+          "name": "empty",
+          "pass": true,
+          "result": {
+            "stdout": "",
+            "stderr": "",
+            "exitCode": 0,
+            "truncated": false
+          }
+        },
+        {
+          "name": "default",
+          "pass": true,
+          "result": {
+            "stdout": "",
+            "stderr": "",
+            "exitCode": 0,
+            "truncated": false
+          }
+        },
+        {
+          "name": "type",
+          "pass": true,
+          "error": "stdin must be a string or Uint8Array"
+        },
+        {
+          "name": "limit",
+          "pass": true,
+          "error": "stdin exceeds 1048576 bytes"
+        }
+      ],
+      "offline": true
+    },
+    "signatures": [
+      {
+        "signature": "int scale(int n, int factor)",
+        "activeParameter": "int factor",
+        "activeRange": [
+          17,
+          27
+        ]
+      }
+    ],
+    "debugLine": true
+  },
+  "pass": true
+}

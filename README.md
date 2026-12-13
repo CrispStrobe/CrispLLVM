@@ -12,7 +12,7 @@ The general compiler covers five targets in one installation. The other three co
 
 | I want to compile for… | Target / output | Package |
 | --- | --- | --- |
-| WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0) |
+| WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1) |
 | C or C++ console programs | `wasm32-wasi-console` · WASI Preview 1 Wasm | General |
 | RISC-V 32-bit console | `riscv32-console` · RV32IMAC ELF | General |
 | STM32F103C8 / Cortex-M3 | `stm32f103-console` · ARM ELF | General |
@@ -34,13 +34,16 @@ The general compiler covers five targets in one installation. The other three co
 
 Start with [Brickwright's compiler walkthroughs](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) for C, C++, WebAssembly and simulated boards.
 
-Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus the separate Eater W65C02 compiler. The newer v0.6.0 supplier package is available for other integrations now. Navigation, buffered input and the Z80 and ESP32 packages require their own editor adoption and qualification; see the [shared roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/LLVM-WASM-ROADMAP.md).
+Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus the separate Eater W65C02 compiler. The newer v0.6.1 supplier package is available for other integrations now. Navigation, buffered input and the Z80 and ESP32 packages require their own editor adoption and qualification; see the [shared roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/LLVM-WASM-ROADMAP.md).
 
 ## Use CrispLLVM in your own web app
 
 <a id="v060"></a>
+<a id="v061"></a>
 
-The current general release is **v0.6.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz). The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
+The current general release is **v0.6.1** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz). The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
+
+v0.6.1 retries transient package downloads, recovers pending compiler work when a Worker fails to start, and cleans up interrupted WASI runs. It keeps adapter interface 0.8.0 and the same five targets. Optional compiler packages retain their own versions.
 
 Every release contains a self-contained JavaScript module, `crispllvm-adapter.js`. It includes the Worker code; there is no npm runtime dependency or need to build LLVM yourself. Pin the manifest digest, verify the adapter before importing it, and let the adapter verify the rest of the package.
 
@@ -49,8 +52,8 @@ Every release contains a self-contained JavaScript module, `crispllvm-adapter.js
 Save this as `main.mjs` and load it from a page with `<script type="module" src="./main.mjs"></script>`. It installs the pinned compiler, compiles a C function to WebAssembly, and prints `42` in the browser console. The first installation downloads the package.
 
 ```js
-const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/';
-const pin = '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383';
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/';
+const pin = '3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55';
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -175,7 +178,7 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 
 | Package | Installed payload | Manifest | Download |
 | --- | ---: | --- | --- |
-| General v0.6.0 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispllvm-wasm-minimal-0.6.0.tar.gz) |
+| General v0.6.1 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
 | MOS 0.1.0 | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
 | Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
 | Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
@@ -184,7 +187,7 @@ These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest S
 
 | Release | Manifest SHA-256 |
 | --- | --- |
-| General | `1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383` |
+| General | `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55` |
 | MOS | `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c` |
 | Z80 | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` |
 | Xtensa | `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec` |
@@ -196,13 +199,13 @@ Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.j
 Download an archive and verify it against the release checksum before extracting it. For the general release, on macOS or Linux:
 
 ```sh
-echo '3bdd0e4f8da836e354171ad95108c56ea6f8d2dbfbe1835f76d9184ded1594d9  crispllvm-wasm-minimal-0.6.0.tar.gz' | shasum -a 256 -c -
+echo '67b42b0f7b1151ef65936c572721d9c8b9358fe3ef4592053cbe106125a03966  crispllvm-wasm-minimal-0.6.1.tar.gz' | shasum -a 256 -c -
 mkdir -p pkg
-tar -xzf crispllvm-wasm-minimal-0.6.0.tar.gz -C pkg
-echo '1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383  pkg/manifest.json' | shasum -a 256 -c -
+tar -xzf crispllvm-wasm-minimal-0.6.1.tar.gz -C pkg
+echo '3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55  pkg/manifest.json' | shasum -a 256 -c -
 ```
 
-See [archive checksums for all four releases](docs/BUILD.md#published-archives). Serve the extracted directory over HTTPS or localhost; the adapter verifies every member when installing and loading the compiler. Use `inspectPackage` to check stored files and `removePackage` to reclaim storage. See [installation options](docs/WORKER-API.md#installation).
+See [archive checksums for all compiler families](docs/BUILD.md#published-archives). Serve the extracted directory over HTTPS or localhost; the adapter verifies every member when installing and loading the compiler. Use `inspectPackage` to check stored files and `removePackage` to reclaim storage. See [installation options](docs/WORKER-API.md#installation).
 
 ## Compatibility and limits
 
@@ -214,7 +217,7 @@ See [archive checksums for all four releases](docs/BUILD.md#published-archives).
 
 ## Evidence, development and contributing
 
-Release packages are built from locked source inputs, compared across independent builds, checked against native compilers and exercised in browser Workers. The general [v0.6.0 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) and [public offline installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) passed. Each optional package has its own release evidence.
+Release packages are built from locked source inputs, compared across independent builds, checked against native compilers and exercised in browser Workers. The general [v0.6.1 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122988131) and [public offline installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624560) passed. Each optional package has its own release evidence.
 
 [CrispLib](tests/consumers/README.md#strict-c89-and-shared-vectors), [CrispBASIC and CrispLogo](tests/consumers/README.md) also provide real programs for compiler testing. Their release reports identify the supported cases and remaining gaps.
 
