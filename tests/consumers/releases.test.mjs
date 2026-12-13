@@ -20,6 +20,14 @@ const buffered = selectRelease('0.6.0');
 const bufferedRequest = { tag: 'v0.6.0', commit: buffered.commit, run: buffered.run };
 assert.deepEqual(selectRelease('auto', bufferedRequest), buffered);
 assert.notEqual(buffered.candidatePin, buffered.pin);
+const reliability = selectRelease('0.6.1');
+const reliabilityRequest = { tag: 'v0.6.1', commit: reliability.commit, run: reliability.run };
+assert.deepEqual(selectRelease('auto', reliabilityRequest), reliability);
+assert.notEqual(reliability.candidatePin, reliability.pin);
+assert.notEqual(reliability.pin, buffered.pin);
+assert.deepEqual(reliability.stdin, buffered.stdin);
+assert.throws(() => selectRelease('auto', { ...reliabilityRequest, commit: buffered.commit }), /source commit/);
+assert.throws(() => selectRelease('auto', { ...reliabilityRequest, run: buffered.run }), /main run/);
 assert.throws(() => selectRelease('0.7.0'), /no reviewed release pin/);
 assert.throws(() => selectRelease('auto', { ...bufferedRequest, commit: next.commit }), /source commit/);
 assert.throws(() => selectRelease('auto', { ...bufferedRequest, run: next.run }), /main run/);
@@ -63,12 +71,20 @@ assert.deepEqual(selectDeployment(withBuffered, sha256(withBuffered), bufferedRe
 assert.throws(() => selectDeployment(withBuffered, sha256(deployed), bufferedRequest), /differs from deployment/);
 const candidateIndex = index(next, { ...buffered, pin: buffered.candidatePin });
 assert.throws(() => selectDeployment(candidateIndex, sha256(candidateIndex), bufferedRequest), /unreviewed mirror digest/);
+const withReliability = index(next, reliability, buffered, old, current);
+assert.deepEqual(selectDeployment(withBuffered, sha256(withBuffered), reliabilityRequest),
+  { indexSha256: sha256(withBuffered), requested: '0.6.1', published: '0.6.0' });
+assert.deepEqual(selectDeployment(withReliability, sha256(withReliability), reliabilityRequest),
+  { indexSha256: sha256(withReliability), requested: '0.6.1', published: '0.6.1' });
+assert.throws(() => selectDeployment(withReliability, sha256(withBuffered), reliabilityRequest), /differs from deployment/);
+const reliabilityCandidateIndex = index(buffered, { ...reliability, pin: reliability.candidatePin });
+assert.throws(() => selectDeployment(reliabilityCandidateIndex, sha256(reliabilityCandidateIndex), reliabilityRequest), /unreviewed mirror digest/);
 
 const tmp = mkdtempSync(join(tmpdir(), 'crispllvm-release-'));
 try {
   mkdirSync(join(tmp, 'reports'));
   const write = (name, data) => writeFileSync(join(tmp, 'reports', name + '.json'), JSON.stringify(data));
-  for (const release of [old, current, next, buffered]) {
+  for (const release of [old, current, next, buffered, reliability]) {
     const { version, commit } = release;
     const wasi = version === old.version ? {} : { libcxx: {}, ...(release.stdin ? { stdin: release.stdin } : {}) };
     const targets = { a: {}, b: {}, c: {}, d: {}, 'wasm32-wasi-console': wasi };
