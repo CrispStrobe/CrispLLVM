@@ -1,9 +1,9 @@
 # Worker API (LLVM-02)
 
 Adapter version `0.8.0` first shipped in [v0.5.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.5.0)
-and remains the interface version in [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0)
+and remains the interface version in [v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1)
 (`ADAPTER_VERSION` in `packages/core/llvm-core.mjs`). The manifest identifies
-v0.6.0's buffered-input capability; the adapter version alone does not.
+the buffered-input capability introduced in v0.6.0; the adapter version alone does not.
 Applications use the main-thread handle; the Worker protocol behind it is internal.
 
 ## Consuming a pack without shipping CrispLLVM code
@@ -37,14 +37,14 @@ result promise directly. Use the Worker to enforce a time limit.
 
 ### Run startup and cleanup
 
-In development builds after v0.6.0, Blob URL creation, Worker construction
+From general v0.6.1, Blob URL creation, Worker construction
 and message-transfer failures reject the returned handle's `result` with
 `code: 'failed'`. The same code covers Worker errors, unreadable messages
 and synchronous exceptions from `onOutput`. Every settled run releases its
 Worker, Blob URL and watchdog; later output or result events are ignored.
 Calling `stop()` repeatedly is safe. Missing artifacts and invalid input
-still throw before creating a Worker. These changes do not alter installed
-v0.6.0 packages.
+still throw before creating a Worker. Earlier installed packages retain their
+released runners; update the package and manifest pin to receive these fixes.
 
 ### Console output limits
 
@@ -149,26 +149,30 @@ receives `{ file, done, total, bytes, totalBytes }`. A cancellation through the
 last progress callback discards the staged members and preserves the previous
 installation. Activation itself runs to completion.
 
-The development installer retries a failed manifest or member download at most
+The general v0.6.1 installer retries a failed manifest or member download at most
 twice (150 ms, then 300 ms). This covers rejected fetches, failed response-body
 reads and HTTP 408, 500, 502, 503 or 504. Other HTTP statuses, manifest-pin
 mismatches and member-integrity failures are not retried. Cancellation stops
 pending retries and leaves the previous installation intact. Successful installs
 report the total number of additional download attempts as `downloadRetries`;
-this is separate from resource timing data. `transfer.reportedFiles` counts
-unique URLs, while `transfer.transferSize` and `transfer.encodedBodySize` sum
-all distinct observed attempts, including retries. Repeated timing entries
-are counted once. Byte totals remain `null` when the browser reports no
-entries or does not support resource observation; they cover only the timing
-data the browser exposes. These corrections are unreleased. Published v0.6.0
-retains its original single-attempt behavior.
+this is separate from resource timing data. In v0.6.1,
+`transfer.reportedFiles` counts unique URLs. `transfer.transferSize` and
+`transfer.encodedBodySize` sum only the last timing entry for each URL.
+Those byte totals can therefore omit earlier retry traffic. The correction
+in [#45](https://github.com/CrispStrobe/CrispLLVM/pull/45), which sums distinct
+observed attempts and deduplicates entries, is merged on main and awaits a
+later qualified package release; it is excluded from v0.6.1. Byte
+totals remain `null` when the browser reports no entries or does not support
+resource observation; they cover only the timing data the browser exposes.
+General releases through v0.6.0 and the separately published MOS, Z80 and
+Xtensa 0.1.0 adapters retain their original single-attempt behavior.
 
 Use `inspectPackage(name, { storage })` to verify the saved files offline.
 It reports `{ installed, complete, missing, invalid }`. Use
 `removePackage(name, { storage })` to delete the installation. Pass the same
 `storage` to `createCompiler`.
 
-The development installer uses Web Locks to serialize installs and removals
+The installer uses Web Locks to serialize installs and removals
 across same-origin tabs using this adapter. The lock is specific to the storage
 backend and installation name. A request can fetch and check its manifest
 before waiting. It acquires the lock before staging its first member. Aborting
@@ -211,14 +215,16 @@ A job is rejected with `CompileStopped` (`code`: `cancelled`, `timeout`, `init-t
 `disposed`, `worker-crashed`, `init-error`) only when it was stopped; a build that
 *ran* and failed resolves with `ok: false`.
 
-In the development handle, disposing the compiler or cancelling its loading job
+From general v0.6.1, disposing the compiler or cancelling its loading job
 also rejects pending `capabilities()` calls for that Worker generation. Worker
 construction and initialization-message failures reject with `init-error`.
 A request that cannot be sent to the Worker (for example, because it contains
 a function that cannot be cloned) rejects immediately with `worker-crashed`.
 The failed Worker is retired, and queued or later jobs can start a fresh one.
 An initialization error still retains its package-error details for capability
-callers. These recovery fixes are not included in the published v0.6.0 adapter.
+callers. A request getter may throw any JavaScript value; even an exception
+that cannot be formatted must settle the request and preserve queued work.
+Earlier installed adapters, including v0.6.0, retain their released behavior.
 
 ## Request
 

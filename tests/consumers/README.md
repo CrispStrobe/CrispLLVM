@@ -13,9 +13,9 @@ Its expected output comes from BBCSDL. The probe exports the BASIC source
 as binary64 C, compiles it with the verified pack, checks the `fd_read`
 import and runs the Wasm in a Worker with a 20-second timeout.
 
-Use a clean checkout at that commit and the unpacked v0.6.0 release.
+Use a clean checkout at that commit and the unpacked v0.6.1 release.
 Set `PACK_SHA256` to the [reviewed release pin](releases.mjs)
-`1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383`.
+`3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55`.
 For a development pack, use the same build's `reproducibility.json` pin instead.
 
 ```sh
@@ -33,9 +33,10 @@ at `input.bas:7:13`. CI saves `crispbasic-input.json` alongside the pack in
 For a release advertising `stdin: { mode: 'buffered', maxBytes: 1048576 }`,
 the [release workflow](../../.github/workflows/consumer-evidence.yml) also
 runs this probe on the downloaded release and attaches `crispbasic-input.json`.
-The [v0.6.0 INPUT receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json)
+The [v0.6.1 INPUT receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispbasic-input.json)
 is attached alongside the three historical reports. Those three alone cannot
-complete this release's evidence. The workflow
+complete this release's evidence. The [original v0.6.0 receipt](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.0/crispbasic-input.json)
+remains available separately. The workflow
 hash-verifies `manifest.json` before deciding which reports are mandatory;
 unsupported advertised input modes fail verification.
 
@@ -55,7 +56,7 @@ Run the compiler-free receipt and incomplete-upload checks with
 node --test tests/consumers/input-evidence.test.mjs tests/consumers/check-evidence.test.mjs
 ```
 
-## Install v0.6.0 from the live mirror
+## Install v0.6.1 from the live mirror
 
 This browser test downloads the entire five-target pack, about
 99 MiB before HTTP compression. Use a host with Playwright browser
@@ -64,7 +65,7 @@ dependencies. At the repository root run
 ```sh
 npm ci --ignore-scripts
 npx playwright install chromium
-node tests/consumers/verify-pages.mjs --browser chromium --version 0.6.0 \
+node tests/consumers/verify-pages.mjs --browser chromium --version 0.6.1 \
   --failure-report pages-failure.json > pages-chromium.json
 ```
 
@@ -73,8 +74,11 @@ for an explicit browser path or `--use-proxy` to opt into `HTTPS_PROXY`.
 `--failure-report` saves a separate failure JSON with the phase, selected
 package identity, bounded browser errors, package responses/request failures
 and last completed-member progress. The command still fails on the original
-error. It does not retry automatically or alter the installed package; a
-successful later invocation removes any stale failure file at that path.
+error. The harness does not rerun a failed installation. General v0.6.1
+applies its bounded per-download retries and reports `downloadRetries`. Its
+transfer byte totals have the [documented retry-accounting limitation](../../docs/WORKER-API.md#installation).
+Earlier released adapters keep their original behavior. A successful later invocation
+removes any stale failure file at that path.
 A fresh browser context verifies the manifest pin and single-file adapter,
 installs from Pages via CORS and checks IndexedDB. The test closes its
 loopback server and goes offline **before reloading**. A service worker
@@ -86,15 +90,20 @@ The check requires two libc++ builds printing sorted words and exiting
 with 42 and 54, the second active parameter of a C call and an RV32 ELF
 with a DWARF line section. The exact reviewed manifest supplies the expected
 inventory, installed byte count, worker identity and optional capabilities.
-For v0.6.0, all 21 hover/go-to-definition cases and all six buffered-stdin
+For v0.6.1, all 21 hover/go-to-definition cases and all six buffered-stdin
 cases run offline. The input fixture checks UTF-8, raw binary, empty/default
 input, invalid type and the 1 MiB limit through the installed WASI Worker.
-Use `--version 0.5.0` to repeat navigation without stdin, or omit `--version`
+Use `--version 0.6.0` to replay the original input-capable release,
+`--version 0.5.0` to repeat navigation without stdin, or omit `--version`
 for the historical v0.4.0 check.
 
 The test prints a JSON receipt on success. It checks the deployed package
 separately from the full browser reload suites and hardware-specific
 debugger tests. Linux WebKit is a separate host from native Safari.
+The [v0.6.1 public check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624560)
+passed with zero unexpected HTTP requests after offline reload; its [original receipt](../../reports/pages-0.6.1-chromium.json)
+is retained with the source. It tests the published release and stable pin.
+
 The [fresh v0.6.0 public check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) passed with zero unexpected HTTP
 requests; its [original receipt](../../reports/pages-0.6.0-chromium.json)
 is retained with the source. It follows an [earlier post-deployment fetch failure](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494483)
@@ -236,6 +245,30 @@ Brickwright editor adoption, physical hardware and SDK acceptance remain
 separate. See the [release procedure](../../docs/XTENSA-RELEASE.md) for the
 artifact and source checks used before publication.
 
+## Check the reliability v0.6.1 candidate offline
+
+The selected main build is [49119674804](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49119674804)
+at `3092ee5f34b8a6a2df91f9eff43df1aa3d7ce6c3`. Use its unmodified `llvm-01-qualification`
+artifact to reproduce the pre-publication check. Do not rewrite an installed
+candidate manifest to give it the release version.
+
+| Package identity | Manifest SHA-256 |
+| --- | --- |
+| Original main build | `0f0ce83eefce924335e0bdbc4a823fed16fbd0759016c72dfaacc5a020475877` |
+| [Published v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1), matching the version-only projection | `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55` |
+
+```sh
+node tests/consumers/verify-pages.mjs --version 0.6.1 \
+  --candidate /path/to/qualification/crispllvm-wasm-minimal \
+  --failure-report candidate-failure.json > candidate-chromium.json
+```
+
+The [reviewed-candidate check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122379078/job/151106380506)
+passed with zero unexpected HTTP requests after offline reload. Its [receipt](../../reports/general-0.6.1-candidate-chromium.json)
+identifies the CI package and pin. After publication, use the permanent release
+archive with `--version 0.6.1 --pack /path/to/extracted/pack`, or the live
+Pages command above. Each receipt records the bytes actually tested.
+
 ## Check the buffered-input v0.6.0 candidate offline
 
 [Main run 49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188)
@@ -330,6 +363,7 @@ when projecting the release hash from the main build.
 | v0.4.0 | [48857514162](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48857514162) | All 16 reports pinned to the release, including native and offline libc++ results |
 | v0.5.0 | [48941474097](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48941474097) | [Tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48996433719) adds navigation checks in Node and three offline browsers. [Pages](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49001589525) verified the manifest and attached all three supplier reports. |
 | v0.6.0 | [49077885188](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49077885188) | [Tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49085649128) adds identical native/hosted stdin Wasm and six input cases in all three offline browsers. The [fresh public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) and separate [consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707) passed; all four supplier reports, including CrispBASIC INPUT, are attached to the release. |
+| v0.6.1 | [49119674804](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49119674804) | [Tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122988131), [public installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624560) and [consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624861) passed for the reliability update. Four supplier reports identify the new manifest pin. |
 
 A registered candidate has no release evidence until the actual assets and
 Pages mirror pass these checks.
@@ -339,7 +373,7 @@ archive into `dl/`. Use the workflow revisions in `consumers/` and extract the
 verified Logo compiler as `./logoc`. From the CrispLLVM checkout run
 
 ```sh
-PACK_VERSION=0.6.0  # use 0.3.0, 0.4.0 or 0.5.0 to repeat an earlier release
+PACK_VERSION=0.6.1  # use 0.3.0, 0.4.0, 0.5.0 or 0.6.0 for an earlier release
 PACK_SHA256=$(node tests/consumers/verify-release.mjs --select "$PACK_VERSION" | sed -n 's/^PACK_SHA256=//p')
 export PACK_SHA256
 (cd dl && sha256sum -c SHA256SUMS)
@@ -426,6 +460,16 @@ The [general build](../../.github/workflows/build.yml) also writes
 artifact. Its package digest comes from the comparison of both build
 roots. The report records the compiler, CrispLib and board revisions,
 program hashes, target results and failure diagnostics.
+
+### v0.6.1 tag qualification
+
+The [v0.6.1 tag build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122988131)
+passed with the same strict C89 and shared-vector checks. The retained
+[strict receipt](../../reports/crisplib-0.6.1-strict.json) identifies source
+`3092ee5f34b8a6a2df91f9eff43df1aa3d7ce6c3`, package `0.6.1` and manifest
+`3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55`. This is separate from the ordinary
+[`crisplib.json`](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crisplib.json)
+attached to the release. The v0.6.0 evidence below retains its original identity.
 
 ### v0.6.0 tag qualification
 

@@ -3,18 +3,85 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-13 — v0.6.1 reliability release and live installation
+
+- [Release request #46](https://github.com/CrispStrobe/CrispLLVM/pull/46)
+  merged at `b24eb7894c6f839375475e428db086e9479abe9b`, selecting
+  `3092ee5f34b8a6a2df91f9eff43df1aa3d7ce6c3` from the successful
+  [main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49119674804).
+  The [tagging workflow](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122636656)
+  created `v0.6.1` at that exact qualified source revision.
+  The [tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122988131)
+  passed after comparing both independent packages and running the
+  Node/native and Chromium, Firefox and WebKit suites, then published
+  [v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1).
+  All 16 downloaded qualification reports verified against the actual stable
+  manifest pin. Adapter 0.8.0 remains the interface version, with the same
+  five targets and buffered stdin.
+- The general package now includes bounded transient manifest/member retries
+  from [#42](https://github.com/CrispStrobe/CrispLLVM/pull/42), compiler Worker
+  startup and queue recovery from [#43](https://github.com/CrispStrobe/CrispLLVM/pull/43),
+  and WASI startup/output failure cleanup from [#44](https://github.com/CrispStrobe/CrispLLVM/pull/44).
+  Retries preserve integrity checks, cancellation and staging rollback.
+  The transfer-measurement correction in [#45](https://github.com/CrispStrobe/CrispLLVM/pull/45)
+  merged separately and awaits a later qualified package release. v0.6.1 retains only the last Resource Timing
+  entry per URL, so its transfer byte totals can omit earlier retry attempts.
+  Its `downloadRetries` counter still records additional download attempts.
+- The original CI manifest SHA-256 is `0f0ce83eefce924335e0bdbc4a823fed16fbd0759016c72dfaacc5a020475877`.
+  Changing only its version projected the published manifest SHA-256
+  `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55`. The compiler archive SHA-256 is
+  `67b42b0f7b1151ef65936c572721d9c8b9358fe3ef4592053cbe106125a03966`. Its 287 payload files total
+  104,119,687 bytes installed, excluding the manifest.
+- The [reviewed-candidate check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49122379078/job/151106380506)
+  installed all 287 files from the original main-build package in Chromium
+  159.0.8154.6 and passed after offline reload with zero unexpected HTTP requests.
+  The [candidate receipt](reports/general-0.6.1-candidate-chromium.json) records
+  21 navigation and six buffered-stdin cases, libc++ exits 42/54, signature help
+  and RV32 debug checks. It retains its CI version and candidate pin, separate
+  from published-package evidence.
+- The [public offline installation](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624560)
+  passed in Chromium 159.0.8154.6 after installing all 287 files from Pages
+  and reloading offline with zero unexpected HTTP requests. The
+  [original receipt](reports/pages-0.6.1-chromium.json) identifies source
+  `pages`, version `0.6.1` and the stable manifest pin. It records 21 navigation
+  and six buffered-stdin cases, libc++ exits 42/54, signature help and RV32
+  debug checks. The directly fetched public manifest and index matched the
+  stable pin; the separate optional-family public installations also passed.
+- The [consumer qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151113624861)
+  passed for [CrispLib](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crisplib.json),
+  [CrispLogo](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crisplogo.json),
+  [CrispBASIC](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispbasic.json)
+  and [CrispBASIC INPUT](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispbasic-input.json).
+  The [attachment job](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49124531260/job/151115832692)
+  completed successfully; all four verified reports are attached to the release.
+  The [strict CrispLib receipt](reports/crisplib-0.6.1-strict.json) passed
+  47 ordinary programs and nine enabled variants. WASI and RV32 each passed
+  284 shared vectors before and after the header edit, returning 42 and 48.
+  This strict receipt identifies source `3092ee5` and the stable manifest pin;
+  it is retained separately from the ordinary 47-program release report.
+  Historical receipts are preserved unchanged.
+- These are general-package fixes. The independent MOS, Z80 and Xtensa 0.1.0
+  archives retain their released adapters. Brickwright adoption and named
+  native Safari, iOS and Android receipts remain separate acceptance work.
+
 ## 2026-12-13 — Development retry-transfer measurement correction
 
-- The installer now sums Resource Timing bytes across distinct download
-  attempts while retaining the unique-URL `reportedFiles` count. Previously,
+- [#45](https://github.com/CrispStrobe/CrispLLVM/pull/45) sums
+  Resource Timing bytes across distinct download attempts while retaining
+  the unique-URL `reportedFiles` count. Previously,
   a successful retry replaced the failed attempt's entry and understated
   transfer bytes. Duplicate callback/final-drain entries are counted once.
-- [Three focused controls](tests/consumers/install-download.test.mjs) cover
+- [Three focused controls](https://github.com/CrispStrobe/CrispLLVM/blob/792e1215048beaad7b47ab57d76708e5990caacc/tests/consumers/install-download.test.mjs) cover
   retry totals, duplicate and pending entries, unrelated traffic, and unknown
   measurements when observation is empty or unsupported. All eight installer
   controls and the combined 68 installer/compiler/WASI lifecycle controls
-  passed locally. This source fix is unreleased; existing package bytes and
-  pins remain unchanged.
+  passed locally. The [full general qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49121653217),
+  [Z80 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49121653258)
+  and [ESP32 qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49121653353)
+  all passed at `792e1215048beaad7b47ab57d76708e5990caacc` before the merge at
+  `435a0ae7b1ff46e77bdc47ed2d0c1a99bb2a96ef`. This merged source correction
+  awaits a later qualified package release and is excluded from v0.6.1;
+  existing package bytes and pins remain unchanged.
 
 ## 2026-12-13 — Development reliability fixes and integration controls
 
