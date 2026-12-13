@@ -87,8 +87,9 @@ jobs:
         run: node scripts/xtensa-release.mjs
       - name: Repeat the Pages consumer journey against the candidate
         run: |
-          node --test tests/consumers/optional-pages.test.mjs tests/consumers/xtensa-pages.test.mjs
-          node tests/consumers/verify-pages.mjs --family xtensa --pack .cache/xtensa-development > .cache/xtensa-candidate-install.json
+          node --test tests/consumers/optional-pages.test.mjs tests/consumers/xtensa-pages.test.mjs tests/consumers/xtensa-candidate.test.mjs
+          node tests/consumers/verify-pages.mjs --family xtensa --candidate .cache/xtensa-development \
+            --evidence .cache/xtensa-reports > .cache/xtensa-candidate-install.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: xtensa-candidate-install

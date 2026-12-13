@@ -202,7 +202,26 @@ Native and hosted full ELF hashes differ because of non-loaded compiler
 metadata; loaded memory and execution must agree.
 
 The ESP32 browser workflow retains its separate `xtensa-candidate-install`
-receipt. Each Pages deployment fetches the simulator and runs the same check,
+receipt. A development adapter changes the package digest even when its compiler
+and version are unchanged. Test that package using its complete qualification
+evidence from the same checkout:
+
+```sh
+node tests/consumers/verify-pages.mjs --family xtensa \
+  --candidate .cache/xtensa-development --evidence .cache/xtensa-reports
+```
+
+This mode requires a clean tracked checkout. It runs the existing release
+verifier against every package member, the independent tool checksums, native
+report and all three browser reports before opening a browser. The independent
+committed native oracle and six reviewed hosted image digests still apply.
+The receipt identifies `source: "development-candidate"`, the current source
+revision, and the verified manifest and evidence digests under `qualification`.
+This is development acceptance; it does not change the published version or
+relax the public and `--pack` manifest pins. The general compiler's `--candidate`
+mode retains its separate reviewed main-build contract.
+
+Each Pages deployment fetches the simulator and runs the same public check,
 passing the staged Xtensa index digest. The live receipt is stored in
 `pages-optional-chromium-<attempt>` as `pages-xtensa-chromium.json`. Missing
 releases, unknown pins, altered native evidence and incomplete or changed

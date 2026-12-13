@@ -11,6 +11,7 @@ import { sha256 } from './pack.mjs';
 import { optionalRelease, optionalDeployment, checkOptional } from './optional-pages.mjs';
 import { generalManifest, generalInitScript, checkGeneral } from './general-pages.mjs';
 import { pagesDiagnostics } from './pages-diagnostics.mjs';
+import { packageSource, verifyXtensaCandidate } from './xtensa-candidate.mjs';
 
 const { values } = parseArgs({ options: {
   browser: { type: 'string', default: 'chromium' },
@@ -18,6 +19,7 @@ const { values } = parseArgs({ options: {
   version: { type: 'string' },
   'index-sha256': { type: 'string' },
   candidate: { type: 'string' },
+  evidence: { type: 'string' },
   family: { type: 'string' },
   pack: { type: 'string' },
   'use-proxy': { type: 'boolean' },
@@ -25,6 +27,7 @@ const { values } = parseArgs({ options: {
 } });
 // A successful repeat must not leave a previous failure looking current.
 if (values['failure-report']) rmSync(values['failure-report'], { force: true });
+const source = packageSource(values);
 const engines = { chromium, firefox, webkit };
 assert.ok(Object.hasOwn(engines, values.browser), 'expected chromium, firefox or webkit');
 const serverURL = values['use-proxy'] && (process.env.HTTPS_PROXY || process.env.https_proxy);
@@ -35,19 +38,20 @@ if (family !== undefined) assert.ok(['mos', 'z80', 'xtensa'].includes(family), '
 const local = values.candidate ?? values.pack;
 if (local !== undefined) {
   assert.ok(local && !serverURL, 'expected a local directory without a proxy');
-  if (values.candidate !== undefined) assert.ok(!family && values.pack === undefined,
-    '--candidate only accepts a general main build');
 }
 const indexSha256 = values['index-sha256'];
 if (indexSha256 !== undefined) {
   assert.match(indexSha256, /^[a-f0-9]{64}$/);
   assert.ok(!local && values.version === undefined, 'deployment selects its own published version');
 }
-let mirror, candidate;
+let mirror, candidate, candidateRelease, qualification;
 if (local) {
   const release = select(values.version);
   const bytes = readFileSync(join(local, 'manifest.json'));
-  if (values.candidate) {
+  if (source === 'development-candidate') {
+    ({ release: candidateRelease, qualification } = verifyXtensaCandidate(local, values.evidence));
+    assert.equal(sha256(bytes), candidateRelease.pin, 'candidate changed after qualification verification');
+  } else if (values.candidate) {
     assert.ok(release.candidatePin, 'expected a reviewed main build');
     candidate = verifyCandidateManifest(bytes, release);
   } else {
@@ -111,11 +115,11 @@ try {
         ' differs from the mirror. Verifying only published v' + deployment.published + '.');
     }
   }
-  const release = select(deployment?.published ?? values.version);
+  const release = candidateRelease ?? select(deployment?.published ?? values.version);
   const version = candidate?.version ?? release.version;
   const pin = candidate ? release.candidatePin : release.pin;
   const base = local ? 'http://127.0.0.1:' + mirror.address().port + '/' : packs + version + '/';
-  selected = { version, manifestSha256: pin, sourceRevision: release.commit, base };
+  selected = { version, manifestSha256: pin, sourceRevision: release.commit, qualification, base };
   diagnostics.packageBase(base);
   phase = 'install';
   const { record: installation, adapterSha256, manifestText, progress } = await page.evaluate(async ({ base, pin }) => {
@@ -191,8 +195,7 @@ try {
   const results = family ? await checkOptional(page, installation, release) :
     await checkGeneral(page, installation, general);
   assert.deepEqual(unexpected, [], 'offline HTTP requests: ' + unexpected.join(', '));
-  const source = candidate ? 'main-build' : local ? 'local-pack' : 'pages';
-  console.log(JSON.stringify({ source, family, sourceRevision: release.commit, deployment,
+  console.log(JSON.stringify({ source, family, sourceRevision: release.commit, qualification, deployment,
     browser: values.browser, browserVersion: browser.version(), installation,
     offlineReload: true, offlineRequests: unexpected.length, results, pass: true }, null, 2));
 } catch (error) {
@@ -202,7 +205,7 @@ try {
     try { diagnostics.installProgress(await page.evaluate(() => window.crispllvmInstallProgress)); } catch {}
   }
   const report = { schema: 'crispllvm-pages-failure/1', pass: false, at: new Date().toISOString(),
-    source: candidate ? 'main-build' : local ? 'local-pack' : 'pages', family,
+    source, family,
     browser: values.browser, browserVersion: browser.version(), phase,
     requested: { version: values.version, indexSha256 }, selected,
     error: { name: String(error.name ?? 'Error').slice(0, 128),
