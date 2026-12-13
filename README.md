@@ -104,6 +104,8 @@ try {
 }
 ```
 
+`runExport` runs the exported function on the calling thread and has no built-in timeout. For editable programs that may loop indefinitely, run it inside a Worker that your application can terminate. The console example below uses `runWasiInWorker`, which provides Stop and a time limit.
+
 For **offline reloads**, retain the verified adapter and manifest with your application's offline assets, then verify the saved bytes against the same pins before importing. The compiler can reuse its installed package; your application must also retain its page and scripts. The example above fetches the adapter and manifest on each page load. Keep enough browser storage for the pack and a staged update.
 
 If your application sets a Content Security Policy, it must permit package downloads, module imports and Workers from Blob URLs, and WebAssembly compilation.

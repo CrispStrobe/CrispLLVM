@@ -9,7 +9,7 @@ Each profile has its own startup, linker script and memory map.
 The Linux reference is [qualified](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48935592314).
 The [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0)
 passed the [two-build and three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323).
-Follow the [archive verification instructions](../../README.md#z80-bench-and-cpm-with-llvm-z80-010)
+Follow the [archive verification and checksums](../../docs/BUILD.md#published-archives)
 and use the client example below. A current development build carries
 its own manifest pin. Brickwright editor adoption remains separate.
 The general compiler and LLVM-MOS install independently.
@@ -19,7 +19,7 @@ The general compiler and LLVM-MOS install independently.
 Use the release archive, or the `z80-development` artifact from a
 successful **Z80 browser** run. Extract it into an empty directory,
 then run `shasum -a 256 -c SHA256SUMS` there. For the release, compare
-`pack/manifest.json` with the [published manifest pin](../../README.md#z80-bench-and-cpm-with-llvm-z80-010).
+`pack/manifest.json` with the [published manifest pin](../../README.md#downloads-and-offline-installation).
 For a development artifact, compare it with `record.manifestSha256`
 in the same run's `z80-browser-chromium.json` from
 `z80-browser-comparison`. Serve the directory on localhost or HTTPS.

@@ -35,6 +35,17 @@ random bytes. It has no filesystem and rejects unsupported imports.
 `runWasiConsole(bytes, options)` runs on the calling thread and returns the
 result promise directly. Use the Worker to enforce a time limit.
 
+### Run startup and cleanup
+
+In development builds after v0.6.0, Blob URL creation, Worker construction
+and message-transfer failures reject the returned handle's `result` with
+`code: 'failed'`. The same code covers Worker errors, unreadable messages
+and synchronous exceptions from `onOutput`. Every settled run releases its
+Worker, Blob URL and watchdog; later output or result events are ignored.
+Calling `stop()` repeatedly is safe. Missing artifacts and invalid input
+still throw before creating a Worker. These changes do not alter installed
+v0.6.0 packages.
+
 ### Console output limits
 
 The v0.6.0 host retains at most `maxOutputBytes` guest bytes across
@@ -137,6 +148,15 @@ stages and verifies every member before activation. The `onProgress` callback
 receives `{ file, done, total, bytes, totalBytes }`. A cancellation through the
 last progress callback discards the staged members and preserves the previous
 installation. Activation itself runs to completion.
+
+The development installer retries a failed manifest or member download at most
+twice (150 ms, then 300 ms). This covers rejected fetches, failed response-body
+reads and HTTP 408, 500, 502, 503 or 504. Other HTTP statuses, manifest-pin
+mismatches and member-integrity failures are not retried. Cancellation stops
+pending retries and leaves the previous installation intact. Successful installs
+report the total number of additional download attempts as `downloadRetries`;
+this is separate from the per-URL resource timing data. Published v0.6.0 retains
+its original single-attempt behavior.
 
 Use `inspectPackage(name, { storage })` to verify the saved files offline.
 It reports `{ installed, complete, missing, invalid }`. Use
