@@ -224,6 +224,23 @@ async function withWriter(storage = DEFAULT_STORAGE, name, signal, action) {
   }
 }
 
+// Retry only transport failures, before a member reaches the integrity check.
+// Abort promptly even while waiting to retry; preserve the caller's reason.
+function waitBeforeDownloadRetry(ms, signal) {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 // sourceUrl: package base URL (ends with '/').
 // options.cacheName: install under this name (one installation per name).
 // options.manifestSha256: refuse a manifest with any other digest (a consumer's pin).
@@ -235,15 +252,38 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
   const t0 = performance.now();
   const base = new URL('.', sourceUrl).href;
   const transfer = observeTransfer(base);
+  let downloadRetries = 0;
   const get = async (path) => {
     const url = new URL(path, base).href;
-    let res;
-    try { res = await fetch(url, { cache: 'no-store', signal }); } catch (e) {
-      if (e?.name === 'AbortError') throw e;
-      throw new PackageError(`${path}: download failed: ${e.message}`, path);
+    for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted();
+      let failure, retryable;
+      try {
+        const res = await fetch(url, { cache: 'no-store', signal });
+        if (res.ok) {
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          signal?.throwIfAborted();
+          return bytes;
+        }
+        failure = `HTTP ${res.status}`;
+        // Do not retry missing/forbidden members or rate-limit responses.
+        retryable = [408, 500, 502, 503, 504].includes(res.status);
+        res.body?.cancel().catch(() => {});
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (error?.name === 'AbortError') throw error;
+        // A fetch can fail while reading the body as well as before headers.
+        failure = error?.message ?? String(error);
+        retryable = true;
+      }
+      signal?.throwIfAborted();
+      if (!retryable || attempt === 2) {
+        const suffix = attempt ? ` (after ${attempt + 1} attempts)` : '';
+        throw new PackageError(`${path}: download failed: ${failure}${suffix}`, path);
+      }
+      await waitBeforeDownloadRetry(150 * (attempt + 1), signal);
+      downloadRetries++;
     }
-    if (!res.ok) throw new PackageError(`${path}: download failed: HTTP ${res.status}`, path);
-    return new Uint8Array(await res.arrayBuffer());
   };
   try {
     const manifestBytes = await get('manifest.json');
@@ -283,7 +323,7 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
       return next;
     });
     await new Promise((r) => setTimeout(r, 50)); // let the last resource entries arrive
-    return { ...record, installMs: performance.now() - t0, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
+    return { ...record, installMs: performance.now() - t0, downloadRetries, transfer: { expectedFiles: manifest.files.length + 1, ...transfer.stop() } };
   } catch (error) {
     transfer.stop();
     throw error;

@@ -149,6 +149,15 @@ receives `{ file, done, total, bytes, totalBytes }`. A cancellation through the
 last progress callback discards the staged members and preserves the previous
 installation. Activation itself runs to completion.
 
+The development installer retries a failed manifest or member download at most
+twice (150 ms, then 300 ms). This covers rejected fetches, failed response-body
+reads and HTTP 408, 500, 502, 503 or 504. Other HTTP statuses, manifest-pin
+mismatches and member-integrity failures are not retried. Cancellation stops
+pending retries and leaves the previous installation intact. Successful installs
+report the total number of additional download attempts as `downloadRetries`;
+this is separate from the per-URL resource timing data. Published v0.6.0 retains
+its original single-attempt behavior.
+
 Use `inspectPackage(name, { storage })` to verify the saved files offline.
 It reports `{ installed, complete, missing, invalid }`. Use
 `removePackage(name, { storage })` to delete the installation. Pass the same
