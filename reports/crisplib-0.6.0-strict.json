@@ -1,0 +1,939 @@
+{
+  "package": "0.6.0",
+  "manifestSha256": "1f177f6fc6a17a175308e976eaf1784f8906a3076bf5bc171ed5bb60437a5383",
+  "adapter": "0.8.0",
+  "sourceRevision": "a20c9ed0c9c9f893c6511cc543c2ba888ac7b634",
+  "crispLib": "299575392106af5ddc13319bd00033cd95522065",
+  "board": "d3143a8a27cbf2606a4c65054c5c3a529ac72321",
+  "flags": [
+    "-std=c89",
+    "-pedantic-errors",
+    "-Wall",
+    "-Wextra",
+    "-Werror"
+  ],
+  "controls": [
+    {
+      "stage": "compile",
+      "severity": "error",
+      "code": "compile-error",
+      "file": "control.c",
+      "line": 1,
+      "column": 30,
+      "message": "// comments are not allowed in this language"
+    },
+    {
+      "stage": "compile",
+      "severity": "error",
+      "code": "compile-error",
+      "file": "control.c",
+      "line": 1,
+      "column": 22,
+      "message": "unused variable 'unused' [-Werror,-Wunused-variable]"
+    },
+    {
+      "stage": "compile",
+      "severity": "error",
+      "code": "compile-error",
+      "file": "control.c",
+      "line": 1,
+      "column": 11,
+      "message": "unused parameter 'x' [-Werror,-Wunused-parameter]"
+    }
+  ],
+  "results": [
+    {
+      "case": "tests/base64-c/check.c",
+      "units": [
+        "tests/base64-c/check.c",
+        "c/core/base64.c"
+      ],
+      "sha256": "60d9bd1a4cdfcc18eb35a715e3cbf8221008e8745ee773bad00877d919d11e06",
+      "bytes": 20201,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/base64-c/combined.c",
+      "units": [
+        "tests/base64-c/combined.c",
+        "c/core/base64.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/ini.c",
+        "c/core/q8.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "d4bb48deac0db5e07a98ec82ada6ca960bbe6d93707b87968ec3c990fb21060b",
+      "bytes": 13055,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C BASE64 MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/base64_encode-c/check.c",
+      "units": [
+        "tests/base64_encode-c/check.c",
+        "c/core/base64_encode.c"
+      ],
+      "sha256": "4bc0e7c2ddf7bea74bfee25e7b162fff072dcb56680b078858af86bcfb642098",
+      "bytes": 19858,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/base64_encode-c/combined.c",
+      "units": [
+        "tests/base64_encode-c/combined.c",
+        "c/core/base64_encode.c",
+        "c/core/base64.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/ini.c",
+        "c/core/q8.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "bbdb9db67e86c415b460f7c3a147f5d3376f1cc0b08adf9268163a6fd581cb2b",
+      "bytes": 13983,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C BASE64 ENCODE MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/bcd_decode-c/check.c",
+      "units": [
+        "tests/bcd_decode-c/check.c",
+        "c/core/bcd_decode.c"
+      ],
+      "sha256": "8718f8b8788d4e01e4876dafdf113be6fbb9321fe30a4a1c27b37e10f47ea0c7",
+      "bytes": 831,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/bcd_decode-c/combined.c",
+      "units": [
+        "tests/bcd_decode-c/combined.c",
+        "c/core/bcd_decode.c",
+        "c/core/sort.c",
+        "c/core/search.c"
+      ],
+      "sha256": "92bbb26b2d26d93e55f062bb66bb4b3df858540e233c338624b457de714822f0",
+      "bytes": 1442,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/bcd_decode-c/size.c",
+      "units": [
+        "tests/bcd_decode-c/size.c",
+        "c/core/bcd_decode.c"
+      ],
+      "sha256": "2e3cde5a22cdf297d7dd20edf57c536ff78b83af9e67c3fd44a21ce1afac4f65",
+      "bytes": 4362,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "00\n",
+      "error": null
+    },
+    {
+      "case": "tests/calendar-c/check.c",
+      "units": [
+        "tests/calendar-c/check.c",
+        "c/core/calendar.c"
+      ],
+      "sha256": "f12c90a41d452feb2f2bb7192e9a973f97e9e6ba9fb5a8b10187bd2c9e3d1ab7",
+      "bytes": 33978,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/calendar-c/combined.c",
+      "units": [
+        "tests/calendar-c/combined.c",
+        "c/core/calendar.c",
+        "c/core/prng.c"
+      ],
+      "sha256": "66673dde350986bbc95044091041dc9e35a22b9954b398480d38df19477e138b",
+      "bytes": 1210,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/calendar-c/size.c",
+      "units": [
+        "tests/calendar-c/size.c",
+        "c/core/calendar.c"
+      ],
+      "sha256": "2e3cde5a22cdf297d7dd20edf57c536ff78b83af9e67c3fd44a21ce1afac4f65",
+      "bytes": 4362,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "00\n",
+      "error": null
+    },
+    {
+      "case": "tests/ceildiv-c/check.c",
+      "units": [
+        "tests/ceildiv-c/check.c",
+        "c/core/ceildiv.c"
+      ],
+      "sha256": "6dbcea20c3f8c892f16315c741201b16d517ebde2d010672238af226da1e5c1a",
+      "bytes": 5605,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "CEILDIV OK: all 1073709056 valid operand pairs\n",
+      "error": null
+    },
+    {
+      "case": "tests/ceildiv-c/size.c",
+      "units": [
+        "tests/ceildiv-c/size.c",
+        "c/core/ceildiv.c"
+      ],
+      "sha256": "2e3cde5a22cdf297d7dd20edf57c536ff78b83af9e67c3fd44a21ce1afac4f65",
+      "bytes": 4362,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "00\n",
+      "error": null
+    },
+    {
+      "case": "tests/crc8-c/check.c",
+      "units": [
+        "tests/crc8-c/check.c",
+        "c/core/crc8.c"
+      ],
+      "sha256": "66b4c0f3b0c95dfa9e479d53b930e0770a6f28d5dd6a86d1e24466fa481e4d95",
+      "bytes": 5577,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "CRC8 OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/crc8-c/combined.c",
+      "units": [
+        "tests/crc8-c/combined.c",
+        "c/core/crc8.c",
+        "c/core/base64.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/ini.c",
+        "c/core/q8.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "89a5c96f0fcc811937e35f7d7e315ebaeee929f98f9d05ceba4ba6cc3d685b2d",
+      "bytes": 13253,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C CRC8 MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/devices-c/check.c",
+      "units": [
+        "tests/devices-c/check.c",
+        "c/core/circuit_devices.c",
+        "c/core/i2c_peripherals.c"
+      ],
+      "sha256": "094d9ecdd349018fce2afd265f728e86aceae88493ac4e2f30baa218f7345403",
+      "bytes": 24605,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/gcd-c/check.c",
+      "units": [
+        "tests/gcd-c/check.c",
+        "c/core/gcd.c"
+      ],
+      "sha256": "7fcca09bc0ca5a9836f2267585ebd2324c44baa8cfa76aad765124b1016fc8e4",
+      "bytes": 46284,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/gcd-c/combined.c",
+      "units": [
+        "tests/gcd-c/combined.c",
+        "c/core/gcd.c",
+        "c/core/prng.c"
+      ],
+      "sha256": "083d02ceac9040be078c667b710e6250073aac5ee743bd12860808407e6a2805",
+      "bytes": 825,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/gcd-c/size.c",
+      "units": [
+        "tests/gcd-c/size.c",
+        "c/core/gcd.c"
+      ],
+      "sha256": "2e3cde5a22cdf297d7dd20edf57c536ff78b83af9e67c3fd44a21ce1afac4f65",
+      "bytes": 4362,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "00\n",
+      "error": null
+    },
+    {
+      "case": "tests/gpio-c/check.c",
+      "units": [
+        "tests/gpio-c/check.c",
+        "c/core/gpio.c"
+      ],
+      "sha256": "a7d6e8d896f32ba1c12169ff51a8f5a2217cf569793693a30c6e8662df135bd4",
+      "bytes": 21238,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/hex-c/check.c",
+      "units": [
+        "tests/hex-c/check.c",
+        "c/core/hex.c"
+      ],
+      "sha256": "9874ae2727043bcb8c09073f6afe20929130d8c1cafb0fd378028251bdb8e186",
+      "bytes": 19944,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/hex-c/combined.c",
+      "units": [
+        "tests/hex-c/combined.c",
+        "c/core/hex.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "5cd6d1af584e1dc08ceb0904b0484f4ebce270be9814539df54551d33d96ede6",
+      "bytes": 7271,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/hex-c/size.c",
+      "units": [
+        "tests/hex-c/size.c",
+        "c/core/hex.c"
+      ],
+      "sha256": "16743431f242a55bef6338842b36bc911147436373c487cb2c569865201e2a46",
+      "bytes": 4353,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "0\n",
+      "error": null
+    },
+    {
+      "case": "tests/hex_encode-c/check.c",
+      "units": [
+        "tests/hex_encode-c/check.c",
+        "c/core/hex_encode.c"
+      ],
+      "sha256": "408f8f495bb002f420f883aff8e0df761b2e5f3a12a1eab1632e66d99a094399",
+      "bytes": 19410,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/hex_encode-c/combined.c",
+      "units": [
+        "tests/hex_encode-c/combined.c",
+        "c/core/hex_encode.c",
+        "c/core/base64_encode.c",
+        "c/core/base64.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/ini.c",
+        "c/core/q8.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "4e27dca1a31f2284b910e27fab75d825285de068b30add8dede7cb2b5e38465b",
+      "bytes": 14349,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C HEX ENCODE MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/i2c-c/check.c",
+      "units": [
+        "tests/i2c-c/check.c",
+        "c/core/hd44780.c",
+        "c/core/pcf8574.c"
+      ],
+      "sha256": "0d4027d763145e9dc440203598681b8276ddb78b9f65d8cc55b7b82d302154c8",
+      "bytes": 24249,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/i2c-sensors-c/check.c",
+      "units": [
+        "tests/i2c-sensors-c/check.c",
+        "c/core/i2c_sensors.c",
+        "c/core/i2c_peripherals.c"
+      ],
+      "sha256": "ce5b8b90ded8f288469bd0b307859bcaa0c438326f47a3f7c2c50faaced84098",
+      "bytes": 22385,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/ini-c/check.c",
+      "units": [
+        "tests/ini-c/check.c",
+        "c/core/ini.c"
+      ],
+      "sha256": "990f5669b8dfd3df881e3fdc213dfc203fc2c5b1319d84cf6fc3246759aa7a93",
+      "bytes": 23532,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "INI C OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/ini-c/combined.c",
+      "units": [
+        "tests/ini-c/combined.c",
+        "c/core/ini.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "65f88901df477dba53769258410e75d1d8acef5b7140fe028df818ea5d7228fe",
+      "bytes": 11716,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C INI MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/isqrt-c/check.c",
+      "units": [
+        "tests/isqrt-c/check.c",
+        "c/core/isqrt.c"
+      ],
+      "sha256": "afa917aa23785cc3e72a908399775183cdf83994865eb671ab28dd415e5be43b",
+      "bytes": 1020,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/isqrt-c/combined.c",
+      "units": [
+        "tests/isqrt-c/combined.c",
+        "c/core/isqrt.c",
+        "c/core/prng.c"
+      ],
+      "sha256": "87bfaccecd91da6cad448f103f8baebf865fab8a710c676d6abe1c0562ba45e2",
+      "bytes": 1000,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/isqrt-c/size.c",
+      "units": [
+        "tests/isqrt-c/size.c",
+        "c/core/isqrt.c"
+      ],
+      "sha256": "908319cecc2e2375dad35c2e63a4c9036875a5bc566f0375e92a598764076b12",
+      "bytes": 4371,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "000\n",
+      "error": null
+    },
+    {
+      "case": "tests/json-c/check.c",
+      "units": [
+        "tests/json-c/check.c",
+        "c/core/json.c"
+      ],
+      "sha256": "21270256988a76cca07f12c46f23ef0e18a1817876ac557309c255b871688aeb",
+      "bytes": 3811,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/json-c/combined.c",
+      "units": [
+        "tests/json-c/combined.c",
+        "c/core/json.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "ad95542783aa10df14afd588dc3f36c371208197ee531f517e36b56d813df44e",
+      "bytes": 9505,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C JSON MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/json-c/layout.c",
+      "units": [
+        "tests/json-c/layout.c",
+        "c/core/json.c"
+      ],
+      "sha256": "ee92132f1571a00717e549f69fd2855049e6ad3e76201d826dfddd2584bc5bb8",
+      "bytes": 19105,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "4 12 16 192\n",
+      "error": null
+    },
+    {
+      "case": "tests/popcount16-c/check.c",
+      "units": [
+        "tests/popcount16-c/check.c",
+        "c/core/popcount16.c"
+      ],
+      "sha256": "e8254ff33ac01d8a824831a37bd0eccc5e49c989e6ee12f7e0dcee0b2baed3dc",
+      "bytes": 5662,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "POP16 OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/popcount16-c/combined.c",
+      "units": [
+        "tests/popcount16-c/combined.c",
+        "c/core/popcount16.c",
+        "c/core/crc16.c"
+      ],
+      "sha256": "267de7d45b7686990430af568032cb42413251e9a224de14dba8a34462004470",
+      "bytes": 1168,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/popcount16-c/size.c",
+      "units": [
+        "tests/popcount16-c/size.c",
+        "c/core/popcount16.c"
+      ],
+      "sha256": "2e3cde5a22cdf297d7dd20edf57c536ff78b83af9e67c3fd44a21ce1afac4f65",
+      "bytes": 4362,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "00\n",
+      "error": null
+    },
+    {
+      "case": "tests/prng-c/check.c",
+      "units": [
+        "tests/prng-c/check.c",
+        "c/core/prng.c"
+      ],
+      "sha256": "d3d2bb354a38c1322578a3c0b7f55afe99823316e82dabfba9cf3eb599e13136",
+      "bytes": 1041,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/prng-c/combined.c",
+      "units": [
+        "tests/prng-c/combined.c",
+        "c/core/prng.c",
+        "c/core/crc16.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "8ff0c2c46bf951fd614b642348a28145d173a8540c6082964b579985b505fd33",
+      "bytes": 6698,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/prng-c/size.c",
+      "units": [
+        "tests/prng-c/size.c",
+        "c/core/prng.c"
+      ],
+      "sha256": "4cd3389552041f1ec5308e67dba7914f0e23fb31d9ecb03c2e46f8c97236724b",
+      "bytes": 4380,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "0001\n",
+      "error": null
+    },
+    {
+      "case": "tests/q8-c/check.c",
+      "units": [
+        "tests/q8-c/check.c",
+        "c/core/q8.c",
+        "c/core/search.c"
+      ],
+      "sha256": "3c4f07aed9edc7be095942661d00673fd8338c11eaa768a9a114cafc15cc7a3a",
+      "bytes": 5492,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C Q8 OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/q8-c/combined.c",
+      "units": [
+        "tests/q8-c/combined.c",
+        "c/core/q8.c",
+        "c/core/crc16.c",
+        "c/core/prng.c",
+        "c/core/hex.c",
+        "c/core/json.c",
+        "c/core/ini.c",
+        "c/core/search.c",
+        "c/core/sort.c"
+      ],
+      "sha256": "17d7b2a2eb454ff53577b5dfcb96c46e171f8d44b5f480086df9fbac4ee62486",
+      "bytes": 11848,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "C Q8 MODULES OK\n",
+      "error": null
+    },
+    {
+      "case": "tests/q8-c/domain.c",
+      "units": [
+        "tests/q8-c/domain.c",
+        "c/core/q8.c",
+        "c/core/search.c"
+      ],
+      "sha256": "dc94fdc9511ba3c4ae08f8839fb9c970860867791056f9cf6d1132e51ff333b4",
+      "bytes": 19865,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "All 4,294,967,296 ordered Q8.8 input pairs matched\n",
+      "error": null
+    },
+    {
+      "case": "tests/search-c/check.c",
+      "units": [
+        "tests/search-c/check.c",
+        "c/core/search.c"
+      ],
+      "sha256": "1a1a0ec29148163c436f81d53f069c5a02432e7ab314fd3997b0872b9c2e0ef2",
+      "bytes": 1638,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/serial-c/check.c",
+      "units": [
+        "tests/serial-c/check.c",
+        "c/core/i2c_peripherals.c",
+        "c/core/spi_peripherals.c"
+      ],
+      "sha256": "ea816b3ea800a90a9536889e6fcf43947c1e0634df2717d0caae6cbc489e6cf3",
+      "bytes": 27511,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/sort-c/check.c",
+      "units": [
+        "tests/sort-c/check.c",
+        "c/core/sort.c",
+        "c/core/search.c"
+      ],
+      "sha256": "2bd555414ffa00c272cef73cbe9b5dd82b02dcb0ebb4f870bd763b14042169b6",
+      "bytes": 1660,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/sort-c/combined.c",
+      "units": [
+        "tests/sort-c/combined.c",
+        "c/core/sort.c",
+        "c/core/crc16.c",
+        "c/core/search.c"
+      ],
+      "sha256": "2cb926a3eb6a3666f8ee4539fe0305effb5bc392cc97df7f19ad7f3264df37ef",
+      "bytes": 2032,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    }
+  ],
+  "enabled": [
+    {
+      "case": "tests/bcd_decode-c/size.c",
+      "units": [
+        "tests/bcd_decode-c/size.c",
+        "c/core/bcd_decode.c"
+      ],
+      "define": "WITH_BCD_DECODE",
+      "sha256": "13e31c153a4e004faafe0a3e7f55a1da6df8360eee2931cd3818b3ffee5aaf4a",
+      "bytes": 4505,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "59\n",
+      "error": null
+    },
+    {
+      "case": "tests/calendar-c/size.c",
+      "units": [
+        "tests/calendar-c/size.c",
+        "c/core/calendar.c"
+      ],
+      "define": "WITH_CALENDAR",
+      "sha256": "099923cd14ada32e4ac234fc0c3ea1fa983e0d8d582b1eb1561f3ad82462a2a7",
+      "bytes": 5027,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "29\n",
+      "error": null
+    },
+    {
+      "case": "tests/ceildiv-c/size.c",
+      "units": [
+        "tests/ceildiv-c/size.c",
+        "c/core/ceildiv.c"
+      ],
+      "define": "WITH_CEILDIV",
+      "sha256": "126efa415ad5b27e902a376a04eb9bded1d40384780a24538ad24e597a9064b5",
+      "bytes": 4521,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "03\n",
+      "error": null
+    },
+    {
+      "case": "tests/devices-c/check.c",
+      "units": [
+        "tests/devices-c/check.c",
+        "c/core/circuit_devices.c",
+        "c/core/i2c_peripherals.c"
+      ],
+      "define": "CRISP_BMP280_FIXED32",
+      "sha256": "f898b806aafa1d4d349b37e10bbc6df4721bad126f69fe370aa8a3cb3a293f0b",
+      "bytes": 25247,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "",
+      "error": null
+    },
+    {
+      "case": "tests/gcd-c/size.c",
+      "units": [
+        "tests/gcd-c/size.c",
+        "c/core/gcd.c"
+      ],
+      "define": "WITH_GCD",
+      "sha256": "e8fa8a8743a659c14b85aeade7fb25ff3a6364d01ec2c89486965d597aea765f",
+      "bytes": 4520,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "06\n",
+      "error": null
+    },
+    {
+      "case": "tests/hex-c/size.c",
+      "units": [
+        "tests/hex-c/size.c",
+        "c/core/hex.c"
+      ],
+      "define": "WITH_HEX",
+      "sha256": "93d5c587ef73ba6d4978ee4a8e23d130ce3317222414d64216f392a202480d4c",
+      "bytes": 4979,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "A\n",
+      "error": null
+    },
+    {
+      "case": "tests/isqrt-c/size.c",
+      "units": [
+        "tests/isqrt-c/size.c",
+        "c/core/isqrt.c"
+      ],
+      "define": "WITH_ISQRT",
+      "sha256": "f2e1f131964f3e0ab98091bcd8d5a348054da1cc0fd02fa9a41d263534ed20dd",
+      "bytes": 4718,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "181\n",
+      "error": null
+    },
+    {
+      "case": "tests/popcount16-c/size.c",
+      "units": [
+        "tests/popcount16-c/size.c",
+        "c/core/popcount16.c"
+      ],
+      "define": "WITH_POPCOUNT16",
+      "sha256": "32bee4fba94bc7a3765e78dc0922d68d5cb648c3c1b4b5dad6549d2e9827a9cd",
+      "bytes": 4481,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "16\n",
+      "error": null
+    },
+    {
+      "case": "tests/prng-c/size.c",
+      "units": [
+        "tests/prng-c/size.c",
+        "c/core/prng.c"
+      ],
+      "define": "WITH_PRNG",
+      "sha256": "6362026252343d7aee265838eebc65d6c8342b2a17e6facb53becf287251f43c",
+      "bytes": 4573,
+      "pass": true,
+      "exitCode": 0,
+      "stdout": "7239\n",
+      "error": null
+    }
+  ],
+  "vectors": {
+    "pass": true,
+    "counts": {
+      "bcd_decode": 25,
+      "calendar": 37,
+      "date-valid": 28,
+      "ceildiv": 25,
+      "crc8": 24,
+      "gcd": 20,
+      "isqrt": 45,
+      "popcount16": 19,
+      "prng": 18,
+      "q8": 36,
+      "crc16": 7
+    },
+    "total": 284,
+    "vectorsSha256": "aa4045ad8a7f534223e798b931dd5f8c85b90c63b77f344f0dd6e9a6fac4d20a",
+    "targets": {
+      "wasm32-wasi-console": {
+        "runs": [
+          {
+            "exitCode": 42,
+            "output": "ILP32 signed char\n",
+            "sha256": "8bc02bfc916638881fff31bed01eacc93e7750fda9b6171dca4516e4fc772581",
+            "request": "28022906002846ad590e7ada4fc2687b48793071ec6c4b59e65fcd8b79cdacb0",
+            "bytes": 25098
+          },
+          {
+            "exitCode": 48,
+            "output": "ILP32 signed char\n",
+            "sha256": "0ae55c20c5352a80972e7ed76f6798e2a253ec45ba1cf9e7546a05649faac8c5",
+            "request": "e78dbf25a7d061bb539ecd0969c80925a3b87cc048b4f62f73a849a11625bd5d",
+            "bytes": 25098
+          }
+        ],
+        "error": {
+          "stage": "compile",
+          "severity": "error",
+          "code": "compile-error",
+          "file": "./edit.h",
+          "line": 1,
+          "column": 2,
+          "message": "invalid BCD edit"
+        }
+      },
+      "riscv32-console": {
+        "runs": [
+          {
+            "exitCode": 42,
+            "output": "ILP32 unsigned char\n",
+            "sha256": "ab419c3b41f73c62afd5467261fc1de154b42b03335fdda3480e89c84e6bc3b3",
+            "request": "6b7c67c7cde682094aa0f0ab6d64cddae4f94dd0027481dc02d2f7cfc885eebc",
+            "bytes": 28628,
+            "steps": 26322
+          },
+          {
+            "exitCode": 48,
+            "output": "ILP32 unsigned char\n",
+            "sha256": "de66ad9255c9ea8d5d1159437eaffa6c9a6bfd5513c3788f8cae8635092d4632",
+            "request": "e8cf83eb2ce87b0801aa30ea758259161f6694e45370e249d3725204da8ce206",
+            "bytes": 28628,
+            "steps": 26322
+          }
+        ],
+        "error": {
+          "stage": "compile",
+          "severity": "error",
+          "code": "compile-error",
+          "file": "./edit.h",
+          "line": 1,
+          "column": 2,
+          "message": "invalid BCD edit"
+        }
+      }
+    }
+  },
+  "pass": true
+}
