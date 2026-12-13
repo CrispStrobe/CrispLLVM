@@ -35,6 +35,17 @@ random bytes. It has no filesystem and rejects unsupported imports.
 `runWasiConsole(bytes, options)` runs on the calling thread and returns the
 result promise directly. Use the Worker to enforce a time limit.
 
+### Run startup and cleanup
+
+In development builds after v0.6.0, Blob URL creation, Worker construction
+and message-transfer failures reject the returned handle's `result` with
+`code: 'failed'`. The same code covers Worker errors, unreadable messages
+and synchronous exceptions from `onOutput`. Every settled run releases its
+Worker, Blob URL and watchdog; later output or result events are ignored.
+Calling `stop()` repeatedly is safe. Missing artifacts and invalid input
+still throw before creating a Worker. These changes do not alter installed
+v0.6.0 packages.
+
 ### Console output limits
 
 The v0.6.0 host retains at most `maxOutputBytes` guest bytes across
