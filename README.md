@@ -182,6 +182,17 @@ the start of a run. For example, pass `{ stdin: '7 6\n' }` to
 to start at EOF. Check the [buffered input capability](docs/WORKER-API.md#buffered-standard-input)
 first. Both v0.4.0 and v0.5.0 start at EOF. The [CrispBASIC INPUT check](tests/consumers/README.md#crispbasic-input)
 uses the new runner to reproduce an interpreter transcript.
+Release evidence for a package advertising buffered input requires that
+companion report, including changed input, changed source and premature EOF.
+The [verification instructions](tests/consumers/README.md#crispbasic-input)
+describe the checks and resumable publication. A general release containing
+buffered input is still pending.
+
+The development console host also enforces a shared byte limit for stdout
+and stderr, rejects undeclared imports, and supports large random-byte
+requests. See [console output limits](docs/WORKER-API.md#console-output-limits)
+for truncation and UTF-8 behavior. These corrections require a new qualified
+general release before applications can consume them from a published pack.
 
 ## Check a download
 

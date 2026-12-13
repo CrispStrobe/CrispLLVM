@@ -30,9 +30,52 @@ report).
   compiler/package/simulator tests, 17 consumer test entries, 35 release/mirror
   tests, the general unit suite, input-lock lint and actionlint. Chromium
   also repeated the two MOS and four Z80 image checks successfully.
-- Hosted stable qualification, a request-only release PR, publication and
-  the live Pages receipt remain open. Local candidate evidence does not
-  establish editor, hardware or SDK acceptance.
+- [Hosted stable qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49029999497)
+  passed at `6245a6076b4e19aa4e1231c4d106e4ee56185fb3`: two reproducible
+  tool builds, six native-matched boots in each browser and the Chromium
+  candidate-install journey. Downloaded artifacts matched GitHub's ZIP
+  digests and passed the exact-package verifier again during integration.
+  The hosted five-report evidence digest is
+  `efc7622bbf85ccf09bf028268f8f34d1409df4e423db2405d57e3a4975a555b8`.
+  A request-only release PR, publication and the live Pages receipt remain
+  open. These checks do not establish editor, hardware or SDK acceptance.
+
+## 2026-12-12 — WASI console host boundaries
+
+- Corrected three reproduced host defects: UTF-8 output was counted as
+  JavaScript characters, inherited property names passed the import gate,
+  and random requests above WebCrypto's per-call limit threw. Capture now
+  preserves a bounded byte prefix across both output streams, the import
+  gate requires declared functions, and random filling uses bounded chunks.
+- Invalid `fd_write` and `random_get` memory ranges return WASI `FAULT`;
+  invalid output limits reject. Final decoded text is also delivered to
+  the output callback, including an incomplete UTF-8 prefix at termination.
+- Thirty-six small real-Wasm regressions passed against the source host
+  and freshly bundled general adapter. The general unit suite, input-lock
+  lint and whitespace checks passed. The standalone ESP32 adapter's digest
+  is unchanged by the patch. [Hosted qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034970856)
+  passed, including Node/native and all three browser engines. General
+  release publication remains pending.
+
+## 2026-12-12 — Buffered-input release evidence
+
+- The LLVM-08 release workflow derives required receipts from the verified
+  release manifest. A buffered-stdin package requires the real exported
+  CrispBASIC INPUT fixture as a fourth companion report. Complete and resumed
+  uploads validate its exact transcripts, source/exporter identity, artifact
+  relationships, EOF failure and located diagnostic before attachment.
+- Twelve compiler-free test groups cover receipt tampering, unsupported
+  capabilities and incomplete uploads. The full consumer control suite and
+  retained v0.3.0, v0.4.0 and v0.5.0 report cohorts passed. The general unit
+  suite, input-lock lint, actionlint and whitespace checks passed locally.
+- A fresh replay of the actual [PR #27 package](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48982226125)
+  (`bc4d7749b3b4c5e09ab2856c192eddfa8769f0a49c79a62a0193cdfb7528f0c0`)
+  with the pinned exporter passed four INPUT runs and the source diagnostic.
+  Its receipt matched the retained report byte for byte. The memory-constrained
+  local replay used Node 24.24.0 with `--liftoff-only`; compiler and package
+  bytes were unchanged. [Hosted integration](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812886)
+  and the [published-consumer replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812850)
+  passed. General release publication remains pending.
 
 ## 2026-12-12 — Classic ESP32 release controls
 

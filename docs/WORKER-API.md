@@ -25,11 +25,33 @@ Use `runWasiInWorker(bytes, options)` in the single-file adapter to run a
 `wasm32-wasi-console` artifact. The handle exposes `stop()` and a `result`
 promise. The promise resolves to `{ exitCode, stdout, stderr, truncated }`
 or rejects with code `stopped`, `timeout` or `failed`. Options include
-`onOutput(fd, text)`, `timeoutMs`, `args`, `env` and `stdoutEncoding`.
+`onOutput(fd, text)`, `timeoutMs`, `args`, `env`, `stdoutEncoding` and `maxOutputBytes`.
 The host provides standard streams, arguments, environment, clocks and
 random bytes. It has no filesystem and rejects unsupported imports.
 `runWasiConsole(bytes, options)` runs on the calling thread and returns the
 result promise directly. Use the Worker to enforce a time limit.
+
+### Console output limits
+
+The development host retains at most `maxOutputBytes` guest bytes across
+stdout and stderr together; the default is 1,048,576. The limit must be a
+nonnegative safe integer. A write crossing the limit retains the prefix that
+fits and sets `truncated: true`. The guest's write still succeeds and reports
+the full byte count, so capture truncation does not change its control flow.
+
+The host counts bytes before decoding. UTF-8 sequences may span vectors or
+writes; the decoder keeps that state until the run finishes. If the retained
+prefix ends in an incomplete sequence, normal decoding adds a replacement
+character. `onOutput(fd, text)` receives the same final decoder output as the
+returned strings. Set `stdoutEncoding: 'latin1'` for a one-to-one mapping from
+bytes to code points, including bytes `0x80` through `0x9f`.
+
+Only explicitly provided WASI function imports are accepted; inherited
+JavaScript names and non-function imports are refused before instantiation.
+`fd_write` and `random_get` reject invalid memory ranges with WASI `FAULT`.
+Random requests larger than 65,536 bytes are filled in bounded chunks.
+These corrections are in development; existing published packages retain
+their bundled hosts until a new general package is qualified and released.
 
 ### Buffered standard input
 

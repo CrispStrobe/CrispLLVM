@@ -298,5 +298,6 @@ assert.equal(r.ok, false, 'retries can be disabled');
   assert.equal(words[0], 0x0201);
   assert.equal(words[9], 0x1413);
 }
+await import('./wasi-host.mjs');
 await import('./release.mjs');
 console.log('unit: ok');

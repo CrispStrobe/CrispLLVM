@@ -28,6 +28,29 @@ and identify BASIC line 6. A missing parenthesis must stop the exporter
 at `input.bas:7:13`. CI saves `crispbasic-input.json` alongside the pack in
 `llvm-01-qualification`. Historical release reports retain their input skip.
 
+For a release advertising `stdin: { mode: 'buffered', maxBytes: 1048576 }`,
+the [release workflow](../../.github/workflows/consumer-evidence.yml) also
+runs this probe on the downloaded release and attaches `crispbasic-input.json`.
+The three historical reports alone cannot complete its evidence. The workflow
+hash-verifies `manifest.json` before deciding which reports are mandatory;
+unsupported advertised input modes fail verification.
+
+The [receipt verifier](input-evidence.mjs) binds the four transcripts, input
+hashes, original/edited BASIC and emitted C hashes, artifact relationships and
+located diagnostic to the pinned exporter and verified compiler manifest.
+It checks the package version, adapter and compiler source revision. Produced
+Wasm sizes and digests can change with a newly qualified compiler, but the
+source edit must produce a distinct artifact and each run must name the
+correct one. A stale report, false EOF success or truncated output is rejected.
+
+The fixture in `fixtures/crispbasic-input.json` is the actual report from
+[PR #27's qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48982226125).
+Run the compiler-free receipt and incomplete-upload checks with
+
+```sh
+node --test tests/consumers/input-evidence.test.mjs tests/consumers/check-evidence.test.mjs
+```
+
 ## Install v0.5.0 from the live mirror
 
 This browser test downloads the entire five-target pack, about
@@ -227,7 +250,11 @@ mkdir -p evidence
 node tests/consumers/crisplib-cases.mjs consumers/CrispLib pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplib.json
 node tests/consumers/crisplogo-cases.mjs consumers/CrispLogo ./logoc pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crisplogo.json
 node tests/consumers/crispbasic-cases.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic.json
-node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
+node tests/consumers/check-evidence.mjs --required dl/manifest.json "$PACK_SHA256" "$PACK_VERSION" > required.txt
+if grep -Fxq crispbasic-input required.txt; then
+  node tests/consumers/crispbasic-input.mjs consumers/crispbasic pkg --manifest-sha256 "$PACK_SHA256" --report evidence/crispbasic-input.json
+fi
+node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION" dl/manifest.json
 ```
 
 - **CrispLib** requires 47 successful programs with the reviewed file names,
@@ -243,10 +270,14 @@ node tests/consumers/check-evidence.mjs evidence "$PACK_SHA256" "$PACK_VERSION"
 After a successful Pages deployment, the workflow follows the tag, commit and
 main run in [the release request](../../.github/release.json). A manual run
 can also select a pinned version. Existing reports must pass the same cohort
-checks. A complete set skips the probes. A partial set triggers a fresh
-read-only run and a check of the combined reports. The separate attachment
-job uploads only missing files. The individual consumer projects own final
-admission of the compiler route.
+checks. A complete set skips the probes only after every manifest-required
+report passes. A partial set triggers a fresh read-only run and a check of
+the combined reports. The separate attachment job verifies the transferred
+manifest and reports again and checks any concurrently uploaded reports before
+adding missing files. It does not replace existing release assets. Older
+versions keep their three-report contract. New package versions require the
+verified manifest even when checking saved receipts locally. The individual
+consumer projects own final admission of the compiler route.
 
 ## Strict C89 and shared vectors
 
