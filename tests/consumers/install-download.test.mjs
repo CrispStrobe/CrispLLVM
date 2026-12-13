@@ -68,6 +68,66 @@ async function intact(f, pin) {
   assert.equal(inspected.record.manifestSha256, pin);
   assert.deepEqual([...f.stores.keys()], [name]);
 }
+
+function timingObserver(t, { unsupported = false } = {}) {
+  const previous = globalThis.PerformanceObserver;
+  let callback, disconnected = 0;
+  const pending = [];
+  globalThis.PerformanceObserver = class {
+    constructor(fn) { callback = fn; }
+    observe(options) {
+      assert.deepEqual(options, { type: 'resource' });
+      if (unsupported) throw new Error('resource timing is unsupported');
+    }
+    takeRecords() { return pending.splice(0); }
+    disconnect() { disconnected++; }
+  };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.PerformanceObserver;
+    else globalThis.PerformanceObserver = previous;
+  });
+  return {
+    deliver: entries => callback({ getEntries: () => entries }),
+    queue: entries => pending.push(...entries),
+    get disconnected() { return disconnected; },
+  };
+}
+
+test('transfer totals include retry attempts once and retain unique file counts', async t => {
+  const f = fixture(t), timing = timingObserver(t);
+  f.select(original, (path, count) => {
+    const failed = path === 'clang.wasm' && count === 1;
+    const [startTime, transferSize, encodedBodySize] = path === 'manifest.json' ? [1, 300, 200]
+      : path === 'bits/socket.h' ? [300, 100, 0] : failed ? [10, 37, 11] : [200, 107, 7];
+    const entry = { name: base + path, startTime, duration: 1, transferSize, encodedBodySize };
+    // The final member appears only in the pending queue. Earlier entries
+    // appear again as separate objects so deduplication cannot rely on identity.
+    if (path !== 'bits/socket.h') timing.deliver([entry]);
+    timing.queue([{ ...entry }]);
+    if (failed) return new Response('unavailable', { status: 503 });
+  });
+  const installed = f.install();
+  timing.deliver([{ name: 'https://unrelated.example/file', startTime: 0, duration: 1,
+    transferSize: 999, encodedBodySize: 999 }]);
+  const result = await installed;
+  assert.equal(result.downloadRetries, 1);
+  assert.deepEqual(result.transfer, { expectedFiles: 3, reportedFiles: 3,
+    transferSize: 544, encodedBodySize: 218 });
+  assert.equal(timing.disconnected, 1);
+  await intact(f, original.pin);
+});
+
+for (const unsupported of [false, true]) {
+  test(`transfer sizes remain unknown when resource timing is ${unsupported ? 'unsupported' : 'empty'}`, async t => {
+    const f = fixture(t), timing = timingObserver(t, { unsupported });
+    const result = await f.install();
+    assert.deepEqual(result.transfer, { expectedFiles: 3, reportedFiles: 0,
+      transferSize: null, encodedBodySize: null });
+    assert.equal(timing.disconnected, 1);
+    await intact(f, original.pin);
+  });
+}
+
 test('retry rejected fetch, failed body and 503; verify zero-length member and progress', async t => {
   const f = fixture(t);
   f.select(original, (path, count) => {

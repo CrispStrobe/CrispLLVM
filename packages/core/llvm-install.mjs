@@ -334,23 +334,35 @@ export async function installPackage(sourceUrl, { cacheName: requestedName, mani
 // or Timing-Allow-Origin). An observer, not the global buffer, which holds only
 // 250 entries by default. Null fields mean the engine reported nothing.
 function observeTransfer(base) {
+  const files = new Set();
   const seen = new Map();
-  const take = (list) => { for (const e of list) if (e.name.startsWith(base)) seen.set(e.name, e); };
+  const take = (list) => {
+    for (const e of list) {
+      if (!e.name.startsWith(base)) continue;
+      files.add(e.name);
+      // Retries have the same URL but distinct request timings. A repeated
+      // entry from the callback/final drain must still contribute only once.
+      seen.set(JSON.stringify([e.name, e.startTime, e.duration]), e);
+    }
+  };
   let observer = null;
   try {
     observer = new PerformanceObserver((l) => take(l.getEntries()));
     observer.observe({ type: 'resource' });
-  } catch { /* not supported: report nulls */ }
+  } catch {
+    observer?.disconnect();
+    observer = null; // not supported: report nulls
+  }
   return {
     stop() {
-      if (!observer) return { reportedFiles: seen.size, transferSize: null, encodedBodySize: null };
+      if (!observer) return { reportedFiles: files.size, transferSize: null, encodedBodySize: null };
       take(observer.takeRecords());
       observer.disconnect();
       observer = null;
       let transferSize = 0;
       let encodedBodySize = 0;
       for (const e of seen.values()) { transferSize += e.transferSize || 0; encodedBodySize += e.encodedBodySize || 0; }
-      return { reportedFiles: seen.size, transferSize: seen.size ? transferSize : null, encodedBodySize: seen.size ? encodedBodySize : null };
+      return { reportedFiles: files.size, transferSize: seen.size ? transferSize : null, encodedBodySize: seen.size ? encodedBodySize : null };
     },
   };
 }

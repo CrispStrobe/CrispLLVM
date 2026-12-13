@@ -76,6 +76,12 @@ separates source qualification from package publication. Qualify and publish
 new packages to deliver these fixes to installed consumers. Published package
 bytes and pins remain unchanged.
 
+The unreleased [retry-transfer correction](HISTORY.md#2026-12-13--development-retry-transfer-measurement-correction)
+also includes every observed download attempt in byte totals while retaining
+the unique-file count. Its focused controls cover timing-entry deduplication,
+pending entries and unavailable measurements; it requires package qualification
+and publication with the reliability fixes above.
+
 ## Task status
 
 | Task | Status | Notes |
