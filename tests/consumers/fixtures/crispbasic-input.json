@@ -1,0 +1,70 @@
+{
+  "package": "0.0.0-ci.59491caa2751",
+  "manifestSha256": "bc4d7749b3b4c5e09ab2856c192eddfa8769f0a49c79a62a0193cdfb7528f0c0",
+  "adapter": "0.8.0",
+  "sourceRevision": "59491caa2751037f8862f13b698c98f443922cea",
+  "crispBasic": "ea1bcb14638a647c337194be4b7d02694b21e1df",
+  "target": "wasm32-wasi-console",
+  "numericProfile": "binary64",
+  "case": "INPUT numbers with a lowercase e, before, during and after ON",
+  "original": {
+    "sourceSha256": "106019af5e3f5fdc84e84df560da048c6070fa29419517abfb78e819a12923a9",
+    "cSha256": "d75bc9774c19702b8b70e33b17c5196b3907e5d21e1afe1de5496863b89bcdf5",
+    "sha256": "59cebdb05b1dd68793f7e79267a6e0656e966e9500c2e97c1dcd99a0d76342e9",
+    "bytes": 46544
+  },
+  "edited": {
+    "sourceSha256": "f6bea8764e0dadb49099b183f750658ec0bf1a55eb022a3faf4255faed5b2cc8",
+    "cSha256": "f07d22600266d70b4a951a01329a7230b3318c965fe1a49d76084eb43f4a09b3",
+    "sha256": "09f6d3e25cb96bfdf5f61b07317c207f94e630de38279cdd3c6e3bc3ba4c7e03",
+    "bytes": 46804
+  },
+  "runs": [
+    {
+      "label": "BBCSDL transcript",
+      "sha256": "59cebdb05b1dd68793f7e79267a6e0656e966e9500c2e97c1dcd99a0d76342e9",
+      "stdinSha256": "44bc3bc4f00ceb8bdcd11d4440e1f6850636f1c939318ce29b64adac013d94d0",
+      "stdout": "? \r\n         1 2.5 4e2\r\n? \r\n      1000 0.25 4e2\r\n? \r\n       600\r\n? \r\n         7 8\r\n",
+      "stderr": "",
+      "exitCode": 0,
+      "truncated": false
+    },
+    {
+      "label": "changed input",
+      "sha256": "59cebdb05b1dd68793f7e79267a6e0656e966e9500c2e97c1dcd99a0d76342e9",
+      "stdinSha256": "299afe84623facabcacd6b676ebb7467a0b3fd51450cfea005402a82ebb25fdb",
+      "stdout": "? \r\n         1 2.5 4e2\r\n? \r\n      1000 0.25 4e2\r\n? \r\n       800\r\n? \r\n         7 8\r\n",
+      "stderr": "",
+      "exitCode": 0,
+      "truncated": false
+    },
+    {
+      "label": "early EOF",
+      "sha256": "59cebdb05b1dd68793f7e79267a6e0656e966e9500c2e97c1dcd99a0d76342e9",
+      "stdinSha256": "c40948f3675316743aad7f44d25a6dc8d811f9ef653a34eeb0ea16cc2ab28e18",
+      "stdout": "? \r\n         1 2.5 4e2\r\n? \r\n      1000 0.25 4e2\r\n? ",
+      "stderr": "BASIC line 6: end of input\n",
+      "exitCode": 1,
+      "truncated": false
+    },
+    {
+      "label": "changed source",
+      "sha256": "09f6d3e25cb96bfdf5f61b07317c207f94e630de38279cdd3c6e3bc3ba4c7e03",
+      "stdinSha256": "44bc3bc4f00ceb8bdcd11d4440e1f6850636f1c939318ce29b64adac013d94d0",
+      "stdout": "? \r\n         1 2.5 4e2\r\n? \r\n      1000 0.25 4e2\r\n? \r\n       601\r\n? \r\n         7 8\r\n",
+      "stderr": "",
+      "exitCode": 0,
+      "truncated": false
+    }
+  ],
+  "diagnostic": {
+    "severity": "error",
+    "code": "syntax",
+    "message": "expected ), found \n",
+    "filename": "input.bas",
+    "line": 7,
+    "column": 13,
+    "basicLine": 7
+  },
+  "pass": true
+}

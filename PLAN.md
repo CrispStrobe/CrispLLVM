@@ -94,8 +94,18 @@ both streams, validates write/random memory ranges, chunks large random
 requests and refuses inherited or non-function imports. The
 [console contract](docs/WORKER-API.md#console-output-limits) and
 [36 real-Wasm regressions](tests/wasi-host.mjs) cover these corrections in
-the source host and generated general adapter. Hosted package qualification
-and release are pending; the standalone ESP32 adapter is unchanged.
+the source host and generated general adapter. [Hosted package qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034970856)
+passed in Node/native and all three browser engines. General release
+publication remains pending; the standalone ESP32 adapter is unchanged.
+
+The [release evidence workflow](.github/workflows/consumer-evidence.yml) now
+uses the verified manifest to require `crispbasic-input.json` alongside the
+three historical consumer reports. It validates the four recorded input
+journeys, exporter diagnostic and package/source identities before completion
+or attachment, including resumed uploads. Local validation replayed the actual
+INPUT package and all three historical release cohorts. [Hosted integration](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812886)
+and the [published-consumer replay](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49034812850)
+passed. The next general release remains a separate acceptance step.
 
 ## WASI libc++ profile in v0.4.0
 

@@ -6,10 +6,14 @@ on:
     paths:
       - 'tests/consumers/crisplib-*'
       - 'tests/consumers/check-evidence*.mjs'
+      - 'tests/consumers/input-evidence*.mjs'
+      - 'tests/consumers/fixtures/**'
+      - 'tests/consumers/crispbasic-input.mjs'
       - 'tests/consumers/pack.mjs'
       - 'tests/consumers/releases.mjs'
       - 'tests/consumers/verify-release.mjs'
       - '.github/workflows/consumer-replay.yml'
+      - '.github/workflows/consumer-evidence.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +39,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.12.0
+      - name: Check capability-dependent evidence and incomplete uploads
+        run: node --test tests/consumers/check-evidence.test.mjs tests/consumers/input-evidence.test.mjs
       - name: Verify the published reports and download the compiler
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,8 +50,8 @@ jobs:
           for version in 0.3.0 0.4.0 "$REPLAY_VERSION"; do
             pin=$(node tests/consumers/verify-release.mjs --select "$version" | sed -n 's/^PACK_SHA256=//p')
             gh release download "v$version" -R CrispStrobe/CrispLLVM -D "dl/$version" \
-              -p crisplib.json -p crisplogo.json -p crispbasic.json
-            node tests/consumers/check-evidence.mjs "dl/$version" "$pin" "$version"
+              -p crisplib.json -p crisplogo.json -p crispbasic.json -p manifest.json
+            node tests/consumers/check-evidence.mjs "dl/$version" "$pin" "$version" "dl/$version/manifest.json"
           done
           node tests/consumers/check-evidence.test.mjs dl/*/
           archive="crispllvm-wasm-minimal-$REPLAY_VERSION.tar.gz"
