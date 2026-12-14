@@ -1,5 +1,9 @@
 # LLVM-09 · Eater W65C02 freestanding C
 
+## Planned additional NES profiles (not in MOS 0.1.0)
+
+[NES-01/07 in PLAN](../../PLAN.md#nes-and-amiga-native-compilation--14-december-2026) and the [cross-project roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/NES-AMIGA-ROADMAP.md) extend the existing released compiler and installer with a distinct Ricoh 2A03/NROM runtime, linker and iNES artifact, not this Eater memory map. Audit SDK inputs, native/browser bytes, opcode/decimal/stack/zero-page/ROM budgets, actual emulator execution and relocated debug metadata before adding a target or claiming support. Later mapper/PAL profiles require independent gates. This file's existing Eater contract and release evidence are unchanged.
+
 The optional `crispllvm-mos-eater` browser pack compiles C to a 32 KiB ROM
 for the Eater W65C02 machine. It shares a machine contract and comparison
 fixture with the Linux x86-64 reference. The released five-target CrispLLVM pack,
