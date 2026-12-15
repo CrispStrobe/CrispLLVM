@@ -1,0 +1,137 @@
+{
+  "schema": "crispllvm-mos-nes-reference/1",
+  "target": "mos-nes-nrom-2a03",
+  "proposedRoadmapProfile": "nes-nrom",
+  "compiler": {
+    "repository": "https://github.com/llvm-mos/llvm-mos",
+    "commit": "a40207a371b60ff787ece46817d9c0f62eada719",
+    "tree": "4cb82ffa36f8ec0535fcaacb17c05ed9343d1442",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "notice": "llvm/LICENSE.TXT"
+  },
+  "oracle": {
+    "url": "https://github.com/llvm-mos/llvm-mos-sdk/releases/download/v23.4.0/llvm-mos-linux.tar.xz",
+    "bytes": 115572452,
+    "sha256": "0b1dbc8a2b15db88a1a400a687ea24cf1a38548c5ba9fdd61a473e4580ba00c1",
+    "use": "Native reference harness only. Use the compiler, resource headers, llvm-ar, llvm-nm and linker. No prebuilt SDK runtime."
+  },
+  "contract": {
+    "cpu": "mos6502",
+    "hardwareCpu": "Ricoh 2A03 (NMOS 6502 without functional BCD decimal mode)",
+    "forbidW65C02": true,
+    "forbidIllegal6502X": true,
+    "forbidDecimalSed": true,
+    "format": "ines2",
+    "mapper": 0,
+    "submapper": 0,
+    "timing": "ntsc",
+    "prgRomKiB": [16, 32],
+    "chrRomKiB": [8],
+    "prgRamKiB": 0,
+    "chrRamKiB": 0,
+    "memoryMap": {
+      "imagRegs": { "start": 0, "length": 32 },
+      "zeroPage": { "start": 32, "length": 224 },
+      "hardwareStack": { "start": 256, "length": 256 },
+      "ram": { "start": 512, "length": 1536, "softStackTop": 2048, "stackGuardBytes": 256 },
+      "vectors": { "nmi": 65530, "reset": 65532, "irq": 65534 }
+    }
+  },
+  "sdk": {
+    "repository": "https://github.com/llvm-mos/llvm-mos-sdk",
+    "tag": "v23.4.0",
+    "commit": "327de902ffc49f8455ca5447b7682bc77be5de05",
+    "tree": "a3e99c30db07a12853ee267308149919d591acf0",
+    "notice": "LICENSE",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "thirdPartyNotices": [
+      {
+        "files": ["nes/nes.h", "nes/nes.inc"],
+        "license": "Zlib AND Apache-2.0 WITH LLVM-exception",
+        "origin": "Originally from cc65 (C) 2002-2003 Groepaz/Hitmen; modified by LLVM-MOS Project."
+      }
+    ],
+    "excluded": [
+      "eater/*",
+      "nes/neslib/*",
+      "nes/nesdoug/*",
+      "nes/famitone2/*",
+      "nes/putchar.c",
+      "nes-mmc1/*",
+      "nes-mmc3/*",
+      "nes-unrom/*",
+      "nes-unrom-512/*",
+      "nes-cnrom/*",
+      "nes-gtrom/*",
+      "nes-action53/*"
+    ],
+    "startup": [
+      { "source": "common/crt0/crt0.S", "stage": "crt0.S" },
+      { "source": "common/crt0/init-stack.S", "stage": "init-stack.S" },
+      { "source": "common/crt0/init-array.c", "stage": "init-array.c" },
+      { "source": "common/crt0/fini-array.c", "stage": "fini-array.c" },
+      { "source": "common/crt0/copy-data.c", "stage": "copy-data.c" },
+      { "source": "common/crt0/copy-zp-data.c", "stage": "copy-zp-data.c" },
+      { "source": "common/crt0/zero-bss.c", "stage": "zero-bss.c" },
+      { "source": "common/crt0/zero-zp-bss.c", "stage": "zero-zp-bss.c" },
+      { "source": "common/crt0/exit/exit-custom.S", "stage": "exit-custom.S" },
+      { "source": "common/crt0/exit/exit-loop.c", "stage": "exit-loop.c" },
+      { "source": "common/crt0/exit/exit.c", "stage": "exit.c" },
+      { "source": "nes/crt0.c", "stage": "nes-crt0.c" },
+      { "source": "nes/ines.s", "stage": "nes-ines.s" },
+      { "source": "nes/rompoke/rompoke.s", "stage": "rompoke.s" },
+      { "source": "nes-nrom/ines.s", "stage": "nrom-ines.s" }
+    ],
+    "library": [
+      "common/c/mem.c",
+      "common/crt/const.S",
+      "common/crt/call-indir.S",
+      "common/crt/divmod.cc",
+      "common/crt/mul.cc",
+      "common/crt/shift.cc"
+    ],
+    "include": [
+      "common/include/string.h",
+      "common/include/stdlib.h",
+      "common/asminc/imag.inc",
+      "common/crt/divmod.h",
+      "nes/nes.h",
+      "nes/ines.h",
+      "nes/nes.inc"
+    ],
+    "linker": [
+      "nes-nrom/link.ld",
+      "nes-nrom/common.ld",
+      "nes/nes.ld",
+      "nes/c-in-ram.ld",
+      "nes/prg-ram-fixed.ld",
+      "nes/prg-rom-fixed.ld",
+      "nes/dpcm.ld",
+      "nes/ines-header.ld",
+      "nes/rompoke/rompoke-table.ld",
+      "common/ldscripts/imag-regs.ld",
+      "common/ldscripts/c.ld",
+      "common/ldscripts/text.ld",
+      "common/ldscripts/text-sections.ld",
+      "common/ldscripts/rodata.ld",
+      "common/ldscripts/rodata-sections.ld",
+      "common/ldscripts/data.ld",
+      "common/ldscripts/data-symbols.ld",
+      "common/ldscripts/data-sections.ld",
+      "common/ldscripts/bss.ld",
+      "common/ldscripts/bss-symbols.ld",
+      "common/ldscripts/bss-sections.ld",
+      "common/ldscripts/noinit.ld",
+      "common/ldscripts/noinit-sections.ld",
+      "common/ldscripts/zp.ld",
+      "common/ldscripts/zp-bss.ld",
+      "common/ldscripts/zp-bss-symbols.ld",
+      "common/ldscripts/zp-bss-sections.ld",
+      "common/ldscripts/zp-data.ld",
+      "common/ldscripts/zp-data-symbols.ld",
+      "common/ldscripts/zp-data-sections.ld",
+      "common/ldscripts/zp-noinit.ld",
+      "common/ldscripts/zp-noinit-sections.ld"
+    ]
+  }
+}
