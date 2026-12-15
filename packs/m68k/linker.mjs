@@ -166,7 +166,7 @@ function classifyOutputGroup(sec) {
 
 export function linkM68kObjects(
   objectList,
-  { loadAddress = 0x00001000, entrySymbol = '_start', maxBytes = 512 * 1024 } = {},
+  { loadAddress = 0x00001000, entrySymbol = '_start', maxBytes = 512 * 1024, libraryObjects = [] } = {},
 ) {
   if (!Array.isArray(objectList) || objectList.length === 0) {
     throw new Error('expected at least one M68k ELF object');
@@ -175,11 +175,49 @@ export function linkM68kObjects(
     throw new Error(`loadAddress 0x${loadAddress.toString(16)} must be a non-negative even address`);
   }
 
-  const units = objectList.map((entry, idx) => {
+  const parseEntry = (entry, fallbackName) => {
     const bytes = entry instanceof Uint8Array ? entry : entry.bytes;
-    const name = entry instanceof Uint8Array ? `unit-${idx}.o` : (entry.name || `unit-${idx}.o`);
+    const name = entry instanceof Uint8Array ? fallbackName : (entry.name || fallbackName);
     return parseM68kObject(bytes, name);
-  });
+  };
+
+  const units = objectList.map((entry, idx) => parseEntry(entry, `unit-${idx}.o`));
+
+  // Lazily pull in only library/builtin objects that resolve currently undefined
+  // symbols (iterated to fixed point for transitive builtin dependencies).
+  if (Array.isArray(libraryObjects) && libraryObjects.length > 0) {
+    const libPool = libraryObjects.map((entry, idx) => ({
+      used: false,
+      unit: parseEntry(entry, `lib-${idx}.o`),
+    }));
+    const defined = new Set();
+    const needed = new Set([entrySymbol]);
+    const scanUnit = (u) => {
+      for (const s of u.symbols) {
+        if (!s.name || s.bind === STB_LOCAL) continue;
+        if (s.shndx === SHN_UNDEF) needed.add(s.name);
+        else defined.add(s.name);
+      }
+    };
+    for (const u of units) scanUnit(u);
+
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const item of libPool) {
+        if (item.used) continue;
+        const providesNeeded = item.unit.symbols.some(
+          (s) => s.name && s.bind !== STB_LOCAL && s.shndx !== SHN_UNDEF && needed.has(s.name) && !defined.has(s.name),
+        );
+        if (providesNeeded) {
+          item.used = true;
+          units.push(item.unit);
+          scanUnit(item.unit);
+          progress = true;
+        }
+      }
+    }
+  }
 
   // 1. Assign addresses to .text, .rodata, .data, .bss (even-aligned for base 68000).
   const groups = { text: [], rodata: [], data: [], bss: [] };

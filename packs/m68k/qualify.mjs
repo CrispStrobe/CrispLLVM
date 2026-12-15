@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compileM68k, modes, target } from './compiler.mjs';
@@ -25,8 +25,16 @@ const baseSources = {
   'calc.h': readFixture('calc.h'),
 };
 
+const runtimeFiles = { [`${target}/crt0.o`]: crt0 };
+const builtinsDir = join(nativeDir, 'runtime', target, 'builtins');
+if (existsSync(builtinsDir)) {
+  for (const name of readdirSync(builtinsDir).filter((f) => f.endsWith('.o')).sort()) {
+    runtimeFiles[`${target}/builtins/${name}`] = readFileSync(join(builtinsDir, name));
+  }
+}
+
 const tc = {
-  runtimeFiles: { [`${target}/crt0.o`]: crt0 },
+  runtimeFiles,
   async run(_tool, args, inputs, outputs) {
     const dir = mkdtempSync(join(tmpdir(), 'm68k-qual-'));
     try {

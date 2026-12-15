@@ -116,10 +116,17 @@ export async function compileM68k(tc, sources, rawOptions = {}) {
     objects.push({ name: src, bytes });
   }
 
+  const builtinPrefix = `${target}/builtins/`;
+  const libraryObjects = Object.keys(tc.runtimeFiles || {})
+    .filter((k) => k.startsWith(builtinPrefix) && k.endsWith('.o'))
+    .sort()
+    .map((k) => ({ name: k.slice(target.length + 1), bytes: tc.runtimeFiles[k] }));
+
   const linked = linkM68kObjects(objects, {
     loadAddress: options.loadAddress,
     maxBytes: options.maxBytes,
     entrySymbol: options.entrySymbol,
+    libraryObjects,
   });
   const isaCheck = validateM68kBaseImage(linked);
 

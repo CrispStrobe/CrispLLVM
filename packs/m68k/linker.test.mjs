@@ -187,3 +187,48 @@ test('AMIGA-06 M68k linker rejects little-endian ELF, unsupported PIC/GOT reloca
   });
   assert.throws(() => linkM68kObjects([unresolved]), /unresolved M68k symbol missing_fn/);
 });
+
+test('AMIGA-06 M68k linker lazily resolves transitive builtins and excludes unused ones', () => {
+  // _start calls __modsi3; __modsi3 calls __divsi3; __unused_helper is never referenced.
+  const mainObj = makeM68kObj({
+    text: new Uint8Array([0x4e, 0xb9, 0x00, 0x00, 0x00, 0x00, 0x4e, 0x75]),
+    symbols: [
+      { name: '_start', value: 0, size: 8, bind: 1, type: 2, shndx: 1 },
+      { name: '__modsi3', value: 0, size: 0, bind: 1, type: 0, shndx: 0 },
+    ],
+    textRelas: [{ offset: 2, sym: 2, type: R_68K_32, addend: 0 }],
+  });
+  const modObj = makeM68kObj({
+    text: new Uint8Array([0x4e, 0xb9, 0x00, 0x00, 0x00, 0x00, 0x4e, 0x75]),
+    symbols: [
+      { name: '__modsi3', value: 0, size: 8, bind: 1, type: 2, shndx: 1 },
+      { name: '__divsi3', value: 0, size: 0, bind: 1, type: 0, shndx: 0 },
+    ],
+    textRelas: [{ offset: 2, sym: 2, type: R_68K_32, addend: 0 }],
+  });
+  const divObj = makeM68kObj({
+    text: new Uint8Array([0x70, 0x01, 0x4e, 0x75]),
+    symbols: [{ name: '__divsi3', value: 0, size: 4, bind: 1, type: 2, shndx: 1 }],
+  });
+  const unusedObj = makeM68kObj({
+    text: new Uint8Array(64),
+    symbols: [{ name: '__unused_helper', value: 0, size: 64, bind: 1, type: 2, shndx: 1 }],
+  });
+
+  const out = linkM68kObjects(
+    [{ name: 'main.o', bytes: mainObj }],
+    {
+      loadAddress: 0x2000,
+      libraryObjects: [
+        { name: 'builtins/unused.o', bytes: unusedObj },
+        { name: 'builtins/divsi3.o', bytes: divObj },
+        { name: 'builtins/modsi3.o', bytes: modObj },
+      ],
+    },
+  );
+  const symNames = new Set(out.symbols.map((s) => s.name));
+  assert.ok(symNames.has('__modsi3'));
+  assert.ok(symNames.has('__divsi3'));
+  assert.ok(!symNames.has('__unused_helper'), 'unused builtin must not be linked');
+  assert.equal(out.layout.textSize, 8 + 8 + 4);
+});
