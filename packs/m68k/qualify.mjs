@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+// AMIGA-06 native qualification harness.
+// Requires a native LLVM 23.1.7 M68k build directory (from packs/m68k/build-native.sh):
+//   node packs/m68k/qualify.mjs <nativeOutDir>
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { compileM68k, modes, target } from './compiler.mjs';
+import { buildM68kDebugMap } from './debug.mjs';
+
+const nativeDir = resolve(process.argv[2] || '.cache/m68k-native');
+const clang = join(nativeDir, 'bin/clang');
+const crt0 = readFileSync(join(nativeDir, 'runtime', target, 'crt0.o'));
+const reportPath = resolve('.cache/m68k-reference.json');
+mkdirSync('.cache', { recursive: true });
+rmSync(reportPath, { force: true });
+
+const readFixture = (name) => readFileSync(new URL('./fixture/' + name, import.meta.url), 'utf8');
+const baseSources = {
+  'main.c': readFixture('main.c'),
+  'calc.c': readFixture('calc.c'),
+  'calc.h': readFixture('calc.h'),
+};
+
+const tc = {
+  runtimeFiles: { [`${target}/crt0.o`]: crt0 },
+  async run(_tool, args, inputs, outputs) {
+    const dir = mkdtempSync(join(tmpdir(), 'm68k-qual-'));
+    try {
+      for (const [k, v] of Object.entries(inputs)) writeFileSync(join(dir, k), v);
+      const t0 = performance.now();
+      execFileSync(clang, args, { cwd: dir, encoding: 'utf8', timeout: 60_000 });
+      const files = Object.fromEntries(outputs.map((o) => [o, readFileSync(join(dir, o))]));
+      return { exitCode: 0, aborted: false, stderr: '', runMs: performance.now() - t0, memoryBytes: 0, files };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+};
+
+const version = execFileSync(clang, ['--version'], { encoding: 'utf8' }).split('\n')[0];
+const cases = [];
+
+for (const { opt } of modes) {
+  for (const loadAddress of [0x00001000, 0x00020000]) {
+    for (const [factor, expected] of [[7, 42], [8, 48]]) {
+      const sources = { ...baseSources, 'calc.h': baseSources['calc.h'].replace('FACTOR 7', 'FACTOR ' + factor) };
+      const out = await compileM68k(tc, sources, { opt, loadAddress });
+      const imageSha256 = createHash('sha256').update(out.image).digest('hex');
+      const debugMap = buildM68kDebugMap(out, { imageSha256 });
+
+      // Verify big-endian seeded_data = 0x11223344 in .data.
+      const seededSym = debugMap.symbols.find((s) => s.name === 'seeded_data');
+      assert.ok(seededSym && seededSym.space === 'data', 'missing seeded_data in .data');
+      const dv = new DataView(out.image.buffer, out.image.byteOffset);
+      assert.equal(dv.getUint32(seededSym.imageOffset, false), 0x11223344, 'big-endian .data mismatch');
+
+      const entry = {
+        opt, loadAddress, factor, expected,
+        entry: out.entry,
+        imageBytes: out.image.length,
+        imageSha256,
+        layout: out.layout,
+        relocations: out.relocationsApplied.length,
+        checkedEntries: out.isaCheck.checkedEntries,
+      };
+      console.log(JSON.stringify(entry));
+      cases.push(entry);
+    }
+  }
+}
+
+// Verify RAM budget overflow refusal.
+await assert.rejects(
+  compileM68k(tc, baseSources, { opt: '-Os', loadAddress: 0x1000, maxBytes: 64 }),
+  /exceeds budget/,
+);
+
+const report = {
+  schema: 'crispllvm-m68k-native/1',
+  target,
+  compiler: version,
+  cases,
+  musashiExecutionPending: true,
+  vAmigaExecutionPending: true,
+  pass: true,
+};
+writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
