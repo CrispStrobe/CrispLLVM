@@ -3,7 +3,7 @@
 // (68881/68882 FPU), Line-A, and 68010/68020+ opcodes at function entry words
 // (avoiding false positives on multi-word immediate operands).
 
-const u16be = (b, o) => (b[o] << 8) | b[o + 1];
+const readOpcodeWord = (b, o) => (b[o] << 8) | b[o + 1];
 
 export function classifyM68kOpcodeWord(word) {
   const highNibble = (word >>> 12) & 0xf;
@@ -33,7 +33,7 @@ export function validateM68kBaseImage({ image, entry, layout, symbols }) {
       throw new Error(`base-68000 code symbol ${sym.name} at odd address 0x${sym.address.toString(16)}`);
     }
     const off = sym.address - layout.loadAddress;
-    const word = u16be(image, off);
+    const word = readOpcodeWord(image, off);
     const problem = classifyM68kOpcodeWord(word);
     if (problem) {
       throw new Error(`${problem} (0x${word.toString(16).padStart(4, '0')}) at ${sym.name} (0x${sym.address.toString(16)})`);

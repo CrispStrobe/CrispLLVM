@@ -1,0 +1,146 @@
+// AMIGA-06 offline browser qualification harness.
+// Run after packs/m68k/qualify.mjs with m68k-wasm tools and .cache/m68k-runtime
+// staged. Installs into IndexedDB, goes offline, reloads, compiles every mode,
+// 42->48 edit and load address, and compares SHA-256 against the native oracle.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, firefox, webkit } from 'playwright';
+import { modes } from './compiler.mjs';
+import { digest, stageCandidate, verifyCandidate } from './package.mjs';
+
+const read = (p) => readFileSync(p, 'utf8');
+const engine = process.argv[2] || 'chromium';
+const engines = { chromium, firefox, webkit };
+assert.ok(Object.hasOwn(engines, engine), 'expected chromium, firefox or webkit');
+const reportPath = engine === 'chromium'
+  ? '.cache/m68k-browser.json'
+  : '.cache/m68k-browser-' + engine + '.json';
+rmSync(reportPath, { force: true });
+
+const pending = '.cache/m68k-staging';
+const candidate = '.cache/m68k-candidate';
+for (const dir of [pending, candidate]) rmSync(dir, { recursive: true, force: true });
+
+const native = JSON.parse(read('.cache/m68k-reference.json'));
+assert.equal(native.pass, true);
+assert.equal(native.cases.length, 12);
+
+const { sums, sumsText, pin } = stageCandidate(pending);
+const sources = Object.fromEntries(
+  ['main.c', 'calc.c', 'calc.h'].map((p) => [p, read('packs/m68k/fixture/' + p)]),
+);
+
+const shell = ['/', ...[...sums.keys()].filter((p) => p.startsWith('client/')).map((p) => '/' + p)];
+const serviceWorker = `
+  const shell = ${JSON.stringify(shell)};
+  self.oninstall = e => e.waitUntil(caches.open('m68k-shell').then(cache => cache.addAll(shell)));
+  self.onactivate = e => e.waitUntil(self.clients.claim());
+  self.onfetch = e => {
+    const url = new URL(e.request.url);
+    if (url.origin === location.origin && shell.includes(url.pathname)) {
+      e.respondWith(caches.open('m68k-shell').then(cache => cache.match(e.request)));
+    }
+  };
+`;
+
+let serving = true;
+let unexpected = 0;
+const server = createServer(({ url }, res) => {
+  const path = url.slice(1);
+  const serve = (type, bytes) => res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(bytes);
+  if (path === 'shell.js') return serve('text/javascript', serviceWorker);
+  if (!path) return serve('text/html', '<!doctype html><title>Offline M68k gate</title>');
+  if (sums.has(path) && path.startsWith('client/')) {
+    return serve('text/javascript', readFileSync(join(pending, path)));
+  }
+  if (path.startsWith('pack/')) {
+    if (!serving) unexpected++;
+    else if (sums.has(path)) return serve('application/octet-stream', readFileSync(join(pending, path)));
+  }
+  res.writeHead(404).end();
+});
+
+const browser = await engines[engine].launch({ executablePath: process.env[engine.toUpperCase() + '_PATH'] });
+try {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('http://127.0.0.1:' + server.address().port + '/');
+
+  const record = await page.evaluate(async () => {
+    const { installM68k } = await import('/client/packs/m68k/client.mjs');
+    return installM68k(new URL('/pack/', location.href));
+  });
+  assert.equal(record.manifestSha256, pin);
+
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/shell.js');
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    }
+  });
+
+  serving = false;
+  await context.setOffline(true);
+  await page.reload();
+
+  const results = await page.evaluate(async ({ modes, sources }) => {
+    if (navigator.onLine) throw new Error('expected offline execution');
+    const { createM68kCompiler, inspectM68k } = await import('/client/packs/m68k/client.mjs');
+    if (!(await inspectM68k()).complete) throw new Error('offline M68k installation is incomplete');
+    const compiler = await createM68kCompiler();
+    const out = [];
+    const edited = (factor) => ({ ...sources, 'calc.h': sources['calc.h'].replace('FACTOR 7', 'FACTOR ' + factor) });
+    try {
+      for (const { opt } of modes) {
+        for (const loadAddress of [0x00001000, 0x00020000]) {
+          for (const factor of [7, 8]) {
+            const res = await compiler.compile(edited(factor), { opt, loadAddress });
+            out.push({
+              opt,
+              loadAddress,
+              factor,
+              entry: res.entry,
+              imageBytes: res.image.byteLength,
+              imageSha256: res.debugMap.imageSha256,
+              stats: res.stats,
+            });
+          }
+        }
+      }
+      return out;
+    } finally {
+      compiler.dispose();
+    }
+  }, { modes, sources });
+
+  assert.equal(unexpected, 0, 'offline browser fetched pack files');
+  assert.equal(results.length, native.cases.length);
+  for (let i = 0; i < native.cases.length; i++) {
+    assert.equal(results[i].imageSha256, native.cases[i].imageSha256, `browser M68k mismatch on case ${i}`);
+    assert.equal(results[i].entry, native.cases[i].entry);
+  }
+
+  verifyCandidate(pending);
+  renameSync(pending, candidate);
+  const report = {
+    schema: 'crispllvm-m68k-browser/1',
+    engine,
+    manifestSha256: pin,
+    inventorySha256: sums.get('inventory.json'),
+    checksumsSha256: digest(sumsText),
+    casesMatched: results.length,
+    unexpectedNetworkRequests: unexpected,
+    musashiExecutionPending: true,
+    vAmigaExecutionPending: true,
+    pass: true,
+  };
+  writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
+  console.log(`M68k browser offline check passed (${engine}): ${results.length}/${native.cases.length} byte-identical`);
+} finally {
+  await browser.close();
+  server.close();
+}

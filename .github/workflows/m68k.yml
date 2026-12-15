@@ -1,0 +1,33 @@
+name: M68k experimental pilot
+
+# Manual dispatch only so experimental M68k builds never starve the main CI queue.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m68k-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - run: node scripts/inputs.mjs fetch .cache/inputs
+      - run: packs/m68k/build-native.sh .cache/inputs /tmp/m68k-native-work .cache/m68k-native
+      - run: node --test packs/m68k/*.test.mjs
+      - run: node packs/m68k/qualify.mjs .cache/m68k-native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-native-reference
+          path: .cache/m68k-reference.json
+          if-no-files-found: error
