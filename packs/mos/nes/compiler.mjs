@@ -3,13 +3,46 @@
 // selecting explicit NES-NROM startup, archives and linker scripts. Never
 // reuses Eater W65C02 objects, Eater UART or STP.
 import { sha256Hex } from '../../../packages/core/llvm-core.mjs';
-import { modes, projectLimits, projectUnits } from '../compiler.mjs';
 import { parseInes, validateRicoh2A03Code } from './image.mjs';
 import { extractNesDebugMap, parseMosElf } from './debug.mjs';
 
 export const target = 'mos-nes-nrom-2a03';
 export const proposedProfile = 'nes-nrom';
-export { modes, projectLimits, projectUnits };
+export const modes = [
+  { opt: '-O0', lto: false }, { opt: '-Os', lto: false }, { opt: '-Os', lto: true },
+];
+export const projectLimits = Object.freeze({
+  maxPath: 192, maxUnits: 16, maxFiles: 64, maxFileBytes: 65536, maxInputBytes: 524288,
+});
+
+// Validate before postMessage clone and again inside the isolated compiler.
+export function projectUnits(sources) {
+  const limits = projectLimits;
+  if (!sources || typeof sources !== 'object' || Array.isArray(sources) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(sources))) {
+    throw new Error('expected a source map');
+  }
+  const names = Object.keys(sources);
+  if (names.length > limits.maxFiles) throw new Error('too many source files');
+  let size = 0;
+  const encoder = new TextEncoder();
+  for (const name of names) {
+    if (name.length > limits.maxPath || !/^(?:[A-Za-z0-9_][A-Za-z0-9_-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.[ch]$/.test(name)) {
+      throw new Error('invalid source path ' + name.slice(0, limits.maxPath));
+    }
+    const source = sources[name];
+    if (typeof source !== 'string' || source.includes('\0')) throw new Error('expected text source ' + name);
+    if (source.length > limits.maxFileBytes) throw new Error('oversized source ' + name);
+    const bytes = encoder.encode(source).length;
+    if (bytes > limits.maxFileBytes) throw new Error('oversized source ' + name);
+    size += bytes;
+    if (size > limits.maxInputBytes) throw new Error('oversized source project');
+  }
+  const units = names.filter((p) => p.endsWith('.c')).sort();
+  if (!units.length || units.length > limits.maxUnits) throw new Error('expected 1 to 16 C source files');
+  if (units.includes('main.c')) units.unshift(...units.splice(units.indexOf('main.c'), 1));
+  return units;
+}
 
 export const flags = [
   '--no-default-config',

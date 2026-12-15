@@ -22,7 +22,7 @@ export function strip(path, exported = []) {
   const out = [];
   for (const line of lines) {
     if (/^import\s/.test(line)) {
-      if (!/^import \{[^}]*\} from '(?:\.\/|\.\.\/\.\.\/packages\/core\/)[a-z-]+\.mjs';$/.test(line)) throw new Error(`${path}: unsupported import: ${line}`);
+      if (!/^import \{[^}]*\} from '(?:\.\/|(?:\.\.\/){2,3}packages\/core\/)[a-z-]+\.mjs';$/.test(line)) throw new Error(`${path}: unsupported import: ${line}`);
       continue;
     }
     if (/^export\s+\{/.test(line) || /^export default/.test(line)) throw new Error(`${path}: unsupported export: ${line}`);
