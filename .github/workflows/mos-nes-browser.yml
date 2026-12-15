@@ -1,0 +1,79 @@
+name: MOS NES browser
+
+on:
+  pull_request:
+    paths:
+      - 'packs/mos/nes/**'
+      - '.github/workflows/mos-nes-browser.yml'
+      - 'packages/core/**'
+      - 'scripts/bundle-adapter.mjs'
+      - 'scripts/inputs.mjs'
+      - 'lock/inputs.json'
+      - 'LICENSE'
+      - 'NOTICE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mos-nes-browser-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - run: npm run lint
+      # Reuse the identical cached LLVM-MOS WebAssembly Clang/LLD binaries built
+      # by mos-browser.yml on main (zero redundant compiler rebuilds).
+      - id: cache-a
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: mos-wasm
+          key: mos-wasm-a-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - id: cache-b
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: repeat
+          key: mos-wasm-b-${{ hashFiles('packs/mos/build-*', 'packs/mos/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - name: Verify both cached MOS toolchains match
+        run: |
+          test "${{ steps.cache-a.outputs.cache-hit }}" = "true"
+          test "${{ steps.cache-b.outputs.cache-hit }}" = "true"
+          diff -qr mos-wasm repeat
+          mkdir -p .cache
+          (cd mos-wasm && sha256sum *.wasm *.mjs revision.txt notices/*) | tee .cache/mos-nes-tools.sha256
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/mos/nes/*.test.mjs
+      - run: node packs/mos/nes/qualify.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node packs/mos/nes/check-browser.mjs chromium
+      - run: node packs/mos/nes/check-browser.mjs firefox
+      - run: node packs/mos/nes/check-browser.mjs webkit
+      - name: Stage verified NES outputs outside the hidden cache
+        run: |
+          mkdir mos-nes-reports
+          cp .cache/mos-nes-reference.json .cache/mos-nes-tools.sha256 .cache/mos-nes-browser.json \
+            .cache/mos-nes-browser-firefox.json .cache/mos-nes-browser-webkit.json mos-nes-reports/
+          (cd .cache/mos-nes-candidate && sha256sum -c SHA256SUMS)
+          mv .cache/mos-nes-candidate mos-nes-development
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-nes-browser-comparison
+          path: mos-nes-reports
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mos-nes-development
+          path: mos-nes-development
+          retention-days: 14
+          if-no-files-found: error

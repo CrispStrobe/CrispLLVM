@@ -1,0 +1,68 @@
+{
+  "schema": "crispllvm-m68k-pilot/1",
+  "target": "m68k-bare-68000",
+  "proposedRoadmapProfile": "amiga-ocs-bare",
+  "compiler": {
+    "source": "lock/inputs.json#sources.llvm-project",
+    "release": "llvmorg-23.1.7",
+    "commit": "6532c21545b74e8dbc62183785d397da73e2442e",
+    "cmakeFlag": "-DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=M68k",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  },
+  "contract": {
+    "triple": "m68k-unknown-elf",
+    "cpu": "M68000",
+    "endian": "big",
+    "pointerBits": 32,
+    "intBits": 32,
+    "minAlignmentBytes": 2,
+    "pic": false,
+    "fpu": false,
+    "forbid68020Plus": true,
+    "forbidLineFFpu": true,
+    "linker": "packs/m68k/linker.mjs",
+    "allowedRelocations": ["R_68K_32", "R_68K_16", "R_68K_8", "R_68K_PC32", "R_68K_PC16", "R_68K_PC8"],
+    "defaultChipRamLimitBytes": 524288
+  },
+  "builtins": {
+    "sourceRoot": "compiler-rt/lib/builtins",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "files": [
+      "mulsi3.c",
+      "divsi3.c",
+      "udivsi3.c",
+      "modsi3.c",
+      "umodsi3.c",
+      "divmodsi4.c",
+      "udivmodsi4.c",
+      "muldi3.c",
+      "divdi3.c",
+      "udivdi3.c",
+      "moddi3.c",
+      "umoddi3.c",
+      "divmoddi4.c",
+      "udivmoddi4.c",
+      "ashldi3.c",
+      "ashrdi3.c",
+      "lshrdi3.c",
+      "cmpdi2.c",
+      "ucmpdi2.c",
+      "mulosi4.c",
+      "mulodi4.c",
+      "clzsi2.c",
+      "ctzsi2.c",
+      "popcountsi2.c",
+      "paritysi2.c",
+      "bswapsi2.c",
+      "bswapdi2.c"
+    ]
+  },
+  "excluded": [
+    "68010/68020/68030/68040/68060 instructions (MULS.L, DIVS.L, CAS, MOVEC)",
+    "68881/68882 FPU instructions (Line-F 0xFxxx)",
+    "PIC/GOT/PLT/TLS relocations",
+    "Linux ELF / MINIX syscalls",
+    "C++ runtime / exceptions / RTTI",
+    "AmigaOS Kickstart / Workbench / proprietary ROMs"
+  ]
+}

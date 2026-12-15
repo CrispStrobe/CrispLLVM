@@ -4,6 +4,7 @@
 // them with the freestanding EM_68K ELF32 static linker (LLVM 23.1.7 has no
 // lld/ELF/Arch/M68k.cpp).
 import { EM_68K, linkM68kObjects } from './linker.mjs';
+import { validateM68kBaseImage } from './isa.mjs';
 
 export const target = 'm68k-bare-68000';
 export const proposedProfile = 'amiga-ocs-bare';
@@ -120,9 +121,11 @@ export async function compileM68k(tc, sources, rawOptions = {}) {
     maxBytes: options.maxBytes,
     entrySymbol: options.entrySymbol,
   });
+  const isaCheck = validateM68kBaseImage(linked);
 
   return {
     ...linked,
+    isaCheck,
     stats,
   };
 }
