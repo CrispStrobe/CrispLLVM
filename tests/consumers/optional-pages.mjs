@@ -16,6 +16,15 @@ const releases = {
           '417e4578db594d1f0b0afe018d88df856903de46db2a4c434ef8c4281fa63ebd'],
       },
     },
+    '0.1.1': {
+      name: 'crispllvm-mos-eater', files: 48, bytes: 70981450,
+      commit: '20746e6c6d2f776a5c64c6debe146b160961b7a1', run: 49818550510,
+      pin: 'c6f08f592ccad7195e88c31baf5f7583ca4c22f3887e7773520a6af02c927bae',
+      images: {
+        eater: ['453ea03dfdcc3c24e3d872e07278f6c5509d6894e880723202f29a3e8ca9eb21',
+          '417e4578db594d1f0b0afe018d88df856903de46db2a4c434ef8c4281fa63ebd'],
+      },
+    },
   },
   z80: {
     '0.1.0': {
@@ -23,6 +32,17 @@ const releases = {
       commit: 'c05add21775c26c0e800cdce02c52b82086c824f', run: 48969927323,
       pin: '02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408',
       // z80-reference.json at -Os, factors 7 and 8.
+      images: {
+        bench: ['fea335bc0886c6f449490826ff597f062025fadb47f2d8c7d7f915e4ccc84918',
+          '1cc7dfbe7814f71149ce34326dcd90eca0a1ddbce4641871b376c8df52b30115'],
+        cpm: ['ab41057e58403fe43ee57cc03c30c068cb923710d5d3311815e253109184895e',
+          '1fa6a0c0cfc39cf5c4ce0105cfa8cd4aa1f8c13a594b81f577a54432f96cc884'],
+      },
+    },
+    '0.1.1': {
+      name: 'crispllvm-z80', files: 18, bytes: 69635426,
+      commit: '20746e6c6d2f776a5c64c6debe146b160961b7a1', run: 49818557073,
+      pin: 'bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4',
       images: {
         bench: ['fea335bc0886c6f449490826ff597f062025fadb47f2d8c7d7f915e4ccc84918',
           '1cc7dfbe7814f71149ce34326dcd90eca0a1ddbce4641871b376c8df52b30115'],
@@ -42,6 +62,27 @@ const releases = {
         sha256: '06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b' },
       // Full hosted ELF digests matched in the local three-engine stable replay.
       // compareEsp32 separately verifies native loaded bytes and CPU execution.
+      images: { esp32: [
+        { opt: '-O0', factor: 7, bytes: 9516,
+          sha256: '0ec408e24bd66dcc34eff3daa64b33a5cc9a803895ebbb35e991b1768b566bcf' },
+        { opt: '-O0', factor: 8, bytes: 9516,
+          sha256: '9b5c17f61bddd781e8b33951775cb83ed8b8fc8555f667c25421ee53d2a7f441' },
+        { opt: '-Os', factor: 7, bytes: 9492,
+          sha256: '111e81e563e358b2fe447abc24873b5bf3ba8fd068ac9d86dc7578190934839f' },
+        { opt: '-Os', factor: 8, bytes: 9492,
+          sha256: '40c871892abe90f68d6a81407b44c620ca9f5c9b6ac0fafe6a39b7c2a6d0b659' },
+        { opt: '-O2', factor: 7, bytes: 9604,
+          sha256: '1842b21109d2317e5847ff6839dd57a6466046e3bd9165d6bbb8af991dba9fcc' },
+        { opt: '-O2', factor: 8, bytes: 9604,
+          sha256: 'ba5a05396fb96b87ff15831cb2701a50c1044d1c00d1ed80ea471ba0a09b0d12' },
+      ] },
+    },
+    '0.1.1': {
+      name: 'crispllvm-xtensa-esp32', files: 15, bytes: 69833160,
+      commit: '20746e6c6d2f776a5c64c6debe146b160961b7a1', run: 49818563880,
+      pin: 'b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35',
+      reference: { path: './xtensa-0.1.0-native.json',
+        sha256: '06e4f42e33c6f6961cdf939ef4d994d2aef1b67b6b10ebf7b58bf84bcba1788b' },
       images: { esp32: [
         { opt: '-O0', factor: 7, bytes: 9516,
           sha256: '0ec408e24bd66dcc34eff3daa64b33a5cc9a803895ebbb35e991b1768b566bcf' },
