@@ -12,7 +12,11 @@ import { compileM68k, modes, target } from './compiler.mjs';
 import { buildM68kDebugMap, m68kPcToSourceLine, m68kSourceLineToPc, m68kSymbolByName } from './debug.mjs';
 import { SUPPLIER_PROFILES, validateBuildReceipt } from '../retro-contract.mjs';
 
-const nativeDir = resolve(process.argv[2] || '.cache/m68k-native');
+const cliArgs = process.argv.slice(2);
+const musashiIdx = cliArgs.indexOf('--musashi');
+const musashiBin = musashiIdx >= 0 ? resolve(cliArgs[musashiIdx + 1]) : null;
+const nativeArg = cliArgs.find((a, i) => a !== '--musashi' && (musashiIdx < 0 || i !== musashiIdx + 1));
+const nativeDir = resolve(nativeArg || '.cache/m68k-native');
 const clang = join(nativeDir, 'bin/clang');
 const crt0 = readFileSync(join(nativeDir, 'runtime', target, 'crt0.o'));
 const reportPath = resolve('.cache/m68k-reference.json');
@@ -81,6 +85,33 @@ for (const { opt } of modes) {
       const dv = new DataView(out.image.buffer, out.image.byteOffset);
       assert.equal(dv.getUint32(seededSym.imageOffset, false), 0x11223344, 'big-endian .data mismatch');
 
+      let guest = null;
+      if (musashiBin) {
+        const zeroSym = debugMap.symbols.find((s) => s.name === 'zero_bss');
+        assert.ok(zeroSym && zeroSym.space === 'bss', 'missing zero_bss in .bss');
+        const runDir = mkdtempSync(join(tmpdir(), 'm68k-musashi-'));
+        try {
+          const binPath = join(runDir, 'prog.bin');
+          writeFileSync(binPath, out.image);
+          const stackTop = ((loadAddress + out.layout.maxBytes) & ~3) >>> 0;
+          const res = JSON.parse(execFileSync(musashiBin, [
+            '--image', binPath,
+            '--load', String(loadAddress),
+            '--entry', String(out.entry),
+            '--stack', String(stackTop),
+            '--read32', String(zeroSym.address),
+          ], { encoding: 'utf8', timeout: 30_000 }));
+          assert.equal(res.stopped, true, 'Musashi did not reach STOP #$2700');
+          assert.equal(res.faulted, false, 'Musashi faulted: ' + res.fault);
+          assert.equal(res.d0, expected, `Musashi d0=${res.d0}, expected ${expected}`);
+          assert.equal(res.read32, expected, `Musashi zero_bss=${res.read32}, expected ${expected}`);
+          assert.equal(res.sp, stackTop, `Musashi sp=${res.sp}, expected ${stackTop}`);
+          guest = { runner: 'musashi-68000', d0: res.d0, zeroBss: res.read32, insns: res.insns, cycles: res.cycles };
+        } finally {
+          rmSync(runDir, { recursive: true, force: true });
+        }
+      }
+
       const entry = {
         opt, loadAddress, factor, expected,
         entry: out.entry,
@@ -91,6 +122,7 @@ for (const { opt } of modes) {
         layout: out.layout,
         relocations: out.relocationsApplied.length,
         checkedEntries: out.isaCheck.checkedEntries,
+        ...(guest ? { guest } : {}),
       };
       console.log(JSON.stringify(entry));
       cases.push(entry);
@@ -144,7 +176,7 @@ const report = {
   compiler: version,
   cases,
   retroReceipt,
-  musashiExecutionPending: true,
+  musashiExecutionPending: !musashiBin,
   vAmigaExecutionPending: true,
   pass: true,
 };
