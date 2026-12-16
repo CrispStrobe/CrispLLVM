@@ -39,9 +39,9 @@ done
 `, { mode: 0o755 });
   function add(family, change = () => {}, version = '0.1.0') {
     const tagName = (family ? family + '-' : '') + 'v' + version;
-    const name = { '': 'crispllvm-wasm-minimal', mos: 'crispllvm-mos-eater', z80: 'crispllvm-z80',
-      xtensa: 'crispllvm-xtensa-esp32' }[family];
-    const nested = family === 'mos' || family === 'z80';
+    const name = { '': 'crispllvm-wasm-minimal', mos: 'crispllvm-mos-eater', 'mos-nes': 'crispllvm-mos-nes',
+      m68k: 'crispllvm-m68k', z80: 'crispllvm-z80', xtensa: 'crispllvm-xtensa-esp32' }[family];
+    const nested = family === 'mos' || family === 'mos-nes' || family === 'm68k' || family === 'z80';
     const dir = join(cwd, tagName), tree = join(dir, 'tree'), pack = nested ? join(tree, 'pack') : tree;
     mkdirSync(pack, { recursive: true });
     if (nested) writeFileSync(join(tree, 'inventory.json'), 'for archive users only');
@@ -50,6 +50,10 @@ done
       images: { bench: { base: 0 }, cpm: { base: 256 } } } } : family === 'xtensa' ? {
       xtensa: { compiler: commit, cpu: 'esp32', triple: 'xtensa-esp-elf', abi: 'windowed',
         language: 'freestanding-c11', format: 'elf32', modes: ['-O0', '-Os', '-O2'] },
+    } : family === 'mos-nes' ? {
+      'mos-nes-nrom-2a03': { cpu: 'mos6502', format: 'ines2' },
+    } : family === 'm68k' ? {
+      'm68k-bare-68000': { cpu: 'M68000', endian: 'big' },
     } : { [family ? 'mos-eater-w65c02' : 'wasm32']: {} };
     const payload = Buffer.from(tagName);
     const manifest = { name, version, targets, inputs: { llvm: { commit, release: 'llvmorg-23.1.7' } },
@@ -79,7 +83,7 @@ done
 
 test('same version in all families keeps distinct indexes, archive layouts and installs', t => {
   const { add, build, site } = fixture(t);
-  const pins = new Map(['', 'mos', 'z80', 'xtensa'].map(f => [f, add(f)]));
+  const pins = new Map(['', 'mos', 'mos-nes', 'm68k', 'z80', 'xtensa'].map(f => [f, add(f)]));
   const result = build();
   assert.equal(result.status, 0, result.stderr);
   for (const [family, pin] of pins) {
@@ -95,13 +99,15 @@ test('same version in all families keeps distinct indexes, archive layouts and i
   }
 });
 
-test('empty Z80 and Xtensa indexes stay separate before publication', t => {
+test('empty Z80, Xtensa, MOS NES and M68k indexes stay separate before publication', t => {
   const { add, build, site } = fixture(t);
   add('');
   const result = build();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(get(join(site, 'packs/z80/index.json')).packs, []);
   assert.deepEqual(get(join(site, 'packs/xtensa/index.json')).packs, []);
+  assert.deepEqual(get(join(site, 'packs/mos-nes/index.json')).packs, []);
+  assert.deepEqual(get(join(site, 'packs/m68k/index.json')).packs, []);
 });
 
 test('adding a new Xtensa version retains earlier versions and all other compiler families', t => {
@@ -158,4 +164,32 @@ for (const [name, change, message] of [
   const run = build();
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, message);
+});
+
+test('reject MOS NES and M68k distributions with wrong target contract', t => {
+  for (const [family, change, message] of [
+    ['mos-nes', m => { m.targets['mos-nes-nrom-2a03'].cpu = 'mosw65c02'; }, /wrong MOS NES/],
+    ['mos-nes', m => { m.targets['mos-eater-w65c02'] = {}; }, /wrong MOS NES/],
+    ['m68k', m => { m.targets['m68k-bare-68000'].cpu = 'M68020'; }, /wrong M68k/],
+    ['m68k', m => { m.targets['m68k-bare-68000'].endian = 'little'; }, /wrong M68k/],
+  ]) {
+    const { add, build } = fixture(t);
+    add(family, change);
+    const run = build();
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, message);
+  }
+});
+
+test('MOS NES and M68k mirror cleanly with separate indexes alongside general and MOS Eater', t => {
+  const { add, build, site } = fixture(t);
+  const pins = new Map(['', 'mos', 'mos-nes', 'm68k', 'xtensa'].map(f => [f, add(f)]));
+  const result = build();
+  assert.equal(result.status, 0, result.stderr);
+  for (const [family, pin] of pins) {
+    const index = get(join(site, 'packs', family, 'index.json'));
+    assert.equal(index.packs.length, 1);
+    assert.equal(index.packs[0].manifestSha256, pin);
+    assert.equal(readFileSync(join(site, index.packs[0].url, 'clang.wasm'), 'utf8'), index.packs[0].tag);
+  }
 });

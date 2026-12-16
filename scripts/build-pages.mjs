@@ -19,6 +19,8 @@ writeFileSync(join(site, '.nojekyll'), '');
 // Only the browser payload belongs on Pages. Each family has its own index.
 const families = {
   mos: { name: 'crispllvm-mos-eater', label: 'MOS', extract: ['--strip-components=2', './pack'] },
+  'mos-nes': { name: 'crispllvm-mos-nes', label: 'MOS NES', extract: ['--strip-components=2', './pack'] },
+  m68k: { name: 'crispllvm-m68k', label: 'M68k', extract: ['--strip-components=2', './pack'] },
   z80: { name: 'crispllvm-z80', label: 'Z80', extract: ['--strip-components=1', '--wildcards', 'pack/*'] },
   xtensa: { name: 'crispllvm-xtensa-esp32', label: 'Xtensa', extract: [] },
 };
@@ -26,7 +28,7 @@ const releases = JSON.parse(gh('release', 'list', '-R', repo, '--limit', '200', 
   .filter(r => !r.isDraft && !r.isPrerelease);
 const index = [];
 for (const r of releases) {
-  const match = /^(?:(mos|z80|xtensa)-)?v(\d+\.\d+\.\d+)$/.exec(r.tagName);
+  const match = /^(?:(mos-nes|mos|m68k|z80|xtensa)-)?v(\d+\.\d+\.\d+)$/.exec(r.tagName);
   if (!match) continue;
   const [, family, version] = match;
   const spec = families[family];
@@ -50,6 +52,18 @@ for (const r of releases) {
     throw new Error('package identity differs from tag ' + r.tagName);
   }
   if (family === 'mos' && !manifest.targets?.['mos-eater-w65c02']) throw new Error('wrong Eater manifest for ' + r.tagName);
+  if (family === 'mos-nes') {
+    const nes = manifest.targets?.['mos-nes-nrom-2a03'];
+    if (!nes || Object.keys(manifest.targets).length !== 1 || nes.cpu !== 'mos6502' || nes.format !== 'ines2') {
+      throw new Error('wrong MOS NES manifest for ' + r.tagName);
+    }
+  }
+  if (family === 'm68k') {
+    const m68k = manifest.targets?.['m68k-bare-68000'];
+    if (!m68k || Object.keys(manifest.targets).length !== 1 || m68k.cpu !== 'M68000' || m68k.endian !== 'big') {
+      throw new Error('wrong M68k manifest for ' + r.tagName);
+    }
+  }
   if (family === 'z80') {
     const z80 = manifest.targets?.z80;
     if (!z80 || Object.keys(manifest.targets).length !== 1 || z80.compiler !== manifest.inputs.llvm.commit ||
@@ -92,7 +106,7 @@ for (const family of [undefined, ...Object.keys(families)]) {
 const rows = index.map((p) => `<tr><td><a href="${p.url}manifest.json">${p.family ? families[p.family].label + ' ' : ''}${p.version}</a></td><td>${p.llvm}</td><td>${(p.bytes / 1048576).toFixed(1)} MiB</td><td><code>${p.manifestSha256}</code></td></tr>`).join('\n');
 writeFileSync(join(site, 'index.html'), `<!doctype html><meta charset="utf-8"><title>CrispLLVM packs</title>
 <style>body{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}td,th{padding:.3rem .6rem;text-align:left}code{font-size:12px}</style>
-<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a>, <a href="packs/mos/index.json">MOS index</a>, <a href="packs/z80/index.json">Z80 index</a> and <a href="packs/xtensa/index.json">Xtensa index</a>.</p>
+<h1>CrispLLVM packs</h1><p>WASM-hosted Clang/LLD packs, mirrored from <a href="https://github.com/${repo}/releases">releases</a>. See the <a href="packs/index.json">general index</a>, <a href="packs/mos/index.json">MOS index</a>, <a href="packs/mos-nes/index.json">MOS NES index</a>, <a href="packs/m68k/index.json">M68k index</a>, <a href="packs/z80/index.json">Z80 index</a> and <a href="packs/xtensa/index.json">Xtensa index</a>.</p>
 <table><tr><th>Version</th><th>LLVM</th><th>Installed</th><th>Manifest SHA-256</th></tr>
 ${rows}</table>
 `);
