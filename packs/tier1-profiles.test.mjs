@@ -3,17 +3,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { TARGETS } from '../packages/core/llvm-core.mjs';
+import { TARGETS, TARGET_ALIASES, resolveTarget } from '../packages/core/llvm-core.mjs';
 import { BOARD_ALIASES, TIER1_PROFILES } from './tier1-profiles.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const generalBackends = new Set(['WebAssembly', 'RISCV', 'AVR', 'ARM']);
 
-test('Tier 1 MCU profiles reuse only existing general LLVM backends and have complete runtime sources', () => {
+test('Tier 1 MCU profiles reuse only existing general LLVM backends and are wired in TARGETS', () => {
   const ids = Object.keys(TIER1_PROFILES);
   assert.equal(ids.length, 8);
   for (const [id, spec] of Object.entries(TIER1_PROFILES)) {
-    assert.ok(!Object.hasOwn(TARGETS, id), `Tier 1 profile ${id} must not collide with shipped v0.6.2 TARGETS`);
+    assert.ok(Object.hasOwn(TARGETS, id), `Tier 1 profile ${id} must be registered in TARGETS`);
+    assert.equal(TARGETS[id].runtime, id);
     assert.ok(generalBackends.has(spec.backend), `unsupported backend ${spec.backend} for ${id}`);
     assert.equal(spec.runtime, id);
     const dir = join(root, 'runtime', id);

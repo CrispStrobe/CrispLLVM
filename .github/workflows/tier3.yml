@@ -1,0 +1,70 @@
+name: Tier 3 optional targets (AArch64 + i386)
+
+# Manual dispatch only so optional AArch64 + X86 LLVM builds never starve main CI.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier3-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-native
+          key: tier3-native-${{ hashFiles('lock/inputs.json', 'scripts/inputs.mjs', '.github/workflows/tier3.yml') }}
+      - name: Fetch locked LLVM 23.1.7 sources
+        run: |
+          node scripts/inputs.mjs fetch .cache/inputs
+          mkdir -p /tmp/llvm-src
+          tar -xf .cache/inputs/llvm-project-23.1.7.src.tar.xz --strip-components=1 -C /tmp/llvm-src
+      - name: Build native AArch64+X86 Clang/LLD
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -G Ninja -S /tmp/llvm-src/llvm -B /tmp/tier3-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_PROJECTS="clang;lld" \
+            -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
+            -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+            -DCMAKE_INSTALL_PREFIX="$PWD/.cache/tier3-native"
+          ninja -C /tmp/tier3-build clang lld llvm-ar
+          mkdir -p .cache/tier3-native/bin
+          cp /tmp/tier3-build/bin/clang /tmp/tier3-build/bin/lld /tmp/tier3-build/bin/llvm-ar .cache/tier3-native/bin/
+          ln -sf lld .cache/tier3-native/bin/ld.lld
+          cp -r /tmp/tier3-build/lib/clang .cache/tier3-native/lib/ 2>/dev/null || true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-native
+          key: tier3-native-${{ hashFiles('lock/inputs.json', 'scripts/inputs.mjs', '.github/workflows/tier3.yml') }}
+      - name: Build Tier 3 runtimes (aarch64-console, i386-console)
+        run: |
+          chmod +x scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/*
+          scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/clang .cache/tier3-native/bin/llvm-ar /tmp/llvm-src/compiler-rt/lib/builtins .cache/tier3-runtime
+      - name: Qualify Tier 3 targets
+        run: |
+          node scripts/qualify-tier3.mjs \
+            --clang .cache/tier3-native/bin/clang \
+            --lld .cache/tier3-native/bin/ld.lld \
+            --runtime-root .cache/tier3-runtime \
+            --out tier3-receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier3-native-reference
+          path: tier3-receipt.json
+          retention-days: 14

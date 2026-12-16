@@ -339,7 +339,120 @@ export const TARGETS = {
     // LLVM-14: DWARF for LabWired's source breakpoints, stepping and variables.
     debugInfo: true,
   },
+  // Tier 1 Brickwright MCU profiles (reuse the same AVR/ARM/RISCV backends;
+  // advertised by llvm-worker only when present in the installed manifest).
+  'atmega2560-console': {
+    clang: ['--target=avr', '-mmcu=atmega2560', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/atmega2560-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/atmega2560-console/link.ld', '/runtime/atmega2560-console/crt0.o'],
+    lldAfter: ['/runtime/atmega2560-console/libbwconsole.a', '/runtime/atmega2560-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'atmega2560-console',
+    image: 'ihex',
+  },
+  'attiny85-console': {
+    clang: ['--target=avr', '-mmcu=attiny85', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/attiny85-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/attiny85-console/link.ld', '/runtime/attiny85-console/crt0.o'],
+    lldAfter: ['/runtime/attiny85-console/libbwconsole.a', '/runtime/attiny85-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'attiny85-console',
+    image: 'ihex',
+  },
+  'rp2040-console': {
+    clang: ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0plus', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/rp2040-console/include'],
+    linker: 'ld.lld',
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/rp2040-console/link.ld', '/runtime/rp2040-console/crt0.o'],
+    lldAfter: ['/runtime/rp2040-console/libbwconsole.a', '/runtime/rp2040-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'rp2040-console',
+    debugInfo: true,
+  },
+  'nrf51822-console': {
+    clang: ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/nrf51822-console/include'],
+    linker: 'ld.lld',
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/nrf51822-console/link.ld', '/runtime/nrf51822-console/crt0.o'],
+    lldAfter: ['/runtime/nrf51822-console/libbwconsole.a', '/runtime/nrf51822-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'nrf51822-console',
+    debugInfo: true,
+  },
+  'nrf52833-console': {
+    clang: ['--target=thumbv7em-none-eabi', '-mcpu=cortex-m4', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/nrf52833-console/include'],
+    linker: 'ld.lld',
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/nrf52833-console/link.ld', '/runtime/nrf52833-console/crt0.o'],
+    lldAfter: ['/runtime/nrf52833-console/libbwconsole.a', '/runtime/nrf52833-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'nrf52833-console',
+    debugInfo: true,
+  },
+  'samd51-console': {
+    clang: ['--target=thumbv7em-none-eabi', '-mcpu=cortex-m4', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/samd51-console/include'],
+    linker: 'ld.lld',
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/samd51-console/link.ld', '/runtime/samd51-console/crt0.o'],
+    lldAfter: ['/runtime/samd51-console/libbwconsole.a', '/runtime/samd51-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'samd51-console',
+    debugInfo: true,
+  },
+  'stm32f413-console': {
+    clang: ['--target=thumbv7em-none-eabi', '-mcpu=cortex-m4', '-mfloat-abi=soft', '-ffreestanding', '-nostdlib', '-fno-common',
+      '-isystem', '/runtime/stm32f413-console/include'],
+    linker: 'ld.lld',
+    lld: ['-z', 'max-page-size=4', '-T', '/runtime/stm32f413-console/link.ld', '/runtime/stm32f413-console/crt0.o'],
+    lldAfter: ['/runtime/stm32f413-console/libbwconsole.a', '/runtime/stm32f413-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'stm32f413-console',
+    debugInfo: true,
+  },
+  'esp32c3-console': {
+    clang: ['--target=riscv32-unknown-elf', '-march=rv32imc', '-mabi=ilp32', '-ffreestanding', '-nostdlib',
+      '-fno-pic', '-fno-common', '-isystem', '/runtime/esp32c3-console/include'],
+    linker: 'ld.lld',
+    lld: ['-T', '/runtime/esp32c3-console/link.ld', '/runtime/esp32c3-console/crt0.o'],
+    lldAfter: ['/runtime/esp32c3-console/libbwconsole.a', '/runtime/esp32c3-console/libclang_rt.builtins.a'],
+    output: 'out.elf',
+    exports: false,
+    runtime: 'esp32c3-console',
+    debugInfo: true,
+    debugOptLevels: ['-O0'],
+    debugFlags: ['-gdwarf-4', '-fno-omit-frame-pointer'],
+  },
 };
+
+// Convenience Brickwright board aliases -> canonical TARGETS key.
+export const TARGET_ALIASES = Object.freeze({
+  uno: 'atmega328p-console',
+  nano: 'atmega328p-console',
+  mega: 'atmega2560-console',
+  attiny85: 'attiny85-console',
+  pico: 'rp2040-console',
+  rp2040: 'rp2040-console',
+  'microbit-v1': 'nrf51822-console',
+  'microbit-v2': 'nrf52833-console',
+  microbit: 'nrf52833-console',
+  pybadge: 'samd51-console',
+  spike: 'stm32f413-console',
+  stm32f103: 'stm32f103-console',
+  esp32c3: 'esp32c3-console',
+});
+
+export function resolveTarget(name) {
+  return TARGET_ALIASES[name] ?? name;
+}
 
 export const OPT_LEVELS = ['-O0', '-O1', '-O2', '-Os', '-Oz'];
 export const CXX_UNIT = /\.(cpp|cc)$/;
