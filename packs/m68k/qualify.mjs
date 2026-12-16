@@ -72,8 +72,8 @@ for (const { opt } of modes) {
         const mainLine = debugMap.lines.find((r) => /main\.c$/.test(r.file));
         assert.ok(mainLine, 'expected real main.c filename in M68k DWARF');
         const pcHit = m68kSourceLineToPc(debugMap, 'main.c', mainLine.line);
-        assert.ok(pcHit && pcHit.cpuAddress === mainLine.cpuAddress, 'm68kSourceLineToPc roundtrip failed');
-        const lineHit = m68kPcToSourceLine(debugMap, mainLine.cpuAddress);
+        assert.ok(pcHit && pcHit.address === mainLine.address, 'm68kSourceLineToPc roundtrip failed');
+        const lineHit = m68kPcToSourceLine(debugMap, mainLine.address);
         assert.ok(lineHit && lineHit.line === mainLine.line, 'm68kPcToSourceLine roundtrip failed');
         const mainSym = m68kSymbolByName(debugMap, 'main');
         assert.ok(mainSym && mainSym.space === 'text', 'm68kSymbolByName(main) failed');
