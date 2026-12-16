@@ -56,11 +56,16 @@ const cases = [];
 for (const { opt } of modes) {
   for (const loadAddress of [0x00001000, 0x00020000]) {
     for (const [factor, expected] of [[7, 42], [8, 48]]) {
+      const debug = opt === '-O0' && loadAddress === 0x00001000 && factor === 7;
       const sources = { ...baseSources, 'calc.h': baseSources['calc.h'].replace('FACTOR 7', 'FACTOR ' + factor) };
-      const out = await compileM68k(tc, sources, { opt, loadAddress });
+      const out = await compileM68k(tc, sources, { opt, loadAddress, debug });
       const imageSha256 = createHash('sha256').update(out.image).digest('hex');
       const elfSha256 = createHash('sha256').update(out.elf).digest('hex');
       const debugMap = buildM68kDebugMap(out, { imageSha256, elfSha256 });
+      if (debug) {
+        assert.equal(debugMap.capabilities.dwarfLine, true, 'expected decoded M68k DWARF .debug_line');
+        assert.ok(debugMap.lines.some((r) => /main\.c$/.test(r.file)), 'expected real main.c filename in M68k DWARF');
+      }
 
       // Verify big-endian seeded_data = 0x11223344 in .data.
       const seededSym = debugMap.symbols.find((s) => s.name === 'seeded_data');

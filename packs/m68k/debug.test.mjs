@@ -11,7 +11,7 @@ import {
   m68kSymbolByName,
   verifyM68kDebugMapBinding,
 } from './debug.mjs';
-import { EM_68K, R_68K_32, linkM68kObjects } from './linker.mjs';
+import { EM_68K, R_68K_32, emitM68kElf, linkM68kObjects } from './linker.mjs';
 
 test('AMIGA-06 M68k debug map classifies sections/symbols, answers RETRO-02 queries and rejects stale digests', () => {
   const image = new Uint8Array([0x70, 0x2a, 0x4e, 0x75, 0x11, 0x22, 0x33, 0x44]);
@@ -173,5 +173,10 @@ test('AMIGA-06 M68k linker relocates big-endian DWARF v5 .debug_line across two 
     const loc = m68kPcToSourceLine(map, loadAddress + 2, { imageSha256 });
     assert.equal(loc.line, 42);
     assert.throws(() => m68kSourceLineToPc(map, 'main.c', 42, { imageSha256: '0'.repeat(64) }), /stale M68k debug map/);
+
+    // Verify retained ET_EXEC ELF embeds the relocated .debug_line section (9 sections total)
+    const outElf = emitM68kElf(linked);
+    const outDv = new DataView(outElf.buffer);
+    assert.equal(outDv.getUint16(48, false), 9); // includes .debug_line
   }
 });

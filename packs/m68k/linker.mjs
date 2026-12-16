@@ -516,10 +516,46 @@ export function emitM68kElf(linked) {
   const shstrBuf = new Uint8Array(shstrPool);
   secDefs[7].size = shstrBuf.length;
 
+  // Optionally concatenate relocated per-unit .debug_line into the retained ET_EXEC ELF.
+  const dwarfUnits = linked.dwarfUnits ?? [];
+  const debugLineTotal = dwarfUnits.reduce((n, u) => n + (u.debugLine?.length || 0), 0);
+  let debugLineBuf = null;
+  if (debugLineTotal > 0) {
+    debugLineBuf = new Uint8Array(debugLineTotal);
+    let p = 0;
+    for (const u of dwarfUnits) {
+      if (!u.debugLine?.length) continue;
+      debugLineBuf.set(u.debugLine, p);
+      p += u.debugLine.length;
+    }
+    nameOffs.push(addStr(shstrPool, '.debug_line'));
+    secDefs.push({
+      name: '.debug_line',
+      type: SHT_PROGBITS,
+      flags: 0,
+      addr: 0,
+      offset: 0,
+      size: debugLineBuf.length,
+      link: 0,
+      info: 0,
+      align: 1,
+      entsize: 0,
+    });
+  }
+  const finalShstrBuf = new Uint8Array(shstrPool);
+  secDefs[7].size = finalShstrBuf.length;
+
   const symOff = alignUp(imgFileOff + image.length, 4);
   const strOff = symOff + symBuf.length;
-  const shstrOff = strOff + strBuf.length;
-  const shoff = alignUp(shstrOff + shstrBuf.length, 4);
+  let curOff = strOff + strBuf.length;
+  let debugLineOff = 0;
+  if (debugLineBuf) {
+    debugLineOff = curOff;
+    secDefs[8].offset = debugLineOff;
+    curOff += debugLineBuf.length;
+  }
+  const shstrOff = curOff;
+  const shoff = alignUp(shstrOff + finalShstrBuf.length, 4);
   secDefs[5].offset = symOff;
   secDefs[6].offset = strOff;
   secDefs[7].offset = shstrOff;
@@ -556,7 +592,8 @@ export function emitM68kElf(linked) {
   elf.set(image, imgFileOff);
   elf.set(symBuf, symOff);
   elf.set(strBuf, strOff);
-  elf.set(shstrBuf, shstrOff);
+  if (debugLineBuf) elf.set(debugLineBuf, debugLineOff);
+  elf.set(finalShstrBuf, shstrOff);
 
   for (let i = 0; i < secDefs.length; i++) {
     const s = secDefs[i];
