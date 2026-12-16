@@ -141,11 +141,15 @@ test('AMIGA-06 M68k compiler driver supports pure .S assembly projects with -Wa,
     runtimeFiles: { [`${target}/crt0.o`]: crt0 },
     async run(_tool, args, _inputs, outputs) {
       seen.push(args);
+      if (args.includes('-E')) {
+        return { exitCode: 0, aborted: false, stderr: '', runMs: 1, memoryBytes: 128, files: { [outputs[0]]: new TextEncoder().encode('.globl main\nmain:\n  moveq #48, %d0\n  rts\n') } };
+      }
       return { exitCode: 0, aborted: false, stderr: '', runMs: 2, memoryBytes: 256, files: { [outputs[0]]: asmObj } };
     },
   };
   const out = await compileM68k(tc, { 'main.S': '.globl main\nmain:\n  moveq #48, %d0\n  rts\n' });
-  assert.equal(seen.length, 1);
-  assert.ok(seen[0].includes('-Wa,-I.'));
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes('-E'));
+  assert.ok(seen[1].includes('-Wa,-I.'));
   assert.equal(out.entry, 0x00001000);
 });

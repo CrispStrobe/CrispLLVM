@@ -464,6 +464,9 @@ test('NES-01b compiler supports mixed C + .s/.S/.inc assembly projects under LTO
     async run(tool, args, _inputs, outputs) {
       calls.push({ tool, args });
       if (tool === 'clang') {
+        if (args.includes('-E')) {
+          return { exitCode: 0, aborted: false, stderr: '', runMs: 2, memoryBytes: 256, files: { [outputs[0]]: new TextEncoder().encode('.globl helper\nhelper:\n  lda #42\n  rts\n') } };
+        }
         const isBitcode = args.includes('-flto');
         const obj = isBitcode ? new Uint8Array([0x42, 0x43, 0xc0, 0xde, 0]) : new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0]);
         return { exitCode: 0, aborted: false, stderr: '', runMs: 5, memoryBytes: 512, files: { [outputs[0]]: obj } };
@@ -482,9 +485,10 @@ test('NES-01b compiler supports mixed C + .s/.S/.inc assembly projects under LTO
   }, { opt: '-Os', lto: true });
 
   assert.equal(out.rom.length, 40976);
-  // main.c compiled with -flto, helper.S compiled as native ELF with -Wa,-I. (never -flto)
-  assert.equal(calls.length, 3);
+  // main.c compiled with -flto; helper.S preprocessed (-E) then assembled (-Wa,-I., never -flto)
+  assert.equal(calls.length, 4);
   assert.ok(calls[0].args.includes('-flto'));
-  assert.ok(calls[1].args.includes('-Wa,-I.'));
-  assert.ok(!calls[1].args.includes('-flto'));
+  assert.ok(calls[1].args.includes('-E'));
+  assert.ok(calls[2].args.includes('-Wa,-I.'));
+  assert.ok(!calls[2].args.includes('-flto'));
 });

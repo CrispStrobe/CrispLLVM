@@ -102,16 +102,39 @@ export async function compileM68k(tc, sources, rawOptions = {}) {
     const outName = `unit-${i}.o`;
     const isAsm = /\.[sS]$/.test(src);
     const debugFlags = options.debug ? ['-g', '-fdebug-compilation-dir=/src'] : [];
-    const compileArgs = isAsm
-      ? [...flags, '-Wa,-I.', ...debugFlags, '-c', src, '-o', outName]
-      : [...flags, options.opt, ...debugFlags, '-c', src, '-o', outName];
-    const r = await tc.run(
-      'clang',
-      compileArgs,
-      sources,
-      [outName],
-      { argv0: 'clang' },
-    );
+    let r;
+    if (src.endsWith('.S')) {
+      const preproc = `unit-${i}.s`;
+      const pp = await tc.run(
+        'clang',
+        [...flags, '-E', '-x', 'assembler-with-cpp', src, '-o', preproc],
+        sources,
+        [preproc],
+        { argv0: 'clang' },
+      );
+      if (pp.exitCode !== 0 || pp.aborted || !pp.files[preproc]?.length) {
+        throw new Error(`clang preprocess failed for ${src}: ${pp.stderr}`);
+      }
+      stats.push({ tool: 'clang', unit: src, phase: 'preprocess', runMs: pp.runMs, memoryBytes: pp.memoryBytes });
+      r = await tc.run(
+        'clang',
+        [...flags, '-Wa,-I.', ...debugFlags, '-c', preproc, '-o', outName],
+        { ...sources, [preproc]: pp.files[preproc] },
+        [outName],
+        { argv0: 'clang' },
+      );
+    } else {
+      const compileArgs = isAsm
+        ? [...flags, '-Wa,-I.', ...debugFlags, '-c', src, '-o', outName]
+        : [...flags, options.opt, ...debugFlags, '-c', src, '-o', outName];
+      r = await tc.run(
+        'clang',
+        compileArgs,
+        sources,
+        [outName],
+        { argv0: 'clang' },
+      );
+    }
     if (r.exitCode !== 0 || r.aborted || !r.files[outName]?.length) {
       throw new Error(`clang failed for ${src}: ${r.stderr}`);
     }

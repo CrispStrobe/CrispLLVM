@@ -245,10 +245,19 @@ export async function compileNesNrom(tc, sdk, sources, rawOptions = {}) {
     const object = objects[i];
     const isAsm = /\.[sS]$/.test(src);
     const debugFlags = options.debug ? ['-g', '-fdebug-compilation-dir=/src'] : [];
-    const compileArgs = isAsm
-      ? [...flags, '-Wa,-I.', ...debugFlags, '-c', src, '-o', object]
-      : [...flags, options.opt, options.lto ? '-flto' : '-fno-lto', ...debugFlags, '-c', src, '-o', object];
-    const out = await run('clang', compileArgs, sources, [object]);
+    let out;
+    if (src.endsWith('.S')) {
+      // Clang in Emscripten cannot posix_spawn a second child job for .S
+      // (preprocess + assemble). Run -E in-process to a .s file, then assemble.
+      const preproc = `unit-${i}.s`;
+      const pp = await run('clang', [...flags, '-E', '-x', 'assembler-with-cpp', src, '-o', preproc], sources, [preproc]);
+      out = await run('clang', [...flags, '-Wa,-I.', ...debugFlags, '-c', preproc, '-o', object], { ...sources, [preproc]: pp[preproc] }, [object]);
+    } else {
+      const compileArgs = isAsm
+        ? [...flags, '-Wa,-I.', ...debugFlags, '-c', src, '-o', object]
+        : [...flags, options.opt, options.lto ? '-flto' : '-fno-lto', ...debugFlags, '-c', src, '-o', object];
+      out = await run('clang', compileArgs, sources, [object]);
+    }
     const bytes = out[object];
     const magic = !isAsm && options.lto ? [0x42, 0x43, 0xc0, 0xde] : [0x7f, 0x45, 0x4c, 0x46];
     if (!magic.every((v, idx) => v === bytes[idx])) {
