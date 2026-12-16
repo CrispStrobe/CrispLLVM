@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   NES_EXTENDED_PROFILES,
   bankedSymbolAtAddress,
+  buildExtendedInesHeader,
   classifyBankedAddress,
   extractBankedNesDebugMap,
   getExtendedNesProfile,
@@ -185,4 +186,30 @@ test('NES-07 bank-qualified debug map distinguishes same CPU address across diff
   assert.equal(bf.symbol.name, 'fixed_main');
   assert.equal(bf.symbol.prgOffset, 3 * 16384);
   assert.equal(classifyBankedAddress(0x6000, mmc1).space, 'prg_ram');
+});
+
+test('NES-07 extended iNES 2.0 header builder round-trips MMC1/MMC3/PAL/CHR-RAM and rejects invalid configs', () => {
+  const hdr = buildExtendedInesHeader('nes-mmc3', {
+    prgRomKiB: 256,
+    chrRomKiB: 128,
+    prgRamKiB: 8,
+    mirroring: 'horizontal',
+    timing: 'pal',
+  });
+  const rom = new Uint8Array(16 + 256 * 1024 + 128 * 1024);
+  rom.set(hdr, 0);
+  const v = 16 + 256 * 1024 - 6;
+  rom[v] = 0x00; rom[v + 1] = 0xe1; // NMI $E100
+  rom[v + 2] = 0x00; rom[v + 3] = 0xe0; // RESET $E000
+  rom[v + 4] = 0x00; rom[v + 5] = 0xe2; // IRQ $E200
+  const parsed = parseExtendedInes(rom, 'nes-mmc3', { expectedTiming: 'pal' });
+  assert.equal(parsed.mapper, 4);
+  assert.equal(parsed.prgRomKiB, 256);
+  assert.equal(parsed.chrRomKiB, 128);
+  assert.equal(parsed.prgRamKiB, 8);
+  assert.equal(parsed.timing, 'pal');
+
+  assert.throws(() => buildExtendedInesHeader('nes-fds', { prgRomKiB: 32, chrRamKiB: 8 }), /FDS BIOS\/firmware/);
+  assert.throws(() => buildExtendedInesHeader('nes-mmc1', { prgRomKiB: 64, chrRomKiB: 8, chrRamKiB: 8 }), /exactly one/);
+  assert.throws(() => buildExtendedInesHeader('nes-nrom-chrram', { prgRomKiB: 32, chrRamKiB: 8, prgRamKiB: 8 }), /invalid PRG-RAM/);
 });

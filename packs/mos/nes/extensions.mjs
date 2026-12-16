@@ -14,6 +14,63 @@ function decodeShiftKiB(nibble) {
   return (64 << nibble) / 1024;
 }
 
+// Encode KiB RAM size into NES 2.0 shift-count nibble (0 -> 0, 8 KiB -> 7, etc.).
+function encodeShiftKiB(kib) {
+  if (kib === 0) return 0;
+  if (!Number.isInteger(kib) || kib < 0) throw new Error(`invalid NES 2.0 RAM size ${kib} KiB`);
+  const bytes = kib * 1024;
+  for (let n = 1; n <= 14; n++) {
+    if ((64 << n) === bytes) return n;
+  }
+  throw new Error(`unsupported NES 2.0 RAM size ${kib} KiB`);
+}
+
+export function buildExtendedInesHeader(profileId, {
+  prgRomKiB,
+  chrRomKiB = 0,
+  chrRamKiB = 0,
+  prgRamKiB = 0,
+  mirroring = 'vertical',
+  timing = 'ntsc',
+} = {}) {
+  const spec = getExtendedNesProfile(profileId);
+  if (!spec.prgRomKiB.includes(prgRomKiB)) {
+    throw new Error(`invalid PRG-ROM size ${prgRomKiB} KiB for ${profileId}`);
+  }
+  if (!spec.chrRomKiB.includes(chrRomKiB)) {
+    throw new Error(`invalid CHR-ROM size ${chrRomKiB} KiB for ${profileId}`);
+  }
+  if (!spec.chrRamKiB.includes(chrRamKiB)) {
+    throw new Error(`invalid CHR-RAM size ${chrRamKiB} KiB for ${profileId}`);
+  }
+  if ((chrRomKiB > 0) === (chrRamKiB > 0)) {
+    throw new Error(`invalid CHR geometry for ${profileId}: choose exactly one of CHR-ROM or CHR-RAM`);
+  }
+  if (!spec.prgRamKiB.includes(prgRamKiB)) {
+    throw new Error(`invalid PRG-RAM size ${prgRamKiB} KiB for ${profileId}`);
+  }
+  if (mirroring !== 'vertical' && mirroring !== 'horizontal') {
+    throw new Error(`invalid mirroring "${mirroring}"`);
+  }
+  if (!spec.timings.includes(timing)) {
+    throw new Error(`unsupported timing "${timing}" for ${profileId}`);
+  }
+  const prgBanks = prgRomKiB / 16;
+  const chrBanks = chrRomKiB / 8;
+  const hdr = new Uint8Array(16);
+  hdr.set(INES_MAGIC, 0);
+  hdr[4] = prgBanks & 0xff;
+  hdr[5] = chrBanks & 0xff;
+  hdr[6] = ((spec.mapper & 0x0f) << 4) | (mirroring === 'vertical' ? 0x01 : 0x00);
+  hdr[7] = (spec.mapper & 0xf0) | 0x08; // NES 2.0 identifier
+  hdr[8] = (spec.mapper >> 8) & 0x0f;
+  hdr[9] = (((chrBanks >> 8) & 0x0f) << 4) | ((prgBanks >> 8) & 0x0f);
+  hdr[10] = encodeShiftKiB(prgRamKiB);
+  hdr[11] = encodeShiftKiB(chrRamKiB);
+  hdr[12] = timing === 'pal' ? 1 : 0;
+  return hdr;
+}
+
 export const NES_EXTENDED_PROFILES = Object.freeze({
   'nes-nrom-chrram': Object.freeze({
     profileId: 'nes-nrom-chrram',
