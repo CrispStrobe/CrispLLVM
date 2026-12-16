@@ -169,6 +169,12 @@ test('AMIGA-06 M68k linker relocates multi-unit objects cleanly at two load addr
     assert.equal(edv.getUint32(52 + 8, false), loadAddress); // p_vaddr
     assert.equal(edv.getUint32(52 + 16, false), out.image.length); // p_filesz
     assert.equal(edv.getUint32(52 + 20, false), out.layout.totalRamBytes); // p_memsz
+
+    // Verify synthesized freestanding linker boundary symbols
+    const byName = new Map(out.symbols.map((s) => [s.name, s.address]));
+    assert.equal(byName.get('__bss_start'), loadAddress + 20);
+    assert.equal(byName.get('__bss_end'), loadAddress + 36);
+    assert.equal(byName.get('__stack_top'), (loadAddress + 512 * 1024) & ~3);
   }
 });
 

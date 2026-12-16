@@ -428,3 +428,53 @@ export function verifyDebugMapBinding(debugMap, { romSha256, elfSha256 }) {
   }
   return true;
 }
+
+function normalizeSourcePath(p) {
+  return String(p || '').replace(/\\/g, '/').replace(/^\/src\//, '').replace(/^\.\//, '');
+}
+
+// RETRO-02 debugger query helpers (optionally enforcing digest binding).
+export function symbolByName(debugMap, name, binding) {
+  if (binding) verifyDebugMapBinding(debugMap, binding);
+  return debugMap.symbols.find((s) => s.name === name) ?? null;
+}
+
+export function symbolAtAddress(debugMap, cpuAddress, binding) {
+  if (binding) verifyDebugMapBinding(debugMap, binding);
+  const addr = cpuAddress & 0xffff;
+  let best = null;
+  for (const s of debugMap.symbols) {
+    if (s.cpuAddress === null || s.cpuAddress > addr) continue;
+    const end = s.size > 0 ? s.cpuAddress + s.size : s.cpuAddress + 1;
+    if (s.size > 0 && addr >= end) continue;
+    if (!best || s.cpuAddress > best.cpuAddress) {
+      best = s;
+    }
+  }
+  return best ? { symbol: best, offset: addr - best.cpuAddress } : null;
+}
+
+export function sourceLineToPc(debugMap, file, line, binding) {
+  if (binding) verifyDebugMapBinding(debugMap, binding);
+  if (!debugMap.capabilities?.dwarfLine) return null;
+  const target = normalizeSourcePath(file);
+  const matches = debugMap.lines.filter(
+    (r) => r.line === line && (normalizeSourcePath(r.file) === target || normalizeSourcePath(r.file).endsWith('/' + target)),
+  );
+  if (!matches.length) return null;
+  matches.sort((a, b) => a.cpuAddress - b.cpuAddress);
+  return matches[0];
+}
+
+export function pcToSourceLine(debugMap, cpuAddress, binding) {
+  if (binding) verifyDebugMapBinding(debugMap, binding);
+  if (!debugMap.capabilities?.dwarfLine) return null;
+  const addr = cpuAddress & 0xffff;
+  let best = null;
+  for (const r of debugMap.lines) {
+    if (r.cpuAddress <= addr && (!best || r.cpuAddress >= best.cpuAddress)) {
+      best = r;
+    }
+  }
+  return best;
+}

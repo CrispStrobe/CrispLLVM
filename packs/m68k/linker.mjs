@@ -258,8 +258,23 @@ export function linkM68kObjects(
     }
   }
 
-  // 3. Build global symbol table (detect duplicate strong definitions).
+  // 3. Build global symbol table (detect duplicate strong definitions) and
+  // provide standard freestanding linker-defined boundary symbols.
   const globals = new Map();
+  const stackTop = ((loadAddress + maxBytes) & ~3) >>> 0;
+  for (const [name, address] of [
+    ['__text_start', bounds.text.start],
+    ['__text_end', bounds.text.start + bounds.text.size],
+    ['__rodata_start', bounds.rodata.start],
+    ['__rodata_end', bounds.rodata.start + bounds.rodata.size],
+    ['__data_start', bounds.data.start],
+    ['__data_end', bounds.data.start + bounds.data.size],
+    ['__bss_start', bounds.bss.start],
+    ['__bss_end', bounds.bss.start + bounds.bss.size],
+    ['__stack_top', stackTop],
+  ]) {
+    globals.set(name, { name, address: address >>> 0, size: 0, bind: STB_WEAK, section: '*ABS*' });
+  }
   for (let u = 0; u < units.length; u++) {
     for (const sym of units[u].symbols) {
       if (!sym.name || sym.shndx === SHN_UNDEF || sym.bind === STB_LOCAL) continue;

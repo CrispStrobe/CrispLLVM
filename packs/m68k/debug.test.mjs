@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { buildM68kDebugMap, verifyM68kDebugMapBinding } from './debug.mjs';
+import {
+  buildM68kDebugMap,
+  m68kRelocationsInRange,
+  m68kSectionAtAddress,
+  m68kSymbolAtAddress,
+  m68kSymbolByName,
+  verifyM68kDebugMapBinding,
+} from './debug.mjs';
 
-test('AMIGA-06 M68k debug map classifies sections/symbols and rejects stale image digests', () => {
+test('AMIGA-06 M68k debug map classifies sections/symbols, answers RETRO-02 queries and rejects stale digests', () => {
   const image = new Uint8Array([0x70, 0x2a, 0x4e, 0x75, 0x11, 0x22, 0x33, 0x44]);
   const imageSha256 = createHash('sha256').update(image).digest('hex');
   const linked = {
@@ -43,5 +50,13 @@ test('AMIGA-06 M68k debug map classifies sections/symbols and rejects stale imag
   assert.equal(byName.get('zero_bss').imageOffset, null);
 
   assert.ok(verifyM68kDebugMapBinding(map, { imageSha256 }));
+  assert.equal(m68kSymbolByName(map, 'seeded_data', { imageSha256 }).address, 0x1004);
+  const at = m68kSymbolAtAddress(map, 0x1002, { imageSha256 });
+  assert.equal(at.symbol.name, '_start');
+  assert.equal(at.offset, 2);
+  assert.equal(m68kSectionAtAddress(map, 0x1005, { imageSha256 }).name, '.data');
+  assert.equal(m68kRelocationsInRange(map, 0x1000, 0x1004, { imageSha256 }).length, 1);
+
   assert.throws(() => verifyM68kDebugMapBinding(map, { imageSha256: '0'.repeat(64) }), /stale M68k debug map/);
+  assert.throws(() => m68kSymbolByName(map, '_start', { imageSha256: '0'.repeat(64) }), /stale M68k debug map/);
 });

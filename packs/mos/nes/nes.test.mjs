@@ -13,6 +13,10 @@ import {
   extractNesDebugMap,
   parseDwarfLineTable,
   parseMosElf,
+  pcToSourceLine,
+  sourceLineToPc,
+  symbolAtAddress,
+  symbolByName,
   verifyDebugMapBinding,
 } from './debug.mjs';
 import {
@@ -346,6 +350,19 @@ test('NES-01b/c compiler driver builds validated .nes + .elf + debugMap across a
       assert.equal(result.debugMap.lines[0].file, '/src/main.c');
       assert.equal(result.debugMap.lines[0].line, 42);
       assert.equal(result.debugMap.lines[0].cpuAddress, 0x8002);
+
+      // RETRO-02 bidirectional debugger queries with stale-map enforcement
+      const bind = { romSha256: result.debugMap.romSha256, elfSha256: result.debugMap.elfSha256 };
+      const bp = sourceLineToPc(result.debugMap, 'main.c', 42, bind);
+      assert.equal(bp.cpuAddress, 0x8002);
+      const loc = pcToSourceLine(result.debugMap, 0x8004, bind);
+      assert.equal(loc.file, '/src/main.c');
+      assert.equal(loc.line, 42);
+      assert.equal(symbolByName(result.debugMap, 'main', bind).cpuAddress, 0x8002);
+      const at = symbolAtAddress(result.debugMap, 0x8005, bind);
+      assert.equal(at.symbol.name, 'main');
+      assert.equal(at.offset, 3);
+      assert.throws(() => sourceLineToPc(result.debugMap, 'main.c', 42, { romSha256: '0'.repeat(64) }), /stale NES debug map/);
     }
   }
 });

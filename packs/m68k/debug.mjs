@@ -59,12 +59,43 @@ export function buildM68kDebugMap(linked, { imageSha256, elfSha256 } = {}) {
   };
 }
 
-export function verifyM68kDebugMapBinding(debugMap, { imageSha256 }) {
+export function verifyM68kDebugMapBinding(debugMap, { imageSha256, elfSha256 } = {}) {
   if (!debugMap || debugMap.schema !== 'crispllvm-m68k-debug-map/1') {
     throw new Error('invalid M68k debug map schema');
   }
   if (!imageSha256 || debugMap.imageSha256 !== imageSha256) {
     throw new Error('stale M68k debug map: image digest mismatch');
   }
+  if (elfSha256 && debugMap.elfSha256 !== elfSha256) {
+    throw new Error('stale M68k debug map: ELF digest mismatch');
+  }
   return true;
+}
+
+export function m68kSymbolByName(debugMap, name, binding) {
+  if (binding) verifyM68kDebugMapBinding(debugMap, binding);
+  return debugMap.symbols.find((s) => s.name === name) ?? null;
+}
+
+export function m68kSymbolAtAddress(debugMap, address, binding) {
+  if (binding) verifyM68kDebugMapBinding(debugMap, binding);
+  const addr = address >>> 0;
+  let best = null;
+  for (const s of debugMap.symbols) {
+    if (s.address > addr) continue;
+    if (s.size > 0 && addr >= s.address + s.size) continue;
+    if (!best || s.address > best.address) best = s;
+  }
+  return best ? { symbol: best, offset: addr - best.address } : null;
+}
+
+export function m68kSectionAtAddress(debugMap, address, binding) {
+  if (binding) verifyM68kDebugMapBinding(debugMap, binding);
+  const addr = address >>> 0;
+  return debugMap.sections.find((s) => addr >= s.start && addr < s.start + s.size) ?? null;
+}
+
+export function m68kRelocationsInRange(debugMap, start, end, binding) {
+  if (binding) verifyM68kDebugMapBinding(debugMap, binding);
+  return debugMap.relocationsApplied.filter((r) => r.address >= start && r.address < end);
 }
