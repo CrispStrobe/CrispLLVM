@@ -31,7 +31,7 @@ test('AMIGA-06 M68k pack stages exact reproducible inventory with crt0 and 27 co
   for (const name of runtimeMembers()) {
     const e = entries.get('runtime/' + target + '/' + name);
     assert.ok(e, 'missing M68k runtime entry ' + name);
-    assert.equal(e.component, name === 'crt0.o' ? 'crispllvm-m68k-crt0' : 'llvm-compiler-rt-m68k');
+    assert.equal(e.component, (name === 'crt0.o' || name === 'builtins/mulsi3.o') ? 'crispllvm-m68k-crt0' : 'llvm-compiler-rt-m68k');
   }
   assert.ok(manifest.files.every((f) => f.license && f.inventory && f.sha256 === sums.get('pack/' + f.path)));
   assert.match(readFileSync(join(dir, 'client/packs/m68k/profile.mjs'), 'utf8'), new RegExp(pin));

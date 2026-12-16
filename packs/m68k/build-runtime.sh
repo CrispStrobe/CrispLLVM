@@ -14,8 +14,9 @@ flags=(--target=m68k-unknown-elf -mcpu=M68000 -fno-pic -fno-pie -ffreestanding -
        -ffile-prefix-map="$builtins_src"=/compiler-rt -ffile-prefix-map="$here"=/runtime)
 
 "$clang" "${flags[@]}" -c "$here/fixture/crt0.S" -o "$out/crt0.o"
+"$clang" "${flags[@]}" -c "$here/fixture/mulsi3.c" -o "$out/builtins/mulsi3.o"
 
-# Read the exact audited builtins list from packs/m68k/inputs.json.
+# Read the exact audited compiler-rt builtins list from packs/m68k/inputs.json.
 while IFS= read -r src; do
   [ -n "$src" ] || continue
   base="${src%.c}"

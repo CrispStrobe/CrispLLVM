@@ -11,7 +11,7 @@ test('AMIGA-06 inputs lock pins LLVM 23.1.7 M68k experimental target and 32/64-b
   assert.equal(lock.contract.endian, 'big');
   assert.equal(lock.contract.fpu, false);
   assert.equal(lock.contract.pic, false);
-  for (const required of ['mulsi3.c', 'divsi3.c', 'udivsi3.c', 'muldi3.c', 'divdi3.c', 'mulosi4.c', 'mulodi4.c']) {
+  for (const required of ['divsi3.c', 'udivsi3.c', 'muldi3.c', 'divdi3.c', 'mulosi4.c', 'mulodi4.c']) {
     assert.ok(lock.builtins.files.includes(required), 'missing required base-68000 builtin ' + required);
   }
   assert.equal(new Set(lock.builtins.files).size, lock.builtins.files.length);
