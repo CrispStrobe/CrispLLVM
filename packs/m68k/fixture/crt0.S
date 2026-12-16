@@ -19,4 +19,5 @@ _start:
 .Lbss_done:
   jsr main
 _halt:
+  .short 0x4e72, 0x2700 ; STOP #$2700 (clean supervisor halt for Musashi/68000)
   bra _halt
