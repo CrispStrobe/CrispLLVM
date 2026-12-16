@@ -401,6 +401,12 @@ export function linkM68kObjects(
           else {
             const sb = sectionAddr.get(`${u}:${sym.shndx}`);
             if (sb !== undefined) S = (sb + sym.value) >>> 0;
+            else {
+              const targetSec = unit.sections[sym.shndx];
+              if (targetSec && (targetSec.name === '.debug_line_str' || targetSec.name === '.debug_str')) {
+                S = sym.value >>> 0;
+              }
+            }
           }
         } else {
           const resolved = globals.get(sym.name);
