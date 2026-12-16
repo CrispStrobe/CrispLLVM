@@ -9,7 +9,9 @@ builtins_src="$2"
 out="$3"
 
 mkdir -p "$out/builtins"
-flags=(--target=m68k-unknown-elf -mcpu=M68000 -fno-pic -fno-pie -ffreestanding -Os -ffunction-sections -fdata-sections)
+flags=(--target=m68k-unknown-elf -mcpu=M68000 -fno-pic -fno-pie -ffreestanding -fno-builtin -fno-common -Os
+       -ffunction-sections -fdata-sections
+       -ffile-prefix-map="$builtins_src"=/compiler-rt -ffile-prefix-map="$here"=/runtime)
 
 "$clang" "${flags[@]}" -c "$here/fixture/crt0.S" -o "$out/crt0.o"
 
