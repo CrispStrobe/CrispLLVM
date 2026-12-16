@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - run: node scripts/inputs.mjs lint
       - id: cache
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: .cache/m68k-native
           key: m68k-native-${{ hashFiles('packs/m68k/build-native.sh', 'lock/inputs.json', 'scripts/inputs.mjs') }}
@@ -31,6 +31,11 @@ jobs:
         run: |
           node scripts/inputs.mjs fetch .cache/inputs
           packs/m68k/build-native.sh .cache/inputs /tmp/m68k-native-work .cache/m68k-native
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/m68k-native
+          key: m68k-native-${{ hashFiles('packs/m68k/build-native.sh', 'lock/inputs.json', 'scripts/inputs.mjs') }}
       - run: packs/m68k/build-runtime.sh .cache/m68k-native/bin/clang .cache/m68k-native/builtins-src .cache/m68k-native/runtime/m68k-bare-68000
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

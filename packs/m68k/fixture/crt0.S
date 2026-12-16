@@ -5,13 +5,16 @@
   .align 2
   .globl _start
 _start:
-  movea.l #__stack_top, %sp
-  movea.l #__bss_start, %a0
-  movea.l #__bss_end, %a1
+  move.l #__stack_top, %sp
+  move.l #__bss_start, %a0
+  move.l #__bss_start, %d0
+  move.l #__bss_end, %d1
 .Lbss_loop:
-  cmpa.l %a1, %a0
+  cmp.l %d1, %d0
   bcc .Lbss_done
-  clr.b (%a0)+
+  move.b #0, (%a0)
+  adda.l #1, %a0
+  add.l #1, %d0
   bra .Lbss_loop
 .Lbss_done:
   jsr main
