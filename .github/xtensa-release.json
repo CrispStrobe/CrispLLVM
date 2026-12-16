@@ -1,7 +1,7 @@
 {
-  "tag": "xtensa-v0.1.0",
-  "commit": "6245a6076b4e19aa4e1231c4d106e4ee56185fb3",
-  "run": 49029999497,
-  "manifestSha256": "fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec",
-  "evidenceSha256": "efc7622bbf85ccf09bf028268f8f34d1409df4e423db2405d57e3a4975a555b8"
+  "tag": "xtensa-v0.1.1",
+  "commit": "20746e6c6d2f776a5c64c6debe146b160961b7a1",
+  "run": 49818563880,
+  "manifestSha256": "b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35",
+  "evidenceSha256": "bdcea1e4837b201ebd1e08d993a114a591e40d10e82e7dd4046bdd9881161f65"
 }
