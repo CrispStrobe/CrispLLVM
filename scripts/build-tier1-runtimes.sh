@@ -52,7 +52,9 @@ build_avr() {
   "$ar" rcsD "$out/libbwconsole.a" "$w/bw_console.o"
   cp "$rt/link.ld" "$out/link.ld"
   cp "$rt/include/bw_console.h" "$out/include/bw_console.h"
-  "$clang" "${flags[@]}" -c "$root/runtime/atmega328p-console/bw_avr_arith.S" -o "$w/a_bw_avr_arith.o"
+  local arith="$root/runtime/atmega328p-console/bw_avr_arith.S"
+  [ -f "$rt/bw_avr_arith.S" ] && arith="$rt/bw_avr_arith.S"
+  "$clang" "${flags[@]}" -c "$arith" -o "$w/a_bw_avr_arith.o"
   local objs=("$w/a_bw_avr_arith.o")
   mapfile -t generic < <(cmake_list GENERIC_SOURCES)
   for f in avr/divmodhi4.S avr/udivmodhi4.S avr/divmodqi4.S avr/udivmodqi4.S "${generic[@]}"; do
