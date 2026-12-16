@@ -1,10 +1,8 @@
-#include <stdint.h>
-
 // Original 8 KiB CHR-ROM (512 8x8 2bpp tiles) for NROM qualification.
 // Tile 0: blank, Tile 1: solid color 1, Tile 2: border frame, Tile 3: diamond sprite.
 // Remaining tiles are zero-filled to fill the 8 KiB NROM CHR-ROM bank.
 __attribute__((used, section(".chr_rom")))
-const uint8_t nes_chr_rom[8192] = {
+const unsigned char nes_chr_rom[8192] = {
   // Tile 0: blank (16 bytes)
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

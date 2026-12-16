@@ -1,11 +1,11 @@
 #include "calc.h"
 
-int32_t seeded_data = 0x11223344;
-int32_t zero_bss;
+i32 seeded_data = 0x11223344;
+i32 zero_bss;
 
-__attribute__((noinline)) int32_t compute_m68k_result(int32_t factor) {
-  int32_t sum = 0;
-  for (int32_t i = 0; i < 6; i++) {
+__attribute__((noinline)) i32 compute_m68k_result(i32 factor) {
+  i32 sum = 0;
+  for (i32 i = 0; i < 6; i++) {
     sum += factor;
   }
   zero_bss += sum;

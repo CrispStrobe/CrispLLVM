@@ -1,16 +1,16 @@
 #include "calc.h"
 
-int16_t seeded_offset = 12;
-int16_t bss_accumulator;
-uint8_t ctor_ran;
+i16 seeded_offset = 12;
+i16 bss_accumulator;
+u8 ctor_ran;
 
 __attribute__((constructor)) static void init_fixture_state(void) {
   ctor_ran = 1;
 }
 
-__attribute__((noinline)) int16_t compute_signature(int16_t factor) {
-  int16_t scaled = factor * 12;
-  int16_t divided = scaled / 2;
+__attribute__((noinline)) i16 compute_signature(i16 factor) {
+  i16 scaled = factor * 12;
+  i16 divided = scaled / 2;
   bss_accumulator += divided;
-  return (int16_t)(bss_accumulator - seeded_offset + seeded_offset);
+  return (i16)(bss_accumulator - seeded_offset + seeded_offset);
 }

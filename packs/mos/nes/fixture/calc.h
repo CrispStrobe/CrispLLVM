@@ -1,14 +1,19 @@
 #ifndef CALC_H
 #define CALC_H
 
-#include <stdint.h>
+typedef unsigned char u8;
+typedef unsigned int u16;
+typedef int i16;
+
+_Static_assert(sizeof(u8) == 1 && sizeof(u16) == 2 && sizeof(i16) == 2 && sizeof(void *) == 2,
+               "expected MOS 16-bit freestanding model");
 
 #define FACTOR 7
 
-extern int16_t seeded_offset;
-extern int16_t bss_accumulator;
-extern uint8_t ctor_ran;
+extern i16 seeded_offset;
+extern i16 bss_accumulator;
+extern u8 ctor_ran;
 
-int16_t compute_signature(int16_t factor);
+i16 compute_signature(i16 factor);
 
 #endif
