@@ -52,10 +52,13 @@ Explicitly excluded: `eater/*`, `halt.S`, `nes/neslib/*`, `nes/nesdoug/*`,
 
 `ld.lld` emits both the validated `.nes` cartridge image and the relocated
 ELF32 file (`.nes.elf`). [debug.mjs](debug.mjs) extracts relocated symbols with
-CPU address, PRG/CHR/iNES offsets, section ranges, and DWARF `.debug_line`
-line-table entries when compiled with `debug: true` (`-g -fdebug-compilation-dir=/src`),
-bound to `romSha256` and `elfSha256` for stale-map rejection. Capabilities are
-reported strictly from what is actually decoded in the ELF.
+CPU address, PRG/CHR/iNES offsets, section ranges, and DWARF v2–v5 `.debug_line`
+line-table entries (resolving real filenames via `.debug_line_str`/`.debug_str`)
+when compiled with `debug: true` (`-g -fdebug-compilation-dir=/src`), bound to
+`romSha256` and `elfSha256` for stale-map rejection. Capabilities are reported
+strictly from what is actually decoded in the ELF, and RETRO-02 query helpers
+(`sourceLineToPc`, `pcToSourceLine`, `symbolByName`, `symbolAtAddress`) are
+exported for editor/debugger integration.
 
 ## Using the package
 
@@ -107,6 +110,8 @@ try {
 
 ## Remaining open acceptance gates
 
-- **Native Linux oracle run:** Passing in CI (`.github/workflows/mos-nes.yml`: 12/12 cases across `-O0`/`-Os`/`-Os -flto` × 16/32 KiB PRG-ROM × 42→48, direct `ld.lld` parity, 4/4 `zp`/`ram`/`prg_rom`/`chr_rom` overflow refusals, Ricoh 2A03 NMOS opcode check, and DWARF v5 real-filename decoding).
-- **Browser offline qualification:** `.github/workflows/mos-nes-browser.yml` (Chromium/Firefox/WebKit offline parity reusing cached `mos-wasm` toolchains).
+- **Native Linux oracle run:** Passing in CI (`.github/workflows/mos-nes.yml`, run `49731119540`: 12/12 cases across `-O0`/`-Os`/`-Os -flto` × 16/32 KiB PRG-ROM × 42→48, direct `ld.lld` parity, 4/4 `zp`/`ram`/`prg_rom`/`chr_rom` overflow refusals, Ricoh 2A03 NMOS opcode check, and DWARF v5 real-filename decoding).
+- **Browser offline qualification:** Passing in CI (`.github/workflows/mos-nes-browser.yml`, run `49720521042`: Chromium 12/12, Firefox 12/12, WebKit 12/12 byte-identical offline from IndexedDB with zero unexpected network requests, reusing cached `mos-wasm` `a`/`b`).
+- **Release verifier (`scripts/mos-nes-release.mjs`):** Validates development reports (`verify`) and enforces `bw-board` NES-02 guest execution before stable promotion (`prepare`).
 - **Full-system NES guest execution & publication:** Blocked on `bw-board` NES-02 supplying the independent Ricoh 2A03 + PPU + controller machine (`scripts/mos-nes-release.mjs prepare` enforces `requireGuestExecution: true`).
+- **P2 extensions ([extensions.mjs](extensions.mjs)):** `nes-nrom-chrram`, `nes-mmc1`, `nes-mmc3`, PAL timing, bank-qualified source maps, and explicit FDS refusal are scaffolded as `unqualified-p2-gate` pending NROM closure and independent mapper/IRQ execution gates.
