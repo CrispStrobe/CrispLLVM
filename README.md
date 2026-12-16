@@ -232,6 +232,7 @@ Release packages are built from locked source inputs, compared across independen
 To contribute, start with the source-only checks in the build guide. Compiler and runtime changes also need the relevant native and browser comparisons.
 
 - [Build from source, test and verify releases](docs/BUILD.md)
+- [Complete target and profile matrix](docs/PROFILES.md)
 - [Worker API reference](docs/WORKER-API.md)
 - [Reproduce consumer checks](tests/consumers/README.md)
 - [Run on a real browser/device and validate receipts](reports/README.md#llvm-03-device-runs)

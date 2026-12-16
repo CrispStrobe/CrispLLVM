@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundleAdapter } from './bundle-adapter.mjs';
 import { WASI_STDIN } from '../packages/runner/wasi-console.mjs';
+import { TIER1_PROFILES } from '../packs/tier1-profiles.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [wasmOut, pkgDir] = process.argv.slice(2, 4).map((p) => resolve(p));
@@ -16,6 +17,8 @@ const vi = process.argv.indexOf('--version');
 const version = vi > 0 ? process.argv[vi + 1] : '0.0.0-dev';
 const ni = process.argv.indexOf('--native');
 const nativeOut = ni > 0 ? resolve(process.argv[ni + 1]) : null;
+const t1i = process.argv.indexOf('--include-tier1');
+const tier1Root = t1i > 0 ? resolve(process.argv[t1i + 1]) : null;
 
 const allowRaw = JSON.parse(readFileSync(join(ROOT, 'lock/package-allowlist.json'), 'utf8'));
 const lock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
@@ -61,7 +64,27 @@ for (const t of allowRaw.trees || []) {
     treeFiles.push({ path: `${t.prefix}${p}`, from: `native:${rel}${p}`, inventory: t.inventory, component: t.component, license: t.license });
   }
 }
-const allow = { ...allowRaw, files: [...allowRaw.files, ...treeFiles] };
+const tier1Files = [];
+if (tier1Root) {
+  for (const id of Object.keys(TIER1_PROFILES)) {
+    for (const [rel, component, license] of [
+      ['crt0.o', 'crispllvm-runtime', 'Apache-2.0'],
+      ['link.ld', 'crispllvm-runtime', 'Apache-2.0'],
+      ['include/bw_console.h', 'crispllvm-runtime', 'Apache-2.0'],
+      ['libbwconsole.a', 'crispllvm-runtime', 'Apache-2.0'],
+      ['libclang_rt.builtins.a', 'compiler-rt-builtins', 'Apache-2.0 WITH LLVM-exception'],
+    ]) {
+      tier1Files.push({
+        path: `runtime/${id}/${rel}`,
+        from: `tier1:${id}/${rel}`,
+        inventory: 'target-runtime',
+        component,
+        license,
+      });
+    }
+  }
+}
+const allow = { ...allowRaw, files: [...allowRaw.files, ...treeFiles, ...tier1Files] };
 
 rmSync(pkgDir, { recursive: true, force: true });
 mkdirSync(pkgDir, { recursive: true });
@@ -77,7 +100,13 @@ for (const f of allow.files) {
     continue;
   }
   if (kind === 'native' && !nativeOut) { problems.push(`${f.path} needs --native <native-out>`); continue; }
-  const src = kind === 'wasm' ? join(wasmOut, rel) : kind === 'native' ? join(nativeOut, rel) : join(ROOT, rel);
+  const src = kind === 'wasm'
+    ? join(wasmOut, rel)
+    : kind === 'native'
+      ? join(nativeOut, rel)
+      : kind === 'tier1'
+        ? join(tier1Root, rel)
+        : join(ROOT, rel);
   if (!existsSync(src)) { problems.push(`missing ${f.path} (from ${f.from})`); continue; }
   mkdirSync(dirname(join(pkgDir, f.path)), { recursive: true });
   cpSync(src, join(pkgDir, f.path));
@@ -169,6 +198,16 @@ const manifest = {
       cxx: 'default for units .cpp/.cc: C++20 without exceptions, RTTI or a C++ standard library (-fno-exceptions -fno-rtti -fno-threadsafe-statics); global constructors/destructors run; operator new/delete over malloc (exhaustion aborts); a pure virtual call traps',
       evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
     },
+    ...(tier1Root
+      ? Object.fromEntries(Object.entries(TIER1_PROFILES).map(([id, spec]) => [id, {
+        profile: spec.backend === 'AVR' ? 'freestanding-c (integer)' : 'freestanding-c',
+        board: spec.board,
+        backend: spec.backend,
+        image: spec.intelHex ? 'ELF + Intel HEX (result.hex)' : 'ELF32 executable',
+        runtime: `runtime/${id}: crt0.o, link.ld, bw_console.h + libbwconsole.a, compiler-rt builtins`,
+        evidence: 'reports/ in the producing CI run; a target is unqualified until its stages pass there',
+      }]))
+      : {}),
   },
   licenses: {
     inventories: allow.inventories,
