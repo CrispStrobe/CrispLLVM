@@ -162,10 +162,43 @@ export function validateNesElfAndRom(rom, elf, options) {
     throw new Error(`NES RESET vector $${ines.vectors.reset.toString(16)} does not match _start $${startAddr.toString(16)}`);
   }
 
+  // LLVM-MOS text-sections.ld places 16-bit function pointer tables
+  // (__init_array and __fini_array) inside .text between user code and .nmi.
+  // Exclude only those exact symbol-bounded tables from instruction decoding
+  // while verifying every pointer in them targets PRG-ROM.
+  const skipRanges = [];
+  for (const [startName, endName] of [
+    ['__init_array_start', '__init_array_end'],
+    ['__fini_array_start', '__fini_array_end'],
+  ]) {
+    const s = symMap.get(startName);
+    const e = symMap.get(endName);
+    if (s !== undefined && e !== undefined && e > s) {
+      const startAddr16 = s & 0xffff;
+      const endAddr16 = e & 0xffff;
+      if (((endAddr16 - startAddr16) & 1) !== 0) {
+        throw new Error(`misaligned ${startName}..${endName} pointer table`);
+      }
+      skipRanges.push([startAddr16, endAddr16]);
+    }
+  }
+
   let validatedInstructions = 0;
   for (const sec of parsedElf.sections) {
     if (!sec.exec || !sec.alloc || !sec.data || sec.size === 0) continue;
-    const res = validateRicoh2A03Code(sec.data, sec.addr & 0xffff, sec.name);
+    const secBase = sec.addr & 0xffff;
+    for (const [s, e] of skipRanges) {
+      if (s >= secBase && e <= secBase + sec.size) {
+        for (let a = s; a < e; a += 2) {
+          const off = a - secBase;
+          const ptr = sec.data[off] | (sec.data[off + 1] << 8);
+          if (ptr < ines.prgBase || ptr >= 0xfffa) {
+            throw new Error(`invalid init/fini function pointer $${ptr.toString(16)} at $${a.toString(16)}`);
+          }
+        }
+      }
+    }
+    const res = validateRicoh2A03Code(sec.data, secBase, sec.name, skipRanges);
     validatedInstructions += res.instructions;
   }
   if (validatedInstructions === 0) {

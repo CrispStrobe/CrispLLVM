@@ -55,13 +55,22 @@ for (const op of NMOS_1) ALLOWED_2A03_OPCODE_LEN[op] = 1;
 for (const op of NMOS_2) ALLOWED_2A03_OPCODE_LEN[op] = 2;
 for (const op of NMOS_3) ALLOWED_2A03_OPCODE_LEN[op] = 3;
 
-export function validateRicoh2A03Code(bytes, baseAddr = 0x8000, sectionName = '.text') {
+export function validateRicoh2A03Code(bytes, baseAddr = 0x8000, sectionName = '.text', skipRanges = []) {
   if (!(bytes instanceof Uint8Array)) throw new Error('expected Uint8Array for code validation');
+  const sortedSkips = skipRanges
+    .filter(([start, end]) => end > start)
+    .sort((a, b) => a[0] - b[0]);
+  let skipIdx = 0;
   let offset = 0;
   let instructions = 0;
   while (offset < bytes.length) {
-    const op = bytes[offset];
     const addr = (baseAddr + offset) & 0xffff;
+    while (skipIdx < sortedSkips.length && addr >= sortedSkips[skipIdx][1]) skipIdx++;
+    if (skipIdx < sortedSkips.length && addr >= sortedSkips[skipIdx][0] && addr < sortedSkips[skipIdx][1]) {
+      offset = Math.min(bytes.length, sortedSkips[skipIdx][1] - baseAddr);
+      continue;
+    }
+    const op = bytes[offset];
     const addrHex = '$' + addr.toString(16).padStart(4, '0');
     const opHex = '0x' + op.toString(16).padStart(2, '0');
     if (op === 0xf8) {

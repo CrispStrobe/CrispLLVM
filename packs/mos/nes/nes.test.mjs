@@ -244,6 +244,12 @@ test('NES-01a/b Ricoh 2A03 opcode validator enforces documented nondecimal NMOS 
   assert.throws(() => validateRicoh2A03Code(new Uint8Array([0xa3, 0x10]), 0x8000), /non-NMOS/);
   // Reject truncated instruction
   assert.throws(() => validateRicoh2A03Code(new Uint8Array([0x4c, 0x00]), 0x8000), /truncated/);
+
+  // Skip explicit __init_array pointer table bytes (e.g. $801c -> low byte 0x1c) while still decoding surrounding code
+  const withInitArray = new Uint8Array([0x78, 0xd8, 0x1c, 0x80, 0x40]); // SEI; CLD; .word $801c; RTI
+  const skipped = validateRicoh2A03Code(withInitArray, 0x8000, '.text', [[0x8002, 0x8004]]);
+  assert.equal(skipped.instructions, 3);
+  assert.throws(() => validateRicoh2A03Code(withInitArray, 0x8000, '.text', []), /TRB abs/);
 });
 
 test('NES-01b iNES 2.0 validator accepts 16/32 KiB NROM and rejects malformed headers/assets/vectors', () => {
