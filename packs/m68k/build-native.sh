@@ -39,7 +39,7 @@ cp -L "$work/build/bin/clang" "$out/bin/clang"
 major="$(sed -n 's/^ *set(LLVM_VERSION_MAJOR \([0-9]*\)).*/\1/p' "$work/src/cmake/Modules/LLVMVersion.cmake")"
 mkdir -p "$out/lib/clang"
 cp -r "$work/build/lib/clang/$major" "$out/lib/clang/$major"
+cp -r "$work/src/compiler-rt/lib/builtins" "$out/builtins-src"
 
-"$here/build-runtime.sh" "$out/bin/clang" "$work/src/compiler-rt/lib/builtins" "$out/runtime/m68k-bare-68000"
 "$out/bin/clang" --version | tee "$out/VERSION.txt"
 (cd "$out" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$out/SHA256SUMS"
