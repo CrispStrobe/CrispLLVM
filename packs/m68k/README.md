@@ -26,16 +26,64 @@ experimental LLVM target (`-DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=M68k`) and that
   base 68000 (32-bit/64-bit multiply/divide/modulo/shift, exact-width overflow
   `mulosi4`/`mulodi4`, bit-count and byte-swap helpers).
 
+## Using the package
+
+### Modular client
+
+```js
+import { installM68k, inspectM68k, createM68kCompiler } from './client/packs/m68k/client.mjs';
+
+if (!(await inspectM68k()).complete) {
+  await installM68k(new URL('./pack/', import.meta.url));
+}
+const compiler = await createM68kCompiler({ timeoutMs: 60000 });
+try {
+  const { image, elf, entry, layout, debugMap, stats } = await compiler.compile(
+    { 'main.c': 'int main(void) { return 42; }' },
+    { opt: '-Os', loadAddress: 0x00001000, maxBytes: 524288 },
+  );
+  console.log(image.byteLength, elf.byteLength, entry, layout, debugMap.capabilities, stats);
+} finally {
+  compiler.dispose();
+}
+```
+
+### Manifest-pinned single-file adapter
+
+```js
+const where = { cacheName: 'my-app-m68k-v1', manifestSha256, storage: 'indexeddb' };
+if (!(await adapter.inspectPackage(where.cacheName)).complete) {
+  await adapter.installPackage(packUrl, where);
+}
+const compiler = adapter.createCompiler(where, { limits: { timeLimitMs: 60000 } });
+try {
+  const { image, elf, entry, debugMap } = await compiler.compile(
+    { 'main.c': 'int main(void) { return 42; }' },
+    { opt: '-O2', loadAddress: 0x00020000 },
+  );
+  // Load image at loadAddress (or elf via ELF loader) on Musashi/vAmiga.
+} finally {
+  compiler.dispose();
+}
+```
+
+### Project contract and limits
+
+- Plain object mapping relative ASCII paths (1–16 `.c` units, up to 64 `.c`/`.h` files, 64 KiB per file, 512 KiB total, no NUL).
+- Freestanding base-68000 profile with no installed system headers or hosted C library (use built-in C types / `_Static_assert`).
+- Options: `opt` (`-O0` | `-Os` | `-O2`), `loadAddress` (non-negative even address), `maxBytes` (default 512 KiB chip RAM), `entrySymbol` (default `_start`), `debug` (`false` | `true`).
+- Returns `{ image, elf, entry, layout, debugMap, isaCheck, stats }`.
+
 ## Run local unit tests
 
 ```sh
-node --test packs/m68k/*.test.mjs
+node --test packs/m68k/*.test.mjs scripts/m68k-release.test.mjs
 ```
 
 ## Remaining open gates
 
 - Freeze bare-68000 memory/vector/termination contract with RETRO-00 and ACK AMIGA-02.
-- Build an optional experimental `M68k` Clang native + WebAssembly pilot in CI.
+- Complete the optional experimental `M68k` Clang native + two-slot Wasm CI runs (`.github/workflows/m68k.yml`, `.github/workflows/m68k-browser.yml`).
 - Execute relocated 42→48 and arithmetic/overflow fixtures on the ACK Musashi CPU
-  oracle and vAmiga full-system machine (AMIGA-01/05).
+  oracle and vAmiga full-system machine (AMIGA-01/05) before promoting via `.github/workflows/m68k-release.yml`.
 - Any AmigaOS HUNK conversion will use ACK AMIGA-03 shared format fixtures.

@@ -1,0 +1,50 @@
+name: M68k release
+
+# Promote an already-qualified m68k-browser.yml run. Never rebuilds LLVM during
+# publication. Refuses -dev versions or pending Musashi/vAmiga guest execution.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Green m68k-browser.yml workflow run ID'
+        required: true
+        type: string
+      request_json:
+        description: 'Path to reviewed release request JSON'
+        required: true
+        default: '.github/m68k-release.json'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - run: npm run lint
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: m68k-development
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: m68k-browser-comparison
+          path: reports
+      - run: node scripts/m68k-release.mjs prepare candidate reports release-assets "${{ inputs.request_json }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-release-assets
+          path: release-assets
+          if-no-files-found: error
