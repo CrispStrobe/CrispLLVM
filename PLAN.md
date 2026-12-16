@@ -38,7 +38,7 @@ passed across native/Node and Chromium/Firefox/WebKit. The published
 `manifest.json` SHA-256 is
 `ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6`
 (`crispllvm-wasm-minimal-0.6.2.tar.gz` SHA-256 `980fde5968cf77b5ba859911a109a5b2e52f3baddabd1d923fcdceee95dbe5ae`);
-GitHub Pages mirror deployment (`49870316455` / `49874079593`) is queued.
+GitHub Pages mirror deployment ([run 49877912493](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49877912493)) succeeded and the live Pages `manifest.json` SHA-256 matches bit-for-bit.
 
 [v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1) delivers
 bounded package-download retries, compiler Worker recovery and WASI run cleanup
@@ -69,7 +69,7 @@ and [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xt
 (manifest `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35`,
 qualified in [run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880))
 are all published with the shared `#45`/`#48` installer and atomic storage fixes;
-GitHub Pages mirror deployment (`49877912493`) is queued. Earlier `0.1.0` archives and pins remain unchanged.
+GitHub Pages mirror deployment ([run 49877912493](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49877912493)) succeeded and all three live Pages manifests match bit-for-bit. Earlier `0.1.0` archives and pins remain unchanged.
 
 [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) has its own
 [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json), install location and
@@ -111,7 +111,7 @@ the active document. The companion files used by symbol queries are temporary.
 
 | Area | Evidence needed |
 | --- | --- |
-| LLVM-03 storage activation | Delivered across all four published families: general [v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) (`ee5f8b34…`), [mos-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1), [z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1), and [xtensa-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1). Pages mirror (`49877912493`) queued; editor adoption remains open. |
+| LLVM-03 storage activation | Delivered across all four published families and mirrored live on GitHub Pages ([run 49877912493](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49877912493)): general [v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) (`ee5f8b34…`), [mos-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1), [z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1), and [xtensa-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1). Editor adoption remains open. |
 | LLVM-12 run lifecycle | General v0.6.1 includes WASI startup, message-transfer and output-callback cleanup from [#44](https://github.com/CrispStrobe/CrispLLVM/pull/44). [Release evidence](HISTORY.md#2026-12-13--v061-reliability-release-and-live-installation) binds the shipped runner; editor adoption of the new package remains open. |
 | LLVM-10d | [Z80 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654) and mirrored. A local Chromium install from Pages matched four native images offline; the [hosted post-deployment check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49019731022/job/150790555258) also passed. Brickwright adoption remains separate. |
 | LLVM-11 | [ESP32 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248) and [installed from Pages offline](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855). Supplier release and live-install acceptance are complete for the classic ESP32 simulator. Brickwright adoption, hardware and SDK acceptance remain open. |

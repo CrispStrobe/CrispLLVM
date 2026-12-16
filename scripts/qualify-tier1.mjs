@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { elfToIntelHex } from '../packages/core/llvm-core.mjs';
@@ -14,7 +14,9 @@ import { TIER1_PROFILES } from '../packs/tier1-profiles.mjs';
 const nativeDir = resolve(process.argv[2] || 'native-out');
 const runtimeRoot = resolve(process.argv[3] || '.cache/tier1-runtime');
 const clang = join(nativeDir, 'bin/clang');
-const lld = join(nativeDir, 'bin/ld.lld');
+const ldLld = join(nativeDir, 'bin/ld.lld');
+const lld = existsSync(ldLld) ? ldLld : join(nativeDir, 'bin/lld');
+const lldPrefix = existsSync(ldLld) ? [] : ['-flavor', 'gnu'];
 const reportPath = resolve('.cache/tier1-reference.json');
 mkdirSync('.cache', { recursive: true });
 
@@ -40,6 +42,7 @@ for (const [id, spec] of Object.entries(TIER1_PROFILES)) {
         execFileSync(clang, [...cflags, opt, '-c', 'calc.c', '-o', 'calc.o'], { cwd: dir, timeout: 60_000 });
         execFileSync(clang, [...cflags, opt, '-c', 'main.c', '-o', 'main.o'], { cwd: dir, timeout: 60_000 });
         const ldArgs = [
+          ...lldPrefix,
           ...spec.lld.map(mapPath),
           'main.o', 'calc.o',
           ...spec.lldAfter.map(mapPath),

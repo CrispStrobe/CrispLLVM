@@ -44,7 +44,7 @@ Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus th
 <a id="v061"></a>
 <a id="v062"></a>
 
-The current general release is **v0.6.2** (adapter 0.8.0), built from LLVM 23.1.7. Download and self-host the extracted [v0.6.2 release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz), or use the live CORS-enabled [v0.6.1 Pages mirror](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) while the `v0.6.2` Pages mirror finishes deploying. The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
+The current general release is **v0.6.2** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz). The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
 
 v0.6.2 adds atomic Cache Storage / IndexedDB activation (`#48`) and accurate retry-transfer accounting (`#45`) atop v0.6.1's transient download retries, Worker startup recovery, and interrupted WASI cleanup. It keeps adapter interface 0.8.0 and the same five targets. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) ship the same installer and storage fixes under their own versions.
 
@@ -55,8 +55,8 @@ Every release contains a self-contained JavaScript module, `crispllvm-adapter.js
 Save this as `main.mjs` and load it from a page with `<script type="module" src="./main.mjs"></script>`. It installs the pinned compiler, compiles a C function to WebAssembly, and prints `42` in the browser console. The first installation downloads the package.
 
 ```js
-const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/';
-const pin = '3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55';
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/';
+const pin = 'ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6';
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -181,14 +181,14 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 
 | Package | Installed payload | Manifest | Download |
 | --- | ---: | --- | --- |
-| General v0.6.2 (latest release) | 99.3 MiB | `ee5f8b34…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz) |
-| General v0.6.1 (live Pages) | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
-| MOS 0.1.1 (latest release) | 67.7 MiB | `c6f08f59…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.1/crispllvm-mos-eater-0.1.1.tar.gz) |
-| MOS 0.1.0 (live Pages) | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
-| Z80 0.1.1 (latest release) | 66.4 MiB | `bba616b2…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.1/crispllvm-z80-0.1.1.tar.gz) |
-| Z80 0.1.0 (live Pages) | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
-| Xtensa 0.1.1 (latest release) | 66.6 MiB | `b9a71ed6…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.1/crispllvm-xtensa-esp32-0.1.1.tar.gz) |
-| Xtensa 0.1.0 (live Pages) | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
+| General v0.6.2 (latest) | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz) |
+| General v0.6.1 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
+| MOS 0.1.1 (latest) | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.1/crispllvm-mos-eater-0.1.1.tar.gz) |
+| MOS 0.1.0 | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
+| Z80 0.1.1 (latest) | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.1/crispllvm-z80-0.1.1.tar.gz) |
+| Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
+| Xtensa 0.1.1 (latest) | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.1/crispllvm-xtensa-esp32-0.1.1.tar.gz) |
+| Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
 
 These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest SHA-256 values in your integration:
 
