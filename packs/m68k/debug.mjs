@@ -10,7 +10,7 @@ function classifySpace(addr, layout) {
   return 'other';
 }
 
-export function buildM68kDebugMap(linked, { imageSha256 } = {}) {
+export function buildM68kDebugMap(linked, { imageSha256, elfSha256 } = {}) {
   if (!linked || !(linked.image instanceof Uint8Array) || !linked.layout) {
     throw new Error('expected linked M68k result');
   }
@@ -42,6 +42,7 @@ export function buildM68kDebugMap(linked, { imageSha256 } = {}) {
     schema: 'crispllvm-m68k-debug-map/1',
     target: 'm68k-bare-68000',
     imageSha256: imageSha256 ?? null,
+    elfSha256: elfSha256 ?? null,
     entry,
     layout,
     capabilities: {

@@ -22,6 +22,7 @@ const readFixture = (name) => readFileSync(new URL('./fixture/' + name, import.m
 const baseSources = {
   'main.c': readFixture('main.c'),
   'calc.c': readFixture('calc.c'),
+  'arith.c': readFixture('arith.c'),
   'calc.h': readFixture('calc.h'),
 };
 
@@ -58,7 +59,8 @@ for (const { opt } of modes) {
       const sources = { ...baseSources, 'calc.h': baseSources['calc.h'].replace('FACTOR 7', 'FACTOR ' + factor) };
       const out = await compileM68k(tc, sources, { opt, loadAddress });
       const imageSha256 = createHash('sha256').update(out.image).digest('hex');
-      const debugMap = buildM68kDebugMap(out, { imageSha256 });
+      const elfSha256 = createHash('sha256').update(out.elf).digest('hex');
+      const debugMap = buildM68kDebugMap(out, { imageSha256, elfSha256 });
 
       // Verify big-endian seeded_data = 0x11223344 in .data.
       const seededSym = debugMap.symbols.find((s) => s.name === 'seeded_data');
@@ -71,6 +73,8 @@ for (const { opt } of modes) {
         entry: out.entry,
         imageBytes: out.image.length,
         imageSha256,
+        elfBytes: out.elf.length,
+        elfSha256,
         layout: out.layout,
         relocations: out.relocationsApplied.length,
         checkedEntries: out.isaCheck.checkedEntries,
@@ -81,10 +85,18 @@ for (const { opt } of modes) {
   }
 }
 
-// Verify RAM budget overflow refusal.
+// Verify deliberate unsupported operations and RAM budget overflow refusals.
 await assert.rejects(
   compileM68k(tc, baseSources, { opt: '-Os', loadAddress: 0x1000, maxBytes: 64 }),
   /exceeds budget/,
+);
+await assert.rejects(
+  compileM68k(tc, { 'main.c': 'int missing_ext(void); int main(void) { return missing_ext(); }' }, { opt: '-Os', loadAddress: 0x1000 }),
+  /unresolved M68k symbol missing_ext/,
+);
+await assert.rejects(
+  compileM68k(tc, { 'main.c': 'int main(void) { __asm__ volatile(".short 0xf200"); return 0; }' }, { opt: '-O0', loadAddress: 0x1000 }),
+  /Line-F.*FPU/,
 );
 
 const report = {

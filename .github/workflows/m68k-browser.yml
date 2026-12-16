@@ -1,0 +1,132 @@
+name: M68k browser pilot
+
+# Manual dispatch only so experimental M68k two-slot Wasm builds never starve main CI.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m68k-browser-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - id: cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/m68k-native
+          key: m68k-native-${{ hashFiles('packs/m68k/build-*', 'packs/m68k/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node scripts/inputs.mjs fetch .cache/inputs
+          packs/m68k/build-native.sh .cache/inputs /tmp/m68k-native-work .cache/m68k-native
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-native-tools
+          path: .cache/m68k-native
+          retention-days: 7
+          if-no-files-found: error
+
+  tools:
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [a, b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m68k-native-tools
+          path: .cache/m68k-native
+      - id: cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: m68k-wasm
+          key: m68k-wasm-${{ matrix.slot }}-${{ hashFiles('packs/m68k/build-*', 'packs/m68k/inputs.json', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node scripts/inputs.mjs fetch .cache/inputs
+          packs/m68k/build-wasm.sh .cache/inputs .cache/m68k-native /tmp/m68k-wasm-work m68k-wasm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-wasm-tools-${{ matrix.slot }}
+          path: m68k-wasm
+          retention-days: 7
+          if-no-files-found: error
+
+  offline:
+    needs: [native, tools]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m68k-native-tools
+          path: .cache/m68k-native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m68k-wasm-tools-a
+          path: m68k-wasm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: m68k-wasm-tools-b
+          path: repeat
+      - name: Compare both independent M68k toolchains
+        run: |
+          diff -qr m68k-wasm repeat
+          mkdir -p .cache
+          cp -r .cache/m68k-native/runtime/m68k-bare-68000 .cache/m68k-runtime
+          (cd m68k-wasm && sha256sum clang.wasm clang.mjs notices/*) | tee .cache/m68k-tools.sha256
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/m68k/*.test.mjs scripts/m68k-release.test.mjs
+      - run: node packs/m68k/qualify.mjs .cache/m68k-native
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node packs/m68k/check-browser.mjs chromium
+      - run: node packs/m68k/check-browser.mjs firefox
+      - run: node packs/m68k/check-browser.mjs webkit
+      - name: Verify M68k candidate and reports
+        run: |
+          (cd .cache/m68k-candidate && sha256sum -c SHA256SUMS)
+          node scripts/m68k-release.mjs verify .cache/m68k-candidate \
+            .cache/m68k-reference.json .cache/m68k-browser.json \
+            .cache/m68k-browser-firefox.json .cache/m68k-browser-webkit.json
+          mkdir m68k-reports
+          cp .cache/m68k-reference.json .cache/m68k-tools.sha256 .cache/m68k-browser.json \
+            .cache/m68k-browser-firefox.json .cache/m68k-browser-webkit.json m68k-reports/
+          mv .cache/m68k-candidate m68k-development
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-browser-comparison
+          path: m68k-reports
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m68k-development
+          path: m68k-development
+          retention-days: 14
+          if-no-files-found: error

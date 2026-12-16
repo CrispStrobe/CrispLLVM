@@ -5,6 +5,7 @@ import {
   R_68K_32,
   R_68K_PC16,
   R_68K_PC32,
+  emitM68kElf,
   linkM68kObjects,
   parseM68kObject,
 } from './linker.mjs';
@@ -156,6 +157,18 @@ test('AMIGA-06 M68k linker relocates multi-unit objects cleanly at two load addr
     assert.equal(dv.getInt16(2, false), 10);
     // MOVEA.L immediate: global_val = loadAddress + 16
     assert.equal(dv.getUint32(6, false), loadAddress + 16);
+
+    // Verify retained big-endian ET_EXEC EM_68K ELF32 output
+    const elf = emitM68kElf(out);
+    const edv = new DataView(elf.buffer);
+    assert.deepEqual([...elf.subarray(0, 6)], [0x7f, 0x45, 0x4c, 0x46, 1, 2]);
+    assert.equal(edv.getUint16(16, false), 2); // ET_EXEC
+    assert.equal(edv.getUint16(18, false), EM_68K);
+    assert.equal(edv.getUint32(24, false), loadAddress); // e_entry
+    assert.equal(edv.getUint32(52, false), 1); // PT_LOAD
+    assert.equal(edv.getUint32(52 + 8, false), loadAddress); // p_vaddr
+    assert.equal(edv.getUint32(52 + 16, false), out.image.length); // p_filesz
+    assert.equal(edv.getUint32(52 + 20, false), out.layout.totalRamBytes); // p_memsz
   }
 });
 

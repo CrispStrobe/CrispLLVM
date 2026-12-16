@@ -10,5 +10,6 @@ extern i32 seeded_data;
 extern i32 zero_bss;
 
 i32 compute_m68k_result(i32 factor);
+i32 verify_m68k_arith(i32 a, i32 b);
 
 #endif

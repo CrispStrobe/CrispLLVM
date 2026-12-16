@@ -57,13 +57,56 @@ line-table entries when compiled with `debug: true` (`-g -fdebug-compilation-dir
 bound to `romSha256` and `elfSha256` for stale-map rejection. Capabilities are
 reported strictly from what is actually decoded in the ELF.
 
+## Using the package
+
+### Modular client
+
+```js
+import { installNes, inspectNes, createNesCompiler } from './client/packs/mos/nes/client.mjs';
+
+if (!(await inspectNes()).complete) {
+  await installNes(new URL('./pack/', import.meta.url));
+}
+const compiler = await createNesCompiler({ timeoutMs: 60000 });
+try {
+  const { rom, elf, ines, debugMap, stats } = await compiler.compile({
+    'main.c': 'int main(void) { return 42; }',
+  }, { opt: '-Os', lto: false, prgRomKiB: 32, chrRomKiB: 8, mirroring: 'vertical', debug: false });
+  console.log(rom.byteLength, ines.vectors, debugMap.capabilities, stats);
+} finally {
+  compiler.dispose();
+}
+```
+
+### Manifest-pinned single-file adapter
+
+```js
+// adapter is verified against manifest.json before importing from a Blob URL.
+const where = { cacheName: 'my-app-nes-v1', manifestSha256, storage: 'indexeddb' };
+if (!(await adapter.inspectPackage(where.cacheName)).complete) {
+  await adapter.installPackage(packUrl, where);
+}
+const compiler = adapter.createCompiler(where, { limits: { timeLimitMs: 60000 } });
+try {
+  const { rom, elf, debugMap } = await compiler.compile(
+    { 'main.c': 'int main(void) { return 42; }' },
+    { opt: '-O0', prgRomKiB: 16, debug: true },
+  );
+  // Load rom (.nes) into an independent NES machine; use debugMap (bound to romSha256/elfSha256) for symbols/lines.
+} finally {
+  compiler.dispose();
+}
+```
+
+### Project contract and limits
+
+- Plain object mapping relative ASCII paths (1–16 `.c` units, up to 64 `.c`/`.h` files, 64 KiB per file, 512 KiB total, no NUL).
+- Freestanding profile with no installed system headers or hosted C library (use built-in C types / `_Static_assert`).
+- Options: `opt` (`-O0` | `-Os`), `lto` (`false` | `true`), `prgRomKiB` (`16` | `32`), `chrRomKiB` (`8`), `mirroring` (`vertical` | `horizontal`), `debug` (`false` | `true`).
+- Returns `{ rom, elf, ines, debugMap, validatedInstructions, stats }`.
+
 ## Remaining open acceptance gates
 
-- **Native Linux oracle run:** Run `node packs/mos/nes/qualify.mjs` on Linux x86-64
-  (CI or Linux host) to verify the native LLVM-MOS oracle, direct LLD parity,
-  and budget overflow refusals.
-- **Full-system NES guest execution:** Blocked on `bw-board` NES-02 supplying
-  the independent Ricoh 2A03 + PPU + controller machine.
-- **Browser offline qualification & publication:** Package staging and
-  Chromium/Firefox/WebKit offline checks follow once the native and guest gates
-  are green.
+- **Native Linux oracle run:** Passing in CI (`.github/workflows/mos-nes.yml`: 12/12 cases across `-O0`/`-Os`/`-Os -flto` × 16/32 KiB PRG-ROM × 42→48, direct `ld.lld` parity, 4/4 `zp`/`ram`/`prg_rom`/`chr_rom` overflow refusals, Ricoh 2A03 NMOS opcode check, and DWARF v5 real-filename decoding).
+- **Browser offline qualification:** `.github/workflows/mos-nes-browser.yml` (Chromium/Firefox/WebKit offline parity reusing cached `mos-wasm` toolchains).
+- **Full-system NES guest execution & publication:** Blocked on `bw-board` NES-02 supplying the independent Ricoh 2A03 + PPU + controller machine (`scripts/mos-nes-release.mjs prepare` enforces `requireGuestExecution: true`).

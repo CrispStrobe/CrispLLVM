@@ -29,7 +29,7 @@ assert.equal(native.cases.length, 12);
 
 const { sums, sumsText, pin, manifest } = stageCandidate(pending);
 const sources = Object.fromEntries(
-  ['main.c', 'calc.c', 'calc.h'].map((p) => [p, read('packs/m68k/fixture/' + p)]),
+  ['main.c', 'calc.c', 'arith.c', 'calc.h'].map((p) => [p, read('packs/m68k/fixture/' + p)]),
 );
 
 const shell = ['/', ...[...sums.keys()].filter((p) => p.startsWith('client/')).map((p) => '/' + p)];

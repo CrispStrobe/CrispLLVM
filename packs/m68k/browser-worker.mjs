@@ -78,20 +78,21 @@ self.onmessage = async ({ data }) => {
   try {
     compiler ??= await openPack(data);
     const linked = await compileM68k(compiler, sources, options);
-    const imageSha256 = await sha256Hex(linked.image);
-    const debugMap = buildM68kDebugMap(linked, { imageSha256 });
+    const [imageSha256, elfSha256] = await Promise.all([sha256Hex(linked.image), sha256Hex(linked.elf)]);
+    const debugMap = buildM68kDebugMap(linked, { imageSha256, elfSha256 });
     self.postMessage(
       {
         type: 'm68k',
         id,
         image: linked.image,
+        elf: linked.elf,
         entry: linked.entry,
         layout: linked.layout,
         debugMap,
         isaCheck: linked.isaCheck,
         stats: linked.stats,
       },
-      [linked.image.buffer],
+      [linked.image.buffer, linked.elf.buffer],
     );
   } catch (error) {
     self.postMessage({ type: 'error', id, message: String(error.message ?? error).slice(0, 8192) });

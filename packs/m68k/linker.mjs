@@ -389,3 +389,132 @@ export function linkM68kObjects(
     relocationsApplied,
   };
 }
+
+// Emit a standards-compliant big-endian ELF32 ET_EXEC (EM_68K) binary from a
+// linked base-68000 result so callers retain both the flat image and a real
+// relocated ELF for disassemblers, debuggers, and Musashi/vAmiga loaders.
+export function emitM68kElf(linked) {
+  const { image, entry, layout, symbols } = linked;
+  const enc = new TextEncoder();
+  const strPool = [0];
+  const shstrPool = [0];
+  const addStr = (pool, s) => {
+    const o = pool.length;
+    for (const b of enc.encode(s)) pool.push(b);
+    pool.push(0);
+    return o;
+  };
+
+  // Fixed section indices:
+  // 0=NULL, 1=.text, 2=.rodata, 3=.data, 4=.bss, 5=.symtab, 6=.strtab, 7=.shstrtab
+  const secIdxFor = (addr) => {
+    if (addr >= layout.textStart && addr < layout.textStart + layout.textSize) return 1;
+    if (addr >= layout.rodataStart && addr < layout.rodataStart + layout.rodataSize) return 2;
+    if (addr >= layout.dataStart && addr < layout.dataStart + layout.dataSize) return 3;
+    if (addr >= layout.bssStart && addr < layout.bssStart + layout.bssSize) return 4;
+    return SHN_ABS;
+  };
+
+  const symEntries = [{ name: '', value: 0, size: 0, bind: 0, type: 0, shndx: 0 }];
+  for (const s of symbols) {
+    symEntries.push({
+      name: s.name,
+      value: s.address,
+      size: s.size || 0,
+      bind: s.bind ?? STB_GLOBAL,
+      type: secIdxFor(s.address) === 1 ? 2 : 1,
+      shndx: s.section === '*ABS*' ? SHN_ABS : secIdxFor(s.address),
+    });
+  }
+  const symBuf = new Uint8Array(symEntries.length * 16);
+  const symDv = new DataView(symBuf.buffer);
+  for (let i = 0; i < symEntries.length; i++) {
+    const s = symEntries[i];
+    const o = i * 16;
+    symDv.setUint32(o, s.name ? addStr(strPool, s.name) : 0, false);
+    symDv.setUint32(o + 4, s.value >>> 0, false);
+    symDv.setUint32(o + 8, s.size >>> 0, false);
+    symBuf[o + 12] = ((s.bind & 0xf) << 4) | (s.type & 0xf);
+    symDv.setUint16(o + 14, s.shndx, false);
+  }
+  const strBuf = new Uint8Array(strPool);
+
+  const ehSize = 52;
+  const phSize = 32;
+  const imgFileOff = ehSize + phSize; // 84 (even-aligned)
+  const textSlice = image.subarray(layout.textStart - layout.loadAddress, layout.textStart - layout.loadAddress + layout.textSize);
+  const rodataSlice = image.subarray(layout.rodataStart - layout.loadAddress, layout.rodataStart - layout.loadAddress + layout.rodataSize);
+  const dataSlice = image.subarray(layout.dataStart - layout.loadAddress, layout.dataStart - layout.loadAddress + layout.dataSize);
+
+  const secDefs = [
+    { name: '', type: 0, flags: 0, addr: 0, offset: 0, size: 0, link: 0, info: 0, align: 0, entsize: 0 },
+    { name: '.text', type: SHT_PROGBITS, flags: SHF_ALLOC | SHF_EXECINSTR, addr: layout.textStart, offset: imgFileOff + (layout.textStart - layout.loadAddress), size: textSlice.length, link: 0, info: 0, align: 2, entsize: 0 },
+    { name: '.rodata', type: SHT_PROGBITS, flags: SHF_ALLOC, addr: layout.rodataStart, offset: imgFileOff + (layout.rodataStart - layout.loadAddress), size: rodataSlice.length, link: 0, info: 0, align: 2, entsize: 0 },
+    { name: '.data', type: SHT_PROGBITS, flags: SHF_ALLOC | SHF_WRITE, addr: layout.dataStart, offset: imgFileOff + (layout.dataStart - layout.loadAddress), size: dataSlice.length, link: 0, info: 0, align: 2, entsize: 0 },
+    { name: '.bss', type: SHT_NOBITS, flags: SHF_ALLOC | SHF_WRITE, addr: layout.bssStart, offset: imgFileOff + image.length, size: layout.bssSize, link: 0, info: 0, align: 2, entsize: 0 },
+    { name: '.symtab', type: SHT_SYMTAB, flags: 0, addr: 0, offset: 0, size: symBuf.length, link: 6, info: 1, align: 4, entsize: 16 },
+    { name: '.strtab', type: 3, flags: 0, addr: 0, offset: 0, size: strBuf.length, link: 0, info: 0, align: 1, entsize: 0 },
+    { name: '.shstrtab', type: 3, flags: 0, addr: 0, offset: 0, size: 0, link: 0, info: 0, align: 1, entsize: 0 },
+  ];
+  const nameOffs = secDefs.map((s) => (s.name ? addStr(shstrPool, s.name) : 0));
+  const shstrBuf = new Uint8Array(shstrPool);
+  secDefs[7].size = shstrBuf.length;
+
+  const symOff = alignUp(imgFileOff + image.length, 4);
+  const strOff = symOff + symBuf.length;
+  const shstrOff = strOff + strBuf.length;
+  const shoff = alignUp(shstrOff + shstrBuf.length, 4);
+  secDefs[5].offset = symOff;
+  secDefs[6].offset = strOff;
+  secDefs[7].offset = shstrOff;
+
+  const totalSize = shoff + secDefs.length * 40;
+  const elf = new Uint8Array(totalSize);
+  const dv = new DataView(elf.buffer);
+
+  // ELF32 big-endian ET_EXEC header
+  elf.set([0x7f, 0x45, 0x4c, 0x46, 1, 2, 1], 0);
+  dv.setUint16(16, 2, false); // ET_EXEC
+  dv.setUint16(18, EM_68K, false);
+  dv.setUint32(20, 1, false);
+  dv.setUint32(24, entry >>> 0, false);
+  dv.setUint32(28, ehSize, false); // e_phoff
+  dv.setUint32(32, shoff, false);
+  dv.setUint16(40, ehSize, false);
+  dv.setUint16(42, phSize, false);
+  dv.setUint16(44, 1, false); // e_phnum
+  dv.setUint16(46, 40, false);
+  dv.setUint16(48, secDefs.length, false);
+  dv.setUint16(50, 7, false); // e_shstrndx
+
+  // PT_LOAD program header
+  dv.setUint32(ehSize, 1, false); // PT_LOAD
+  dv.setUint32(ehSize + 4, imgFileOff, false);
+  dv.setUint32(ehSize + 8, layout.loadAddress >>> 0, false);
+  dv.setUint32(ehSize + 12, layout.loadAddress >>> 0, false);
+  dv.setUint32(ehSize + 16, image.length >>> 0, false);
+  dv.setUint32(ehSize + 20, layout.totalRamBytes >>> 0, false);
+  dv.setUint32(ehSize + 24, 7, false); // PF_R | PF_W | PF_X
+  dv.setUint32(ehSize + 28, 2, false); // p_align
+
+  elf.set(image, imgFileOff);
+  elf.set(symBuf, symOff);
+  elf.set(strBuf, strOff);
+  elf.set(shstrBuf, shstrOff);
+
+  for (let i = 0; i < secDefs.length; i++) {
+    const s = secDefs[i];
+    const h = shoff + i * 40;
+    dv.setUint32(h, nameOffs[i], false);
+    dv.setUint32(h + 4, s.type, false);
+    dv.setUint32(h + 8, s.flags, false);
+    dv.setUint32(h + 12, s.addr >>> 0, false);
+    dv.setUint32(h + 16, s.offset >>> 0, false);
+    dv.setUint32(h + 20, s.size >>> 0, false);
+    dv.setUint32(h + 24, s.link, false);
+    dv.setUint32(h + 28, s.info, false);
+    dv.setUint32(h + 32, s.align, false);
+    dv.setUint32(h + 36, s.entsize, false);
+  }
+  return elf;
+}

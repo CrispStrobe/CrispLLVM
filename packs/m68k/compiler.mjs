@@ -3,7 +3,7 @@
 // Compiles units with Clang (--target=m68k-unknown-elf -mcpu=M68000) and links
 // them with the freestanding EM_68K ELF32 static linker (LLVM 23.1.7 has no
 // lld/ELF/Arch/M68k.cpp).
-import { EM_68K, linkM68kObjects } from './linker.mjs';
+import { EM_68K, emitM68kElf, linkM68kObjects } from './linker.mjs';
 import { validateM68kBaseImage } from './isa.mjs';
 
 export const target = 'm68k-bare-68000';
@@ -130,9 +130,11 @@ export async function compileM68k(tc, sources, rawOptions = {}) {
     libraryObjects,
   });
   const isaCheck = validateM68kBaseImage(linked);
+  const elf = emitM68kElf(linked);
 
   return {
     ...linked,
+    elf,
     isaCheck,
     stats,
   };

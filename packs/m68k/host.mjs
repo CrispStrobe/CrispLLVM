@@ -35,10 +35,12 @@ export function createCompiler({ cacheName, manifestSha256, storage = 'indexeddb
       if (
         data.type === 'm68k' &&
         data.image instanceof Uint8Array &&
+        data.elf instanceof Uint8Array &&
         data.debugMap?.schema === 'crispllvm-m68k-debug-map/1'
       ) {
         resolve({
           image: data.image,
+          elf: data.elf,
           entry: data.entry,
           layout: data.layout,
           debugMap: data.debugMap,
