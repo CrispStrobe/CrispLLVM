@@ -25,9 +25,9 @@ report).
   - [LLVM-Xtensa Classic ESP32 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)
     ([run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880),
     `manifest.json` `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35`).
-  - `z80-v0.1.1` ([run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073),
-    `manifest.json` `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`)
-    queued for publication (`49868710281`).
+  - [LLVM-Z80 Bench and CP/M 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1)
+    ([run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073),
+    `manifest.json` `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`).
 
 ## 2026-12-16 — NES-01a/b/c + RETRO-02 supplier qualification and NES-07 P2 scaffolding
 

@@ -52,14 +52,15 @@ fetch failure. v0.6.1 does not change any earlier released bytes or pins.
 
 [LLVM-MOS 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1)
 (manifest `c6f08f592ccad7195e88c31baf5f7583ca4c22f3887e7773520a6af02c927bae`,
-qualified in [run 49818550510](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818550510))
+qualified in [run 49818550510](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818550510)),
+[LLVM-Z80 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1)
+(manifest `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`,
+qualified in [run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073)),
 and [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)
 (manifest `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35`,
 qualified in [run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880))
-are published with the shared `#45`/`#48` installer and atomic storage fixes;
-`z80-v0.1.1` (qualified in [run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073),
-manifest `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`) is
-queued for publication (`49868710281`). Earlier `0.1.0` archives and pins remain unchanged.
+are all published with the shared `#45`/`#48` installer and atomic storage fixes;
+GitHub Pages mirror deployment (`49877912493`) is queued. Earlier `0.1.0` archives and pins remain unchanged.
 
 [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) has its own
 [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json), install location and
@@ -101,14 +102,14 @@ the active document. The companion files used by symbol queries are temporary.
 
 | Area | Evidence needed |
 | --- | --- |
-| LLVM-03 storage activation | Source now stages Cache Storage members in generations and activates with one record write, preserving an existing installation when storage writes fail. IndexedDB activation failure also rolls back staged data and settles transaction errors. [Storage-failure checks](tests/browser/install-storage.mjs) join the Chromium/Firefox/WebKit gates; shared package changes now trigger MOS qualification as well as Z80 and ESP32. General `v0.6.2` is tagged on `7f26e24` ([run 49808238748](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49808238748)) to distribute these fixes; optional MOS/Z80/Xtensa 0.1.0 packages retain their released bytes until their own 0.1.1+ releases. |
+| LLVM-03 storage activation | Delivered across all four published families: general [v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) (`ee5f8b34…`), [mos-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1), [z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1), and [xtensa-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1). Pages mirror (`49877912493`) queued; editor adoption remains open. |
 | LLVM-12 run lifecycle | General v0.6.1 includes WASI startup, message-transfer and output-callback cleanup from [#44](https://github.com/CrispStrobe/CrispLLVM/pull/44). [Release evidence](HISTORY.md#2026-12-13--v061-reliability-release-and-live-installation) binds the shipped runner; editor adoption of the new package remains open. |
 | LLVM-10d | [Z80 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49015366654) and mirrored. A local Chromium install from Pages matched four native images offline; the [hosted post-deployment check](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49019731022/job/150790555258) also passed. Brickwright adoption remains separate. |
 | LLVM-11 | [ESP32 0.1.0 published](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49075884248) and [installed from Pages offline](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49076684312/job/150964085855). Supplier release and live-install acceptance are complete for the classic ESP32 simulator. Brickwright adoption, hardware and SDK acceptance remain open. |
 | LLVM-12 / LLVM-08b | [v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0), its [fresh public install](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49095164444/job/151020384750) and [four verified consumer receipts](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49092578993/job/151015494707) complete the supplier release for buffered stdin and the WASI host corrections. Editor adoption remains open; consumers must check the manifest stdin capability. |
 | LLVM-13 | Brickwright's [local published-v0.5.0 navigation replay](https://github.com/CrispStrobe/brickwright/blob/94f2dc3ce5d10bddd1f3cdb975ac73a7f642dedf/docs/LLVM-WASM-ROADMAP.md#published-navigation-replay) passed. The [hosted replay](https://github.com/CrispStrobe/brickwright/actions/runs/49083618738/job/150983959287) remains open after a package-download failure (`bits/socket.h: download failed: Failed to fetch`). Production compiler adoption remains separate. |
 | LLVM-02 Worker failure recovery | General v0.6.1 includes pending-capability settlement, startup/message-transfer recovery and queue preservation from [#43](https://github.com/CrispStrobe/CrispLLVM/pull/43). [Release evidence](HISTORY.md#2026-12-13--v061-reliability-release-and-live-installation) covers the supplier package; installed consumers must adopt its new manifest pin. |
-| LLVM-03 download resilience | General v0.6.1 includes bounded transient retries from [#42](https://github.com/CrispStrobe/CrispLLVM/pull/42). Its transfer measurements retain only the last timing entry per URL and can undercount retry traffic; [#45](https://github.com/CrispStrobe/CrispLLVM/pull/45) corrects this in merged source and is queued in `v0.6.2` ([run 49808238748](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49808238748)). MOS, Z80 and ESP32 retain their separate 0.1.0 release bytes and need their own qualification/publication to distribute these shared installer changes. The earlier public fetch failure's cause remains undetermined. |
+| LLVM-03 download resilience | Bounded transient retries (`#42`) and accurate retry-transfer accounting (`#45`) are now shipped across general [v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) and optional `0.1.1` releases (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`). The earlier v0.6.0 public fetch failure's cause remains undetermined. |
 | LLVM-03 | Collect named Safari, iOS and Android runs with the [manual harness](reports/README.md#llvm-03-device-runs) and check the pair with the [receipt verifier](reports/README.md#validate-a-receipt-pair). |
 
 The [v0.6.1 reliability record](HISTORY.md#2026-12-13--v061-reliability-release-and-live-installation)
