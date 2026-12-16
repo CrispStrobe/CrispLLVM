@@ -27,7 +27,7 @@ const native = JSON.parse(read('.cache/m68k-reference.json'));
 assert.equal(native.pass, true);
 assert.equal(native.cases.length, 12);
 
-const { sums, sumsText, pin } = stageCandidate(pending);
+const { sums, sumsText, pin, manifest } = stageCandidate(pending);
 const sources = Object.fromEntries(
   ['main.c', 'calc.c', 'calc.h'].map((p) => [p, read('packs/m68k/fixture/' + p)]),
 );
@@ -124,15 +124,51 @@ try {
     assert.equal(results[i].entry, native.cases[i].entry);
   }
 
+  // Repeat from the verified single-file adapter in IndexedDB, plus removal.
+  const adapterOk = await page.evaluate(async ({ record, entry }) => {
+    const { installationReader } = await import('/client/packages/core/llvm-install.mjs');
+    const { sha256Hex } = await import('/client/packages/core/llvm-core.mjs');
+    const { cacheName, manifestSha256 } = record;
+    const read = await installationReader(cacheName, { manifestSha256 });
+    let adapter;
+    try {
+      const bytes = await read(entry.path);
+      if (bytes.length !== entry.bytes || (await sha256Hex(bytes)) !== entry.sha256) {
+        throw new Error('bad M68k adapter');
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+      try { adapter = await import(url); } finally { URL.revokeObjectURL(url); }
+    } finally {
+      read.close();
+    }
+    const single = { 'main.c': 'int main(void) { return 42; }' };
+    const where = { cacheName, manifestSha256, storage: 'indexeddb' };
+    const compiler = adapter.createCompiler(where);
+    try {
+      const out = await compiler.compile(single, { opt: '-Os', loadAddress: 0x00001000 });
+      if (out.entry !== 0x00001000 || out.image.byteLength === 0) {
+        throw new Error('unexpected single-file M68k image output');
+      }
+    } finally {
+      compiler.dispose();
+    }
+    await adapter.removePackage(cacheName);
+    if ((await adapter.inspectPackage(cacheName)).installed) throw new Error('M68k install survived removal');
+    return true;
+  }, { record, entry: manifest.files.find((f) => f.path === 'crispllvm-adapter.js') });
+  assert.equal(adapterOk, true);
+
   verifyCandidate(pending);
   renameSync(pending, candidate);
   const report = {
     schema: 'crispllvm-m68k-browser/1',
     engine,
+    browser: browser.version(),
     manifestSha256: pin,
     inventorySha256: sums.get('inventory.json'),
     checksumsSha256: digest(sumsText),
     casesMatched: results.length,
+    bundledAdapter: true,
     unexpectedNetworkRequests: unexpected,
     musashiExecutionPending: true,
     vAmigaExecutionPending: true,

@@ -160,24 +160,68 @@ try {
     assert.deepEqual(got.vectors, ref.vectors);
   }
 
-  // Removal and post-removal offline check.
-  await page.evaluate(async () => {
-    const { removeNes, inspectNes } = await import('/client/packs/mos/nes/client.mjs');
-    await removeNes();
-    if ((await inspectNes()).complete) throw new Error('NES install survived removal');
-  });
+  // Repeat from the verified single-file adapter in IndexedDB, plus invalid path,
+  // unresolved symbol, removal, and post-removal offline check.
+  const adapterOk = await page.evaluate(async ({ record, entry }) => {
+    const { installationReader } = await import('/client/packages/core/llvm-install.mjs');
+    const { sha256Hex } = await import('/client/packages/core/llvm-core.mjs');
+    const { cacheName, manifestSha256 } = record;
+    const read = await installationReader(cacheName, { manifestSha256 });
+    let adapter;
+    try {
+      const bytes = await read(entry.path);
+      if (bytes.length !== entry.bytes || (await sha256Hex(bytes)) !== entry.sha256) {
+        throw new Error('bad NES adapter');
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+      try { adapter = await import(url); } finally { URL.revokeObjectURL(url); }
+    } finally {
+      read.close();
+    }
+    const single = { 'hello.c': 'int main(void) { return 17; }' };
+    const where = { cacheName, manifestSha256, storage: 'indexeddb' };
+    const compiler = adapter.createCompiler(where);
+    try {
+      for (const [badSources, diagnostic] of [
+        [{ ...single, '../invalid.h': '' }, 'invalid source path'],
+        [{ 'bad.c': 'int missing(void); int main(void) { return missing(); }' }, 'undefined symbol: missing'],
+      ]) {
+        const failure = await compiler.compile(badSources).then(() => '', (e) => e.message);
+        if (!failure.includes(diagnostic)) throw new Error('expected ' + diagnostic + ', received ' + failure);
+      }
+      const out = await compiler.compile(single, { opt: '-Os', lto: false, prgRomKiB: 16 });
+      if (out.rom.byteLength !== 24592 || out.ines.mapper !== 0) {
+        throw new Error('unexpected single-file NES ROM output');
+      }
+    } finally {
+      compiler.dispose();
+    }
+    await adapter.removePackage(cacheName);
+    if ((await adapter.inspectPackage(cacheName)).installed) throw new Error('NES install survived removal');
+    const fresh = adapter.createCompiler(where);
+    try {
+      const missing = await fresh.compile(single).then(() => '', (e) => e.message);
+      if (!missing.includes('not installed')) throw new Error('unexpected NES result after removal: ' + missing);
+    } finally {
+      fresh.dispose();
+    }
+    return true;
+  }, { record, entry: manifest.files.find((f) => f.path === 'crispllvm-adapter.js') });
+  assert.equal(adapterOk, true);
 
   verifyCandidate(pending);
   renameSync(pending, candidate);
   const report = {
     schema: 'crispllvm-mos-nes-browser/1',
     engine,
+    browser: browser.version(),
     compiler: compiler.commit,
     sdk: sdk.commit,
     manifestSha256: pin,
     inventorySha256: sums.get('inventory.json'),
     checksumsSha256: digest(sumsText),
     casesMatched: results.length,
+    bundledAdapter: true,
     unexpectedNetworkRequests: unexpected,
     bwBoardNesExecutionPending: true,
     pass: true,
