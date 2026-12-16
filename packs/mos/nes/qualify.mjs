@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { sha256File, verifyFile, verifyGit, loadLock } from '../../../scripts/inputs.mjs';
 import { archiveName, flags, linkerArgs, modes, runtimeMembers, validateNesElfAndRom } from './compiler.mjs';
-import { extractNesDebugMap } from './debug.mjs';
+import { extractNesDebugMap, pcToSourceLine, sourceLineToPc, symbolByName } from './debug.mjs';
+import { SUPPLIER_PROFILES, validateBuildReceipt } from '../../retro-contract.mjs';
 
 const lock = loadLock(new URL('./inputs.json', import.meta.url));
 const { compiler, oracle, sdk } = lock;
@@ -142,10 +143,14 @@ try {
         if (debug) {
           assert.ok(debugMap.capabilities.dwarfPresent, 'expected DWARF section for -g build');
           assert.ok(debugMap.capabilities.dwarfLine, 'expected decoded DWARF .debug_line rows');
-          assert.ok(
-            debugMap.lines.some((r) => /main\.c$/.test(r.file)),
-            'expected real decoded main.c filename in DWARF line table',
-          );
+          const mainLine = debugMap.lines.find((r) => /main\.c$/.test(r.file));
+          assert.ok(mainLine, 'expected real decoded main.c filename in DWARF line table');
+          const pcHit = sourceLineToPc(debugMap, 'main.c', mainLine.line);
+          assert.ok(pcHit && pcHit.cpuAddress === mainLine.cpuAddress, 'sourceLineToPc roundtrip failed');
+          const lineHit = pcToSourceLine(debugMap, mainLine.cpuAddress);
+          assert.ok(lineHit && lineHit.line === mainLine.line, 'pcToSourceLine roundtrip failed');
+          const mainSym = symbolByName(debugMap, 'main');
+          assert.ok(mainSym && mainSym.space === 'prg_rom', 'symbolByName(main) failed');
         }
 
         // Verify direct ld.lld invocation matches Clang driver byte for byte.
@@ -175,6 +180,16 @@ try {
   for (const name of runtimeMembers(sdk)) copyFileSync(join(work, name), join(runtime, name));
   copyFileSync(join(work, 'sdk', sdk.notice), join(runtime, 'SDK-LICENSE'));
 
+  const retroReceipt = {
+    schema: 'crispllvm-retro-receipt/1',
+    profile: SUPPLIER_PROFILES['nes-nrom'],
+    sourceSha256: cases[0].romSha256,
+    artifactSha256: cases[0].romSha256,
+    elfSha256: cases[0].elfSha256,
+    runtimeMembers: runtimeMembers(sdk),
+  };
+  validateBuildReceipt(retroReceipt, { expectedArtifactSha256: cases[0].romSha256 });
+
   const report = {
     schema: 'crispllvm-mos-nes-native/1',
     target: lock.target,
@@ -183,6 +198,7 @@ try {
     sdk: sdk.commit,
     cases,
     refusals,
+    retroReceipt,
     directLinkMatches: cases.length,
     bwBoardNesExecutionPending: true,
     pass: true,

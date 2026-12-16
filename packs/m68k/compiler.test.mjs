@@ -116,11 +116,14 @@ test('AMIGA-06 M68k compiler driver passes base-68000 non-PIC flags and links cr
   assert.equal(dv.getUint32(2, false), 0x00004008); // JSR target relocated to main at 0x4008
 });
 
-test('AMIGA-06 M68k compiler driver rejects missing crt0, bad optimization mode and odd loadAddress', async () => {
+test('AMIGA-06 M68k compiler driver rejects missing crt0, bad optimization mode, odd loadAddress, C++ and HUNK/AmigaOS claims', async () => {
   const tc = { runtimeFiles: {}, async run() { throw new Error('should not invoke'); } };
   await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }), /missing M68k runtime member crt0\.o/);
   await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { opt: '-O3' }), /unsupported M68k optimization mode/);
   await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { loadAddress: 0x1001 }), /even address/);
+  await assert.rejects(compileM68k(tc, { 'main.cpp': 'int main(){return 0;}' }), /does not support C\+\+/);
+  await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { format: 'hunk' }), /ACK AMIGA-03/);
+  await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { osAbi: 'amigaos' }), /bare freestanding 68000 only/);
 });
 
 test('AMIGA-06 M68k compiler driver supports pure .S assembly projects with -Wa,-I.', async () => {

@@ -40,6 +40,9 @@ export function projectUnits(sources) {
   let size = 0;
   const encoder = new TextEncoder();
   for (const name of names) {
+    if (/\.(?:cpp|cc|cxx|hpp|hh|hxx)$/i.test(name)) {
+      throw new Error('AMIGA-06 M68k freestanding pilot does not support C++: ' + name.slice(0, limits.maxPath));
+    }
     if (name.length > limits.maxPath || !/^(?:[A-Za-z0-9_][A-Za-z0-9_-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\.[chsS]|\.inc)$/.test(name)) {
       throw new Error('invalid source path ' + name.slice(0, limits.maxPath));
     }
@@ -68,7 +71,15 @@ export function normalizeM68kOptions({
   maxBytes = 512 * 1024,
   entrySymbol = '_start',
   debug = false,
+  format = 'elf32-be',
+  osAbi = 'bare',
 } = {}) {
+  if (format !== 'elf32-be') {
+    throw new Error(`unsupported M68k output format ${format} (HUNK requires ACK AMIGA-03 shared fixtures and explicit OS ABI)`);
+  }
+  if (osAbi !== 'bare') {
+    throw new Error(`unsupported M68k OS ABI ${osAbi} (AMIGA-06 pilot is bare freestanding 68000 only)`);
+  }
   if (!modes.some((m) => m.opt === opt)) {
     throw new Error('unsupported M68k optimization mode ' + opt);
   }

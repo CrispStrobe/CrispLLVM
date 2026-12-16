@@ -9,7 +9,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compileM68k, modes, target } from './compiler.mjs';
-import { buildM68kDebugMap } from './debug.mjs';
+import { buildM68kDebugMap, m68kPcToSourceLine, m68kSourceLineToPc, m68kSymbolByName } from './debug.mjs';
+import { SUPPLIER_PROFILES, validateBuildReceipt } from '../retro-contract.mjs';
 
 const nativeDir = resolve(process.argv[2] || '.cache/m68k-native');
 const clang = join(nativeDir, 'bin/clang');
@@ -64,7 +65,14 @@ for (const { opt } of modes) {
       const debugMap = buildM68kDebugMap(out, { imageSha256, elfSha256 });
       if (debug) {
         assert.equal(debugMap.capabilities.dwarfLine, true, 'expected decoded M68k DWARF .debug_line');
-        assert.ok(debugMap.lines.some((r) => /main\.c$/.test(r.file)), 'expected real main.c filename in M68k DWARF');
+        const mainLine = debugMap.lines.find((r) => /main\.c$/.test(r.file));
+        assert.ok(mainLine, 'expected real main.c filename in M68k DWARF');
+        const pcHit = m68kSourceLineToPc(debugMap, 'main.c', mainLine.line);
+        assert.ok(pcHit && pcHit.cpuAddress === mainLine.cpuAddress, 'm68kSourceLineToPc roundtrip failed');
+        const lineHit = m68kPcToSourceLine(debugMap, mainLine.cpuAddress);
+        assert.ok(lineHit && lineHit.line === mainLine.line, 'm68kPcToSourceLine roundtrip failed');
+        const mainSym = m68kSymbolByName(debugMap, 'main');
+        assert.ok(mainSym && mainSym.space === 'text', 'm68kSymbolByName(main) failed');
       }
 
       // Verify big-endian seeded_data = 0x11223344 in .data.
@@ -103,12 +111,39 @@ await assert.rejects(
   compileM68k(tc, { 'main.c': 'int main(void) { __asm__ volatile(".short 0xf200"); return 0; }' }, { opt: '-O0', loadAddress: 0x1000 }),
   /Line-F.*FPU/,
 );
+await assert.rejects(
+  compileM68k(tc, { 'main.cpp': 'int main() { return 0; }' }, { opt: '-O0', loadAddress: 0x1000 }),
+  /does not support C\+\+/,
+);
+await assert.rejects(
+  compileM68k(tc, baseSources, { opt: '-Os', loadAddress: 0x1000, format: 'hunk' }),
+  /ACK AMIGA-03/,
+);
+
+// Verify pure .S + .inc assembly compilation through the two-step preprocess + assemble path.
+const asmOut = await compileM68k(tc, {
+  'defs.inc': '; shared M68k include\n.equ RET_VAL, 42\n',
+  'main.S': '#define BASE 42\n.include "defs.inc"\n.globl main\nmain:\n  moveq #BASE, %d0\n  rts\n',
+}, { opt: '-Os', loadAddress: 0x1000 });
+assert.equal(asmOut.entry, 0x1000);
+
+const sourceSha256 = createHash('sha256').update(JSON.stringify(baseSources)).digest('hex');
+const retroReceipt = {
+  schema: 'crispllvm-retro-receipt/1',
+  profile: SUPPLIER_PROFILES['amiga-ocs-bare'],
+  sourceSha256,
+  artifactSha256: cases[0].imageSha256,
+  elfSha256: cases[0].elfSha256,
+  runtimeMembers: Object.keys(runtimeFiles).sort(),
+};
+validateBuildReceipt(retroReceipt, { expectedSourceSha256: sourceSha256, expectedArtifactSha256: cases[0].imageSha256 });
 
 const report = {
   schema: 'crispllvm-m68k-native/1',
   target,
   compiler: version,
   cases,
+  retroReceipt,
   musashiExecutionPending: true,
   vAmigaExecutionPending: true,
   pass: true,
