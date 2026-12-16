@@ -178,19 +178,27 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 
 | Package | Installed payload | Manifest | Download |
 | --- | ---: | --- | --- |
-| General v0.6.1 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
-| MOS 0.1.0 | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
-| Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
-| Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
+| General v0.6.2 (latest release) | 99.3 MiB | `ee5f8b34…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz) |
+| General v0.6.1 (live Pages) | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
+| MOS 0.1.1 (latest release) | 67.7 MiB | `c6f08f59…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.1/crispllvm-mos-eater-0.1.1.tar.gz) |
+| MOS 0.1.0 (live Pages) | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.0/crispllvm-mos-eater-0.1.0.tar.gz) |
+| Z80 0.1.1 (latest release) | 66.4 MiB | `bba616b2…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.1/crispllvm-z80-0.1.1.tar.gz) |
+| Z80 0.1.0 (live Pages) | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
+| Xtensa 0.1.1 (latest release) | 66.6 MiB | `b9a71ed6…` (Pages mirror queued) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.1/crispllvm-xtensa-esp32-0.1.1.tar.gz) |
+| Xtensa 0.1.0 (live Pages) | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
 
 These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest SHA-256 values in your integration:
 
 | Release | Manifest SHA-256 |
 | --- | --- |
-| General | `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55` |
-| MOS | `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c` |
-| Z80 | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` |
-| Xtensa | `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec` |
+| General v0.6.2 | `ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6` |
+| General v0.6.1 | `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55` |
+| MOS 0.1.1 | `c6f08f592ccad7195e88c31baf5f7583ca4c22f3887e7773520a6af02c927bae` |
+| MOS 0.1.0 | `f8842385e87fbf3ed7e65cd7c33cf53e58a7a6b2cc2ce824bb704c912679d93c` |
+| Z80 0.1.1 | `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4` |
+| Z80 0.1.0 | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` |
+| Xtensa 0.1.1 | `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35` |
+| Xtensa 0.1.0 | `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec` |
 
 Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.json) · [MOS](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json) · [Z80](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json) · [Xtensa](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json).
 

@@ -5,7 +5,7 @@
 _rom_header:
   .byte 0x01          ; Background ROM type
   .byte 0x01, 0x00, 0x00 ; Mark 1, Version 0, Mod 0
-  .word _rsx_names    ; RSX command name table
+  .short _rsx_names   ; RSX command name table
   jp _rom_init        ; ROM init vector (called by KL ROM WALK)
 
 _rsx_names:

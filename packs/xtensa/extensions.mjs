@@ -56,12 +56,11 @@ export function getXtensaExtendedProfile(profileId) {
 export function xtensaExtendedFlags(profileId) {
   const spec = getXtensaExtendedProfile(profileId);
   const target = ['-triple', spec.triple, '-target-cpu', spec.cpu];
-  const abiFlags = spec.abi === 'call0' ? ['-target-abi', 'call0'] : [];
   return {
     spec,
-    assemble: ['-cc1as', ...target, ...abiFlags, '-filetype', 'obj', 'boot.s', '-o', 'boot.o'],
+    assemble: ['-cc1as', ...target, '-filetype', 'obj', 'boot.s', '-o', 'boot.o'],
     compile: (unit, opt, output = unit + '.o') => [
-      '-cc1', ...target, ...abiFlags, '-mrelocation-model', 'static', '-ffreestanding',
+      '-cc1', ...target, '-mrelocation-model', 'static', '-ffreestanding',
       '-nostdsysteminc', '-nobuiltininc', '-std=c11', '-Wall', '-Wextra', '-Werror',
       '-emit-obj', opt, unit + '.c', '-o', output,
     ],

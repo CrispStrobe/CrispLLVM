@@ -21,10 +21,10 @@ test('Tier 2 Xtensa extension profiles define valid boot/linker assets and windo
     if (spec.abi === 'call0') {
       assert.match(boot, /\bcall0\s+main\b/);
       assert.doesNotMatch(boot, /\bcall8\b/);
-      assert.ok(cArgs.includes('-target-abi') && cArgs.includes('call0'));
+      assert.ok(!cArgs.includes('-target-abi'));
     } else {
       assert.match(boot, /\bcall8\s+main\b/);
-      assert.ok(!cArgs.includes('call0'));
+      assert.ok(!cArgs.includes('-target-abi'));
     }
   }
 });
