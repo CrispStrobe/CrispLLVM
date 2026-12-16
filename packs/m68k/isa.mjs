@@ -10,9 +10,19 @@ export function classifyM68kOpcodeWord(word) {
   if (highNibble === 0xf) return 'forbidden Line-F 68881/68882 FPU instruction';
   if (highNibble === 0xa) return 'forbidden Line-A unimplemented trap';
   if (word === 0x4e7a || word === 0x4e7b) return 'forbidden 68010+ MOVEC instruction';
+  if (word === 0x4e74) return 'forbidden 68010+ RTD instruction';
+  if ((word & 0xfff8) === 0x4848) return 'forbidden 68010+ BKPT instruction';
+  if ((word & 0xffc0) === 0x42c0) return 'forbidden 68010+ MOVE from CCR instruction';
+  if ((word & 0xff00) === 0x0e00) return 'forbidden 68010+ MOVES instruction';
+  if ((word & 0xfff8) === 0x4808) return 'forbidden 68020+ LINK.L instruction';
+  if ((word & 0xfff8) === 0x49c0) return 'forbidden 68020+ EXTB.L instruction';
   if ((word & 0xffc0) === 0x4c00) return 'forbidden 68020+ MULS.L/MULU.L instruction';
   if ((word & 0xffc0) === 0x4c40) return 'forbidden 68020+ DIVS.L/DIVU.L instruction';
   if ((word & 0xf9c0) === 0x08c0) return 'forbidden 68020+ CAS/CAS2 instruction';
+  if ((word & 0xffc0) === 0x06c0) return 'forbidden 68020 CALLM/RTM instruction';
+  if ((word & 0xf9c0) === 0x00c0) return 'forbidden 68020+ CMP2/CHK2 instruction';
+  if ((word & 0xf8c0) === 0xe8c0) return 'forbidden 68020+ bitfield (BF*) instruction';
+  if ((word & 0xf0ff) === 0x60ff) return 'forbidden 68020+ 32-bit branch (Bcc.L) instruction';
   return null;
 }
 
