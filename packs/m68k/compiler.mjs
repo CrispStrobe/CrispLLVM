@@ -14,6 +14,7 @@ export const flags = [
   '-mcpu=M68000',
   '-fno-pic',
   '-fno-pie',
+  '-fno-common',
   '-ffreestanding',
   '-ffunction-sections',
   '-fdata-sections',

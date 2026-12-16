@@ -16,6 +16,7 @@ const SHF_ALLOC = 0x2;
 const SHF_EXECINSTR = 0x4;
 const SHN_UNDEF = 0;
 const SHN_ABS = 0xfff1;
+const SHN_COMMON = 0xfff2;
 const STB_LOCAL = 0;
 const STB_GLOBAL = 1;
 const STB_WEAK = 2;
@@ -264,6 +265,9 @@ export function linkM68kObjects(
       if (!sym.name || sym.shndx === SHN_UNDEF || sym.bind === STB_LOCAL) continue;
       let addr;
       let sectionName = null;
+      if (sym.shndx === SHN_COMMON) {
+        throw new Error(`unsupported SHN_COMMON symbol ${sym.name} in ${units[u].unitName} (compile with -fno-common)`);
+      }
       if (sym.shndx === SHN_ABS) {
         addr = sym.value;
         sectionName = '*ABS*';

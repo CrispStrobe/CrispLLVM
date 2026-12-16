@@ -186,6 +186,15 @@ test('AMIGA-06 M68k linker rejects little-endian ELF, unsupported PIC/GOT reloca
     textRelas: [{ offset: 0, sym: 2, type: R_68K_PC32, addend: 0 }],
   });
   assert.throws(() => linkM68kObjects([unresolved]), /unresolved M68k symbol missing_fn/);
+
+  const commonSym = makeM68kObj({
+    text: new Uint8Array([0x4e, 0x75]),
+    symbols: [
+      { name: '_start', value: 0, size: 2, bind: 1, type: 2, shndx: 1 },
+      { name: 'tentative', value: 4, size: 4, bind: 1, type: 1, shndx: 0xfff2 },
+    ],
+  });
+  assert.throws(() => linkM68kObjects([commonSym]), /unsupported SHN_COMMON symbol tentative/);
 });
 
 test('AMIGA-06 M68k linker lazily resolves transitive builtins and excludes unused ones', () => {
