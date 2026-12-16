@@ -98,19 +98,36 @@ try {
       for (const { opt } of modes) {
         for (const loadAddress of [0x00001000, 0x00020000]) {
           for (const factor of [7, 8]) {
-            const res = await compiler.compile(edited(factor), { opt, loadAddress });
+            const debug = opt === '-O0' && loadAddress === 0x00001000 && factor === 7;
+            const res = await compiler.compile(edited(factor), { opt, loadAddress, debug });
             out.push({
               opt,
               loadAddress,
               factor,
+              debug,
               entry: res.entry,
               imageBytes: res.image.byteLength,
               imageSha256: res.debugMap.imageSha256,
+              elfSha256: res.debugMap.elfSha256,
+              debugCapabilities: res.debugMap.capabilities,
               stats: res.stats,
             });
           }
         }
       }
+      // Exercise located C diagnostic, busy refusal, and Stop.
+      const failure = await compiler.compile({ ...sources, 'main.c': 'int main(void) { return ;;; missing; }' })
+        .then(() => '', (e) => e.message);
+      if (!failure.includes('main.c') || !failure.includes('missing')) {
+        throw new Error('missing M68k C diagnostic: ' + failure);
+      }
+      const pendingJob = compiler.compile(edited(7), { opt: '-Os', loadAddress: 0x00001000 });
+      const busy = await compiler.compile(sources).then(() => '', (e) => e.message);
+      if (busy !== 'M68k compiler busy') throw new Error('accepted overlapping M68k jobs');
+      await pendingJob;
+      const stopped = compiler.compile(sources, { opt: '-O2', loadAddress: 0x00001000 }).then(() => '', (e) => e.message);
+      compiler.dispose();
+      if ((await stopped) !== 'M68k compiler stopped') throw new Error('Stop returned a stale M68k image');
       return out;
     } finally {
       compiler.dispose();
@@ -120,8 +137,12 @@ try {
   assert.equal(unexpected, 0, 'offline browser fetched pack files');
   assert.equal(results.length, native.cases.length);
   for (let i = 0; i < native.cases.length; i++) {
-    assert.equal(results[i].imageSha256, native.cases[i].imageSha256, `browser M68k mismatch on case ${i}`);
+    assert.equal(results[i].imageSha256, native.cases[i].imageSha256, `browser M68k image mismatch on case ${i}`);
+    assert.equal(results[i].elfSha256, native.cases[i].elfSha256, `browser M68k ELF mismatch on case ${i}`);
     assert.equal(results[i].entry, native.cases[i].entry);
+    if (results[i].debug) {
+      assert.equal(results[i].debugCapabilities.dwarfLine, true, 'expected browser M68k DWARF .debug_line');
+    }
   }
 
   // Repeat from the verified single-file adapter in IndexedDB, plus removal.
