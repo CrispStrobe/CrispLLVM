@@ -10,7 +10,7 @@ and prepares a distribution from the exact qualified package.
 ## Published 0.1.1
 
 [xtensa-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)
-ships the `#45` retry-transfer and `#48` atomic storage activation fixes from
+ships atomic storage activation and accurate retry-transfer reporting from
 `20746e6c6d2f776a5c64c6debe146b160961b7a1` (browser qualification
 [run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880)).
 
@@ -20,7 +20,7 @@ ships the `#45` retry-transfer and `#48` atomic storage activation fixes from
 | `crispllvm-xtensa-esp32-0.1.1-evidence.tar.gz` | `8fd3eb9cef768958027b14f9c2ff027fb49bee54cc59b1f404707bf0e48a90b5` |
 | `manifest.json` | `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35` |
 
-Tier 2 Xtensa extension profiles (`esp32s2`, `esp32s3` `windowed`, and `esp8266` `call0`)
+Additional Xtensa board profiles (`esp32s2`, `esp32s3` `windowed`, and `esp8266` `call0`)
 reuse this exact `xtensa-v0.1.1` Wasm binary via [packs/xtensa/extensions.mjs](../packs/xtensa/extensions.mjs)
 and [packs/xtensa/qualify-extensions.mjs](../packs/xtensa/qualify-extensions.mjs).
 

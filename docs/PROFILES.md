@@ -1,96 +1,108 @@
-# CrispLLVM Target & Profile Matrix
+# Supported Targets and Profiles
 
-CrispLLVM organizes browser-hosted compilers by **compiler pack** so consumers only download the backends they need, while adding new boards/machines on existing backends with **zero new Wasm binaries**.
+CrispLLVM packages real Clang and LLD compilers as WebAssembly so web applications can compile C, C++, and assembly locally in the browser without a server.
 
----
-
-## 1. General Pack (`WebAssembly;RISCV;AVR;ARM` — LLVM 23.1.7)
-
-Latest release: **[v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2)** (~99.3 MiB unpacked).
-
-### Shipped in v0.6.2 (5 targets)
-
-| Target ID | Board / Host | CPU / ABI | Output | Qualification |
-| --- | --- | --- | --- | --- |
-| `wasm32-unknown-unknown` | Freestanding Wasm | `wasm32` | `.wasm` | Shipped (`v0.6.2`, 3 browsers) |
-| `wasm32-wasi-console` | WASI Preview 1 (C + C++20 + opt-in `libc++`) | `wasm32-wasip1` | `.wasm` | Shipped (`v0.6.2`, 3 browsers + CrispLib/CrispBASIC/CrispLogo) |
-| `riscv32-console` | Brickwright RV32 console | `rv32imac` / `ilp32` | ELF32 + DWARF 4 | Shipped (`v0.6.2`, `bw-board` `RiscV32Machine`) |
-| `stm32f103-console` | STM32F103C8 (Blue Pill) | `cortex-m3` / `thumbv7m` | ELF32 + DWARF | Shipped (`v0.6.2`, LabWired) |
-| `atmega328p-console` | Arduino Uno / Nano | `atmega328p` (`avr5`) | ELF + Intel HEX | Shipped (`v0.6.2`, `avr8js`) |
-
-### Tier 1 MCUs (8 targets — zero new compiler binaries, wired in `llvm-core.mjs` + `assemble-package.mjs --include-tier1` for `v0.7.0`)
-
-| Target ID | Board / Alias | CPU / ABI | Output | Verification |
-| --- | --- | --- | --- | --- |
-| `atmega2560-console` | Arduino Mega 2560 (`mega`) | `atmega2560` (`avr6`) | ELF + Intel HEX | Compiled & linked on `v0.6.2` Wasm + native CI |
-| `attiny85-console` | ATtiny85 (`attiny85`) | `attiny85` (`avr25`, no-`MUL` shift-and-add arith) | ELF + Intel HEX | Compiled & linked on `v0.6.2` Wasm |
-| `rp2040-console` | Raspberry Pi Pico (`pico`, `rp2040`) | `cortex-m0plus` (`thumbv6m`) | ELF32 + DWARF | Compiled & linked on `v0.6.2` Wasm |
-| `nrf51822-console` | BBC micro:bit v1 (`microbit-v1`) | `cortex-m0` (`thumbv6m`) | ELF32 + DWARF | Compiled & linked on `v0.6.2` Wasm |
-| `nrf52833-console` | BBC micro:bit v2 (`microbit-v2`, `microbit`) | `cortex-m4` (`thumbv7em`) | ELF32 + DWARF | Compiled & linked on `v0.6.2` Wasm |
-| `samd51-console` | Adafruit PyBadge (`pybadge`) | `cortex-m4` (`thumbv7em`) | ELF32 + DWARF | Compiled & linked on `v0.6.2` Wasm |
-| `stm32f413-console` | LEGO SPIKE Prime (`spike`) | `cortex-m4` (`thumbv7em`) | ELF32 + DWARF | Compiled & linked on `v0.6.2` Wasm |
-| `esp32c3-console` | ESP32-C3 (`esp32c3`) | `rv32imc` / `ilp32` | ELF32 + DWARF 4 | Compiled on `v0.6.2` Wasm + **emulated on `bw-board` `RiscV32Machine`** (`a0=42`, UART0 `"OK\n"`) |
+Targets are grouped into **compiler packages** by CPU family so applications only download the backends they need. Multiple boards and retro machines that share a CPU architecture reuse the exact same compiler binary.
 
 ---
 
-## 2. Optional `LLVM-MOS` Pack (6502 Family — reuses `mos-v0.1.1`)
+## 1. WebAssembly and Console Programs
 
-Latest release: **[mos-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1)** (~67.7 MiB unpacked).
+Included in the **General compiler** ([v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2), ~99.3 MiB unpacked).
 
-| Profile | Machine | CPU | Output / Container | Verification |
-| --- | --- | --- | --- | --- |
-| `mos-eater-w65c02` | Ben Eater W65C02 | `mosw65c02` | 32 KiB ROM (`$8000`) | **Shipped** (`mos-v0.1.1`, 3 browsers + `bw-board`) |
-| `nes-nrom` | NES / Ricoh 2A03 (`packs/mos/nes/`) | `mos6502` (nondecimal, `SED`/`STP` refused) | `.nes` (iNES) + ELF/DWARF v5 | **3-browser offline qualified** (`49720521042`); awaiting `bw-board` NES-02 |
-| `nes-nrom-chrram`, `nes-mmc1`, `nes-mmc3` | Extended NES (`packs/mos/nes/extensions.mjs`) | `mos6502` | NES 2.0 + bank-qualified DWARF | P2 contract + unit tests (FDS refused) |
-| `c64` | Commodore 64 (`Pascuals-BASIC`/KERNAL) | `mos6502` | `.prg` (`$0801` `SYS 2061` / `$C000`) | **Live `mos-v0.1.1` Wasm + `bw-board` `NMOS6502`** (`packs/mos/qualify-retro.mjs`) |
-| `kim1`, `kim1-expanded` | MOS KIM-1 (1 KiB / 8 KiB RAM) | `mos6502` | Intel HEX + MOS papertape | **Live `mos-v0.1.1` Wasm + `bw-board` `NMOS6502`** (`packs/mos/qualify-retro.mjs`) |
-| `electron`, `bbc-b`, `bbc-master` | Acorn Electron / BBC Micro | `mos6502` / `mosw65c02` | `.bin` + Acorn `.inf` | **Live `mos-v0.1.1` Wasm + `bw-board` `NMOS6502`/`M6502Machine`** (`packs/mos/qualify-retro.mjs`) |
-
----
-
-## 3. Optional `LLVM-Z80` Pack (Z80 Family — reuses `z80-v0.1.1`)
-
-Latest release: **[z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1)** (~66.4 MiB unpacked).
-
-| Profile | Machine | Load / Layout | Output / Container | Verification |
-| --- | --- | --- | --- | --- |
-| `bench` | Brickwright Z80 Bench | ROM `0x0000`, RAM `0x8000` | Raw ROM | **Shipped** (`z80-v0.1.1`, 3 browsers + `bw-board`) |
-| `cpm` | CP/M 2.2 | TPA `0x0100`, BDOS `CALL 5` | `.COM` | **Shipped** (`z80-v0.1.1`, 3 browsers + `bw-board` CP/M) |
-| `cpc6128` | Amstrad CPC 6128 (`open-cpc-firmware`) | RAM `0x4000`, HIMEM `&AB7F` | 128-byte AMSDOS `.BIN` | **Live `z80-v0.1.1` Wasm + `bw-board` `Z80`** (`packs/z80/qualify-retro.mjs`) |
-| `cpc6128-rom` | Amstrad CPC 6128 upper ROM slot 0–7 | ROM `0xC000` (16 KiB) | CPC upper ROM + RSX header | **Live `z80-v0.1.1` Wasm + `bw-board` `Z80`** (`packs/z80/qualify-retro.mjs`) |
-| `zx48-rom` | ZX Spectrum 48K standalone reset ROM | ROM `0x0000`, ULA `0x4000`, RAM `0x5B00` | 16 KiB ROM | **Live `z80-v0.1.1` Wasm + `bw-board` `Z80`** (`packs/z80/qualify-retro.mjs`) |
-| `zx48-tap`, `zx128-tap` | ZX Spectrum 48K / 128K RAM | RAM `0x8000`, `RST 0x10` | `.tap` CODE container | **Live `z80-v0.1.1` Wasm + `bw-board` `Z80`** (`packs/z80/qualify-retro.mjs`) |
-
----
-
-## 4. Optional `LLVM-Xtensa` Pack (reuses `xtensa-v0.1.1`)
-
-Latest release: **[xtensa-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)** (~66.6 MiB unpacked).
-
-| Profile | Board | CPU / ABI | Verification |
+| Target | Use case | Output | Availability |
 | --- | --- | --- | --- |
-| `esp32` | Classic ESP32 | Xtensa LX6 (`windowed`) | **Shipped** (`xtensa-v0.1.1`, 3 browsers) |
-| `esp32s2` | ESP32-S2 (`packs/xtensa/extensions.mjs`) | Xtensa LX7 (`windowed`) | **Live `xtensa-v0.1.1` Wasm** (`packs/xtensa/qualify-extensions.mjs`) |
-| `esp32s3` | ESP32-S3 (`packs/xtensa/extensions.mjs`) | Xtensa LX7 (`windowed`) | **Live `xtensa-v0.1.1` Wasm** (`packs/xtensa/qualify-extensions.mjs`) |
-| `esp8266` | ESP8266 (`packs/xtensa/extensions.mjs`) | Xtensa LX106 (`call0`) | **Live `xtensa-v0.1.1` Wasm** (`packs/xtensa/qualify-extensions.mjs`) |
-
-*(RISC-V ESP32 models such as ESP32-C3 / C6 / H2 / P4 are explicitly refused by `LLVM-Xtensa` and use the general `RISCV` backend instead.)*
+| `wasm32-unknown-unknown` | Freestanding C compiled to WebAssembly with explicit exports and no runtime imports | `.wasm` | Published (`v0.6.2`) |
+| `wasm32-wasi-console` | Hosted C and C++20 console programs (stdio, malloc, math, buffered stdin, optional `libc++` for `<vector>`, `<string>`, `<algorithm>`) | `.wasm` (WASI Preview 1) | Published (`v0.6.2`) |
 
 ---
 
-## 5. Experimental & Tier 3 Optional Packs (Upstream LLVM 23.1.7)
+## 2. Microcontrollers (AVR, ARM Cortex-M, RISC-V, Xtensa)
 
-| Pack / Profile | Target / Machine | Status |
-| --- | --- | --- |
-| `packs/m68k/` (`AMIGA-06`) | Base MC68000 (`-mcpu=M68000`, big-endian static linker + DWARF v5) | Native CI **PASSED** (`49879463237`, 12/12 + Line-F); real **Musashi MC68000** execution verified locally; browser CI (`49888202649`) queued |
-| `aarch64-console` (Tier 3) | Raspberry Pi 3 / 4 / 5 64-bit bare-metal (PL011 UART) | Runtime + builder + manual CI (`.github/workflows/tier3.yml`) ready |
-| `i386-console` (Tier 3) | 32-bit protected mode x86 (COM1 `0x3F8`) | Runtime + builder + manual CI (`.github/workflows/tier3.yml`) ready |
+### AVR, ARM Cortex-M, and RISC-V (General compiler)
+
+All of these share the general LLVM 23.1.7 compiler binary (`WebAssembly;RISCV;AVR;ARM`) — no extra compiler download is required.
+
+| Target | Board / Device | CPU / Architecture | Output | Availability |
+| --- | --- | --- | --- | --- |
+| `atmega328p-console` | Arduino Uno, Arduino Nano | ATmega328P (`avr5`) | ELF + Intel HEX | Published (`v0.6.2`) |
+| `stm32f103-console` | STM32F103C8 (Blue Pill) | ARM Cortex-M3 (`thumbv7m`) | ELF32 + DWARF | Published (`v0.6.2`) |
+| `riscv32-console` | Generic 32-bit RISC-V console | RV32IMAC (`ilp32`) | ELF32 + DWARF 4 | Published (`v0.6.2`) |
+| `atmega2560-console` | Arduino Mega 2560 | ATmega2560 (`avr6`) | ELF + Intel HEX | In repository (next general release) |
+| `attiny85-console` | ATtiny85 | ATtiny85 (`avr25`, software multiply/divide) | ELF + Intel HEX | In repository (next general release) |
+| `rp2040-console` | Raspberry Pi Pico | ARM Cortex-M0+ (`thumbv6m`) | ELF32 + DWARF | In repository (next general release) |
+| `nrf51822-console` | BBC micro:bit v1 | ARM Cortex-M0 (`thumbv6m`) | ELF32 + DWARF | In repository (next general release) |
+| `nrf52833-console` | BBC micro:bit v2 | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
+| `samd51-console` | Adafruit PyBadge | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
+| `stm32f413-console` | LEGO SPIKE Prime | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
+| `esp32c3-console` | ESP32-C3 | RISC-V RV32IMC (`ilp32`) | ELF32 + DWARF 4 | In repository (next general release) |
+
+Convenience board aliases (`uno`, `nano`, `mega`, `attiny85`, `pico`, `rp2040`, `microbit`, `microbit-v1`, `microbit-v2`, `pybadge`, `spike`, `stm32f103`, `esp32c3`) resolve to these canonical target names via `resolveTarget()` in `packages/core/llvm-core.mjs`.
+
+### Espressif Xtensa (`LLVM-Xtensa` optional package)
+
+Uses the standalone **[LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)** compiler (~66.6 MiB unpacked).
+
+| Profile | Board / Chip | CPU / Calling Convention | Output | Availability |
+| --- | --- | --- | --- | --- |
+| `esp32` | Classic ESP32 | Xtensa LX6 (`windowed`) | RAM-loaded ELF32 | Published (`xtensa-v0.1.1`) |
+| `esp32s2` | ESP32-S2 | Xtensa LX7 (`windowed`) | RAM-loaded ELF32 | Profile in `packs/xtensa/extensions.mjs` |
+| `esp32s3` | ESP32-S3 | Xtensa LX7 (`windowed`) | RAM-loaded ELF32 | Profile in `packs/xtensa/extensions.mjs` |
+| `esp8266` | ESP8266 | Xtensa LX106 (`call0`) | RAM-loaded ELF32 | Profile in `packs/xtensa/extensions.mjs` |
+
+*(Note: RISC-V-based ESP32 chips such as ESP32-C3, C6, H2, and P4 use the general RISC-V compiler rather than `LLVM-Xtensa`.)*
 
 ---
 
-## 6. Explicit Non-LLVM Boundaries (Served by ACK / Other Toolchains)
+## 3. Retro Computers and Consoles
 
-CrispLLVM explicitly refuses targets that upstream LLVM cannot legally or accurately target:
-- **True 16-bit `8086` / `dos86`:** Use ACK `dos86` (LLVM's `X86` backend does not support 16-bit segmented real-mode C ABI).
-- **8051 / MCS-51 (`stc89`, `stc12`):** Use ACK `mcs51` / `turbo51` (no upstream LLVM MCS-51 backend).
-- **Game Boy (`sm83` / `lr35902`):** Explicitly refused by `LLVM-Z80` (not binary-compatible with Z80 — lacks `IX`/`IY`, shadow registers, and matching opcode table).
+### 6502 Family (`LLVM-MOS` optional package)
+
+All 6502 profiles reuse the standalone **[LLVM-MOS 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1)** compiler (~67.7 MiB unpacked).
+
+| Profile | Machine | CPU | Output / Container | Availability |
+| --- | --- | --- | --- | --- |
+| `mos-eater-w65c02` | Ben Eater 6502 breadboard computer | W65C02 | 32 KiB ROM (`$8000`) | Published (`mos-v0.1.1`) |
+| `nes-nrom` | Nintendo Entertainment System (NROM) | Ricoh 2A03 (NMOS 6502, non-decimal) | `.nes` (iNES) + ELF/DWARF v5 | Browser-qualified in `packs/mos/nes/` |
+| `nes-nrom-chrram`, `nes-mmc1`, `nes-mmc3` | NES extended mappers & PAL timing | Ricoh 2A03 | NES 2.0 + bank-qualified DWARF | In development (`packs/mos/nes/extensions.mjs`) |
+| `c64` | Commodore 64 | MOS 6510 (NMOS 6502) | `.prg` (`$0801` BASIC `SYS` stub or `$C000` raw) | Profile in `packs/mos/extensions.mjs` |
+| `kim1`, `kim1-expanded` | MOS KIM-1 (1 KiB / 8 KiB RAM) | NMOS 6502 | Intel HEX & MOS papertape | Profile in `packs/mos/extensions.mjs` |
+| `electron`, `bbc-b`, `bbc-master` | Acorn Electron & BBC Micro | NMOS 6502 / W65C02 | Raw binary + Acorn `.inf` metadata | Profile in `packs/mos/extensions.mjs` |
+
+### Z80 Family (`LLVM-Z80` optional package)
+
+All Z80 profiles reuse the standalone **[LLVM-Z80 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1)** compiler (~66.4 MiB unpacked).
+
+| Profile | Machine / OS | Memory Layout | Output / Container | Availability |
+| --- | --- | --- | --- | --- |
+| `bench` | Freestanding Z80 bench | ROM `0x0000`, RAM `0x8000` | Raw ROM | Published (`z80-v0.1.1`) |
+| `cpm` | CP/M 2.2 | TPA `0x0100`, BDOS `CALL 5` | `.COM` executable | Published (`z80-v0.1.1`) |
+| `cpc6128` | Amstrad CPC 6128 (RAM program) | RAM `0x4000`, HIMEM `&AB7F` | 128-byte AMSDOS `.BIN` | Profile in `packs/z80/extensions.mjs` |
+| `cpc6128-rom` | Amstrad CPC 6128 (upper ROM slot 0–7) | ROM `0xC000` (16 KiB) | CPC upper ROM with RSX header | Profile in `packs/z80/extensions.mjs` |
+| `zx48-rom` | ZX Spectrum 48K (standalone reset ROM) | ROM `0x0000`, ULA `0x4000`, RAM `0x5B00` | 16 KiB ROM | Profile in `packs/z80/extensions.mjs` |
+| `zx48-tap`, `zx128-tap` | ZX Spectrum 48K / 128K (RAM program) | RAM `0x8000`, ROM `RST 0x10` | `.tap` tape image | Profile in `packs/z80/extensions.mjs` |
+
+### Motorola 68000 (Experimental)
+
+| Profile | Target | Notes | Availability |
+| --- | --- | --- | --- |
+| `m68k-bare` (`packs/m68k/`) | Base Motorola MC68000 (big-endian) | Freestanding C11 + assembly, built-in static ELF32 linker, base-68000 instruction validator, and DWARF v5 line maps | Experimental (native qualified; browser pack in progress) |
+
+---
+
+## 4. 64-bit ARM and 32-bit x86 Bare-Metal (Optional)
+
+| Target | System | Notes | Availability |
+| --- | --- | --- | --- |
+| `aarch64-console` | Raspberry Pi 3 / 4 / 5 (64-bit bare-metal) | Cortex-A53 (`aarch64-none-elf`), PL011 UART console | Runtime & build scripts in repository |
+| `i386-console` | 32-bit protected-mode x86 | `i386-unknown-elf`, COM1 (`0x3F8`) serial console | Runtime & build scripts in repository |
+
+---
+
+## 5. Explicitly Unsupported Architectures
+
+CrispLLVM refuses targets that LLVM cannot accurately compile rather than silently emitting broken machine code:
+
+- **16-bit real-mode x86 (`8086` / DOS `.COM`):** LLVM's x86 backend does not support a 16-bit segmented real-mode C ABI. Use a dedicated 16-bit compiler such as ACK (`dos86`).
+- **8051 / MCS-51 (`stc89`, `stc12`):** Not supported by upstream LLVM. Use a dedicated MCS-51 compiler such as ACK (`mcs51`) or SDCC.
+- **Game Boy (`SM83` / `LR35902`):** Although inspired by the Z80, the Game Boy CPU lacks `IX`/`IY`, shadow registers, and several Z80 instructions, so it cannot run Z80 binaries produced by `LLVM-Z80`.

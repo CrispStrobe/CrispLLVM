@@ -21,7 +21,7 @@ The general compiler covers five targets in one installation. The other three co
 | Z80 bench or CP/M 2.2 (+ CPC 6128 / ZX Spectrum profiles) | Bench ROM or `.COM` command (and AMSDOS / `.tap`) | [LLVM-Z80 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1) |
 | Classic ESP32 (+ S2 / S3 / ESP8266 profiles) | RAM-loaded simulator ELF | [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1) |
 
-See [docs/PROFILES.md](docs/PROFILES.md) for the complete target matrix, including the 8 Tier 1 MCUs (`rp2040`, `atmega2560`, `attiny85`, `nrf51822`, `nrf52833`, `samd51`, `stm32f413`, `esp32c3`), experimental M68k (`AMIGA-06`), Tier 3 (`aarch64`, `i386`), and explicit ACK boundaries.
+See [docs/PROFILES.md](docs/PROFILES.md) for the complete guide to all supported microcontrollers, retro computers, and bare-metal targets (including Raspberry Pi Pico, Arduino Mega / ATtiny85, BBC micro:bit, Adafruit PyBadge, LEGO SPIKE Prime, ESP32-C3 / S2 / S3 / ESP8266, NES, Commodore 64, KIM-1, Acorn Electron / BBC Micro, Amstrad CPC 6128, ZX Spectrum, Motorola 68000, Raspberry Pi 3/4/5 AArch64, and 32-bit x86).
 
 ### What the general compiler provides
 
@@ -46,7 +46,7 @@ Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus th
 
 The current general release is **v0.6.2** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz). The installed payload is about 99.3 MiB. Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
 
-v0.6.2 adds atomic Cache Storage / IndexedDB activation (`#48`) and accurate retry-transfer accounting (`#45`) atop v0.6.1's transient download retries, Worker startup recovery, and interrupted WASI cleanup. It keeps adapter interface 0.8.0 and the same five targets. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) ship the same installer and storage fixes under their own versions.
+v0.6.2 makes package storage activation atomic, reports retry download progress accurately, retries transient download failures, recovers pending compiler work if a Worker fails to start, and cleans up interrupted WASI runs. It keeps adapter interface 0.8.0 and the same five targets. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) include the same installer and storage reliability improvements under their own versions.
 
 Every release contains a self-contained JavaScript module, `crispllvm-adapter.js`. It includes the Worker code; there is no npm runtime dependency or need to build LLVM yourself. Pin the manifest digest, verify the adapter before importing it, and let the adapter verify the rest of the package.
 

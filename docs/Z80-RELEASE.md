@@ -10,7 +10,7 @@ a tag, change Pages or update the general or MOS compiler.
 
 | Release | Archive SHA-256 | Manifest SHA-256 | Qualification |
 | --- | --- | --- | --- |
-| [z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1) (`#45`/`#48` fixes) | `ae01e7b965df8d0b25eea02fa2b1337185618038c93aa6cec2b023ca57495f27` | `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4` | [run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073) |
+| [z80-v0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1) | `ae01e7b965df8d0b25eea02fa2b1337185618038c93aa6cec2b023ca57495f27` | `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4` | [run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073) |
 | [z80-v0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0) | `2f688a7fc03e8edb8763f4ec2785760b075385118b52fbe63f67f4d77d815641` | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` | [run 48969927323](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323) |
 
 Brickwright retro Z80 profiles (`cpc6128`, `cpc6128-rom`, `zx48-rom`, `zx48-tap`, `zx128-tap`)

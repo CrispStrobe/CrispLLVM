@@ -62,8 +62,8 @@ pass the native and browser checks.
 | `packages/core/` | Compiler driver, installation and manifest-verifying loader |
 | `packages/worker/` | Main-thread handle and dedicated compiler Worker |
 | `packages/runner/` | Separate freestanding and WASI execution hosts |
-| `runtime/` | General target runtimes (original 5 + Tier 1 MCUs + Tier 3 `aarch64`/`i386`) |
-| `packs/` | Optional MOS (Eater, NES, C64, KIM-1, Electron/BBC), Z80 (Bench, CP/M, CPC 6128, ZX Spectrum), Xtensa (ESP32, S2/S3/8266), M68k (`AMIGA-06`), and Tier 1/3 profile registries |
+| `runtime/` | Freestanding and WASI target runtimes (WebAssembly, AVR, ARM Cortex-M, RISC-V, AArch64, i386) |
+| `packs/` | Optional compiler families and target profiles (6502/MOS, Z80, Xtensa, Motorola 68000, and microcontroller/bare-metal registries) |
 | `fixtures/`, `tests/` | Source, native-reference, browser and consumer checks |
 | `reports/` | Selected release evidence and device receipt instructions |
 
