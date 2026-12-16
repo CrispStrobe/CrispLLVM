@@ -3,6 +3,32 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-16 — v0.6.2 general release and optional 0.1.1 maintenance releases
+
+- Published [CrispLLVM v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2)
+  from `7f26e24e8d9531cb00bd3a92fadd194c66ab5224` ([main build 49731119617](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49731119617),
+  [tag qualification 49808238748](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49808238748)),
+  distributing atomic Cache Storage / IndexedDB activation (`#48`) and accurate
+  retry-transfer accounting (`#45`). Candidate manifest SHA-256:
+  `ad1034ff1f01c8560a0d5aa933bedc9f6e803795f6977b58e1859912a25550c3`; published
+  `manifest.json` SHA-256:
+  `ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6`;
+  `crispllvm-wasm-minimal-0.6.2.tar.gz` SHA-256:
+  `980fde5968cf77b5ba859911a109a5b2e52f3baddabd1d923fcdceee95dbe5ae`.
+- Qualified all three optional compiler families at `0.1.1` from `20746e6c6d2f776a5c64c6debe146b160961b7a1`
+  across Chromium, Firefox, and WebKit offline with byte-identical native/browser
+  outputs, registered their reviewed pins in [tests/consumers/optional-pages.mjs](tests/consumers/optional-pages.mjs)
+  (`129fcc1`), and published:
+  - [LLVM-MOS Eater 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1)
+    ([run 49818550510](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818550510),
+    `manifest.json` `c6f08f592ccad7195e88c31baf5f7583ca4c22f3887e7773520a6af02c927bae`).
+  - [LLVM-Xtensa Classic ESP32 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)
+    ([run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880),
+    `manifest.json` `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35`).
+  - `z80-v0.1.1` ([run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073),
+    `manifest.json` `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`)
+    queued for publication (`49868710281`).
+
 ## 2026-12-16 — NES-01a/b/c + RETRO-02 supplier qualification and NES-07 P2 scaffolding
 
 - Extended the pinned `llvm-mos` (`a40207a3`) + `llvm-mos-sdk` (`327de902`)

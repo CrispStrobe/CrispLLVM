@@ -19,6 +19,18 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
 ## Current releases
 
+[v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) is the
+latest general release (adapter 0.8.0, from
+`7f26e24e8d9531cb00bd3a92fadd194c66ab5224`), delivering atomic Cache
+Storage / IndexedDB activation (`#48`) and accurate retry-transfer accounting
+(`#45`) atop v0.6.1. Its [main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49731119617)
+and [tag qualification](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49808238748)
+passed across native/Node and Chromium/Firefox/WebKit. The published
+`manifest.json` SHA-256 is
+`ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6`
+(`crispllvm-wasm-minimal-0.6.2.tar.gz` SHA-256 `980fde5968cf77b5ba859911a109a5b2e52f3baddabd1d923fcdceee95dbe5ae`);
+GitHub Pages mirror deployment (`49870316455` / `49874079593`) is queued.
+
 [v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1) delivers
 bounded package-download retries, compiler Worker recovery and WASI run cleanup
 with adapter 0.8.0, from
@@ -37,6 +49,17 @@ Safari/mobile runs remain separate acceptance work.
 The [v0.6.0 record](HISTORY.md#2026-12-13--v060-buffered-input-host-corrections-and-live-installation)
 retains its original receipts and the unresolved cause of its initial public
 fetch failure. v0.6.1 does not change any earlier released bytes or pins.
+
+[LLVM-MOS 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1)
+(manifest `c6f08f592ccad7195e88c31baf5f7583ca4c22f3887e7773520a6af02c927bae`,
+qualified in [run 49818550510](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818550510))
+and [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1)
+(manifest `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35`,
+qualified in [run 49818563880](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818563880))
+are published with the shared `#45`/`#48` installer and atomic storage fixes;
+`z80-v0.1.1` (qualified in [run 49818557073](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49818557073),
+manifest `bba616b256ed51331108f0fc88f2e4aec15fb88acaf02c8f66d62e67ddfa03c4`) is
+queued for publication (`49868710281`). Earlier `0.1.0` archives and pins remain unchanged.
 
 [LLVM-MOS 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0) has its own
 [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.0/manifest.json), install location and
