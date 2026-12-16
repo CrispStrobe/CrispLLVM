@@ -11,6 +11,7 @@ import {
 import {
   EM_MOS,
   extractNesDebugMap,
+  parseDwarfLineTable,
   parseMosElf,
   verifyDebugMapBinding,
 } from './debug.mjs';
@@ -386,4 +387,52 @@ test('NES-01b compiler refuses W65C02 STP in linked ELF, stack-guard overflow, a
   // Unsupported PRG-ROM or CHR-ROM geometry rejected before invoking tools
   assert.throws(() => linkerArgs(sdk, { opt: '-Os', lto: false, prgRomKiB: 64 }, ['u.o']), /PRG-ROM size 64/);
   assert.throws(() => linkerArgs(sdk, { opt: '-Os', lto: false, chrRomKiB: 16 }, ['u.o']), /CHR-ROM size 16/);
+});
+
+test('NES-01c DWARF v5 .debug_line decoder resolves real filenames via .debug_line_str', () => {
+  const enc = new TextEncoder();
+  // .debug_line_str: "/src\0main.c\0"
+  const lineStr = enc.encode('/src\0main.c\0');
+  const headerBody = [
+    1, // minimum_instruction_length
+    1, // maximum_operations_per_instruction
+    1, // default_is_stmt
+    0xfb, // line_base = -5
+    14, // line_range = 14
+    13, // opcode_base = 13
+    0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1,
+    // directory_entry_format_count = 1: (DW_LNCT_path=1, DW_FORM_line_strp=0x1f)
+    1, 1, 0x1f,
+    // directories_count = 1: offset 0 -> "/src"
+    1, 0, 0, 0, 0,
+    // file_name_entry_format_count = 2: (DW_LNCT_path=1, DW_FORM_line_strp=0x1f), (DW_LNCT_dir_idx=2, DW_FORM_udata=0x0f)
+    2, 1, 0x1f, 2, 0x0f,
+    // file_names_count = 1: offset 5 -> "main.c", dir_idx = 0
+    1, 5, 0, 0, 0, 0,
+  ];
+  const program = [
+    0, 5, 2, 0x10, 0x80, 0x00, 0x00, // DW_LNE_set_address $8010
+    4, 0, // DW_LNS_set_file 0
+    3, 19, // DW_LNS_advance_line +19 -> line 20
+    1, // DW_LNS_copy
+    0, 1, 1, // DW_LNE_end_sequence
+  ];
+  const unitLength = 2 + 2 + 4 + headerBody.length + program.length;
+  const buf = new Uint8Array(4 + unitLength);
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(0, unitLength, true);
+  dv.setUint16(4, 5, true); // DWARF v5
+  buf[6] = 4; // address_size
+  buf[7] = 0; // segment_selector_size
+  dv.setUint32(8, headerBody.length, true);
+  buf.set(headerBody, 12);
+  buf.set(program, 12 + headerBody.length);
+
+  const rows = parseDwarfLineTable(buf, 0x8000, 32768, { debugLineStr: lineStr });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].file, '/src/main.c');
+  assert.equal(rows[0].line, 20);
+  assert.equal(rows[0].cpuAddress, 0x8010);
+  assert.equal(rows[0].prgOffset, 0x10);
+  assert.equal(rows[0].inesOffset, 0x20);
 });

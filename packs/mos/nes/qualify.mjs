@@ -141,6 +141,11 @@ try {
         assert.ok(debugMap.symbols.some((s) => s.name === 'compute_signature' && s.space === 'prg_rom'));
         if (debug) {
           assert.ok(debugMap.capabilities.dwarfPresent, 'expected DWARF section for -g build');
+          assert.ok(debugMap.capabilities.dwarfLine, 'expected decoded DWARF .debug_line rows');
+          assert.ok(
+            debugMap.lines.some((r) => /main\.c$/.test(r.file)),
+            'expected real decoded main.c filename in DWARF line table',
+          );
         }
 
         // Verify direct ld.lld invocation matches Clang driver byte for byte.

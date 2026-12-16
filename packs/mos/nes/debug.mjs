@@ -129,8 +129,37 @@ export function parseMosElf(elf) {
   return { machine, entry, sections, symbols };
 }
 
-// Decode DWARF v2-v4 (and basic v5) .debug_line programs into sorted address->file:line rows.
-export function parseDwarfLineTable(data, prgBase, prgBytes) {
+// Decode DWARF v2-v5 .debug_line programs into address->file:line rows.
+function readDwarfFormValue(data, state, form, { debugStr, debugLineStr }) {
+  switch (form) {
+    case 0x08: { // DW_FORM_string
+      const s = readCString(data, state.pos);
+      state.pos += s.length + 1;
+      return s;
+    }
+    case 0x0e: { // DW_FORM_strp
+      const off = u32(data, state.pos);
+      state.pos += 4;
+      return debugStr ? readCString(debugStr, off) : '';
+    }
+    case 0x1f: { // DW_FORM_line_strp
+      const off = u32(data, state.pos);
+      state.pos += 4;
+      return debugLineStr ? readCString(debugLineStr, off) : '';
+    }
+    case 0x0b: return data[state.pos++]; // DW_FORM_data1
+    case 0x05: { const v = u16(data, state.pos); state.pos += 2; return v; } // DW_FORM_data2
+    case 0x06: { const v = u32(data, state.pos); state.pos += 4; return v; } // DW_FORM_data4
+    case 0x07: { state.pos += 8; return 0; } // DW_FORM_data8
+    case 0x1e: { state.pos += 16; return null; } // DW_FORM_data16 (MD5)
+    case 0x0f: return readUleb128(data, state); // DW_FORM_udata
+    case 0x0d: return readSleb128(data, state); // DW_FORM_sdata
+    default:
+      throw new Error(`unsupported DWARF v5 line table form 0x${form.toString(16)}`);
+  }
+}
+
+export function parseDwarfLineTable(data, prgBase, prgBytes, { debugStr = null, debugLineStr = null } = {}) {
   if (!(data instanceof Uint8Array) || data.length === 0) return [];
   const rows = [];
   const state = { pos: 0 };
@@ -172,8 +201,8 @@ export function parseDwarfLineTable(data, prgBase, prgBytes) {
       stdOpcodeLengths.push(data[state.pos++]);
     }
 
-    const includeDirs = [''];
-    const files = [null]; // DWARF v2-4 files are 1-indexed; v5 is 0-indexed.
+    const includeDirs = version <= 4 ? [''] : [];
+    const files = version <= 4 ? [null] : []; // DWARF v2-4 files are 1-indexed; v5 is 0-indexed.
     if (version <= 4) {
       while (state.pos < programStart && data[state.pos] !== 0) {
         const dir = readCString(data, state.pos);
@@ -191,8 +220,36 @@ export function parseDwarfLineTable(data, prgBase, prgBytes) {
         files.push(dir ? `${dir}/${name}` : name);
       }
     } else {
-      // DWARF v5 uses directory/file entry format descriptors; skip to programStart if unsupported.
-      state.pos = programStart;
+      // DWARF v5 directory and file entry tables.
+      const readV5Table = () => {
+        const fmtCount = data[state.pos++];
+        const fmts = [];
+        for (let i = 0; i < fmtCount; i++) {
+          fmts.push([readUleb128(data, state), readUleb128(data, state)]);
+        }
+        const entryCount = readUleb128(data, state);
+        const entries = [];
+        for (let i = 0; i < entryCount; i++) {
+          const entry = {};
+          for (const [contentType, form] of fmts) {
+            const val = readDwarfFormValue(data, state, form, { debugStr, debugLineStr });
+            if (contentType === 1) entry.path = val; // DW_LNCT_path
+            else if (contentType === 2) entry.dirIdx = val; // DW_LNCT_directory_index
+          }
+          entries.push(entry);
+        }
+        return entries;
+      };
+      try {
+        for (const d of readV5Table()) includeDirs.push(d.path || '');
+        for (const f of readV5Table()) {
+          const dir = f.dirIdx !== undefined ? (includeDirs[f.dirIdx] || '') : '';
+          const p = f.path || '';
+          files.push(dir && p && !p.startsWith('/') ? `${dir}/${p}` : p);
+        }
+      } catch {
+        // Fall back safely if an exotic DWARF v5 form appears.
+      }
     }
     state.pos = programStart;
 
@@ -202,6 +259,12 @@ export function parseDwarfLineTable(data, prgBase, prgBytes) {
     let column = 0;
     let isStmt = defaultIsStmt;
 
+    const resolveFile = (idx) => {
+      if (version <= 4) return files[idx] || `<file ${idx}>`;
+      // In DWARF v5, file index 0 is the primary compilation unit; indices are 0-based.
+      return files[idx] || files[idx - 1] || `<file ${idx}>`;
+    };
+
     const emitRow = () => {
       const cpuAddress = address & 0xffff;
       const prgOffset = cpuAddress >= prgBase && cpuAddress < prgBase + prgBytes ? cpuAddress - prgBase : null;
@@ -210,7 +273,7 @@ export function parseDwarfLineTable(data, prgBase, prgBytes) {
         cpuAddress,
         prgOffset,
         inesOffset: prgOffset === null ? null : 16 + prgOffset,
-        file: files[fileIdx] || `<file ${fileIdx}>`,
+        file: resolveFile(fileIdx),
         line,
         column,
         isStmt,
@@ -318,7 +381,14 @@ export function extractNesDebugMap(elfBytes, ines, { romSha256, elfSha256 } = {}
 
   const debugLineSec = parsed.sections.find((s) => s.name === '.debug_line');
   const debugInfoSec = parsed.sections.find((s) => s.name === '.debug_info');
-  const lines = debugLineSec?.data ? parseDwarfLineTable(debugLineSec.data, ines.prgBase, ines.prgBytes) : [];
+  const debugStrSec = parsed.sections.find((s) => s.name === '.debug_str');
+  const debugLineStrSec = parsed.sections.find((s) => s.name === '.debug_line_str');
+  const lines = debugLineSec?.data
+    ? parseDwarfLineTable(debugLineSec.data, ines.prgBase, ines.prgBytes, {
+        debugStr: debugStrSec?.data ?? null,
+        debugLineStr: debugLineStrSec?.data ?? null,
+      })
+    : [];
 
   return {
     schema: 'crispllvm-nes-debug-map/1',
