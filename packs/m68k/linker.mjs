@@ -379,6 +379,46 @@ export function linkM68kObjects(
     }
   }
 
+  // 4b. Collect and relocate per-unit .debug_line sections via .rela.debug_line
+  // so RETRO-02 source-line debugging works on relocated base-68000 images.
+  const dwarfUnits = [];
+  for (let u = 0; u < units.length; u++) {
+    const unit = units[u];
+    const lineSec = unit.sections.find((s) => s.name === '.debug_line' && s.data && s.size > 0);
+    if (!lineSec) continue;
+    const lineBytes = new Uint8Array(lineSec.data); // mutable copy for relocation
+    const strSec = unit.sections.find((s) => s.name === '.debug_str' && s.data);
+    const lineStrSec = unit.sections.find((s) => s.name === '.debug_line_str' && s.data);
+    for (const rela of unit.relas) {
+      if (rela.targetSection !== lineSec.index) continue;
+      for (const r of rela.entries) {
+        if (r.type !== R_68K_32) continue;
+        const sym = unit.symbols[r.sym];
+        if (!sym) continue;
+        let S = null;
+        if (sym.bind === STB_LOCAL) {
+          if (sym.shndx === SHN_ABS) S = sym.value;
+          else {
+            const sb = sectionAddr.get(`${u}:${sym.shndx}`);
+            if (sb !== undefined) S = (sb + sym.value) >>> 0;
+          }
+        } else {
+          const resolved = globals.get(sym.name);
+          if (resolved) S = resolved.address;
+        }
+        if (S !== null && r.offset + 4 <= lineBytes.length) {
+          writeU32be(lineBytes, r.offset, (S + r.addend) >>> 0);
+        }
+      }
+    }
+    dwarfUnits.push({
+      unit: unit.unitName,
+      debugLine: lineBytes,
+      debugStr: strSec ? new Uint8Array(strSec.data) : null,
+      debugLineStr: lineStrSec ? new Uint8Array(lineStrSec.data) : null,
+    });
+  }
+
   const entrySym = globals.get(entrySymbol);
   if (!entrySym) throw new Error(`missing M68k entry symbol ${entrySymbol}`);
   if ((entrySym.address & 1) !== 0) {
@@ -402,6 +442,7 @@ export function linkM68kObjects(
     },
     symbols: [...globals.values()].sort((a, b) => a.address - b.address),
     relocationsApplied,
+    dwarfUnits,
   };
 }
 
