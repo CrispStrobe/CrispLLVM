@@ -89,6 +89,9 @@ jobs:
           cp .cache/mos-nes-reference.json .cache/mos-nes-tools.sha256 .cache/mos-nes-browser.json \
             .cache/mos-nes-browser-firefox.json .cache/mos-nes-browser-webkit.json mos-nes-reports/
           (cd .cache/mos-nes-candidate && sha256sum -c SHA256SUMS)
+          node scripts/mos-nes-release.mjs verify .cache/mos-nes-candidate \
+            .cache/mos-nes-reference.json .cache/mos-nes-browser.json \
+            .cache/mos-nes-browser-firefox.json .cache/mos-nes-browser-webkit.json
           mv .cache/mos-nes-candidate mos-nes-development
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
