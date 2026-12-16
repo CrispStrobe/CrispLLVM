@@ -1,7 +1,7 @@
 // One request at a time. Compiler binaries are loaded exclusively from IndexedDB.
-import { sha256Hex } from '../../packages/core/llvm-core.mjs';
+// Uses Clang-only Toolchain (packs/m68k/linker.mjs links EM_68K in JS, so no lld.wasm).
+import { Toolchain, sha256Hex } from '../../packages/core/llvm-core.mjs';
 import { installationReader } from '../../packages/core/llvm-install.mjs';
-import { loadPackage } from '../../packages/core/package-loader.mjs';
 import { compileM68k, target } from './compiler.mjs';
 import { buildM68kDebugMap } from './debug.mjs';
 import { packName, packVersion, compilerRevision } from './profile.mjs';
@@ -25,7 +25,43 @@ async function openPack({ cacheName, manifestSha256 }) {
     if (manifest.name !== packName || manifest.version !== packVersion || profile?.compiler !== compilerRevision) {
       throw new Error('wrong M68k pack');
     }
-    return await loadPackage(manifest, { readBytes, importFactory });
+    const byPath = new Map(manifest.files.map((f) => [f.path, f]));
+    const verified = async (path) => {
+      const entry = byPath.get(path);
+      if (!entry) throw new Error(`${path} is not a manifest member`);
+      const data = await readBytes(path);
+      if (data.byteLength !== entry.bytes) throw new Error(`${path}: byte length mismatch`);
+      if ((await sha256Hex(data)) !== entry.sha256) throw new Error(`${path}: sha256 mismatch`);
+      return data;
+    };
+    const settled = async (promises) => {
+      const results = await Promise.allSettled(promises);
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
+      return results.map((r) => r.value);
+    };
+    const [clangJs, clangWasm] = await settled([manifest.host.clang.js, manifest.host.clang.wasm].map(verified));
+    const runtimeFiles = {};
+    const resourceFiles = {};
+    await settled(
+      manifest.files
+        .filter((f) => f.path.startsWith('runtime/'))
+        .map(async (f) => { runtimeFiles[f.path.slice('runtime/'.length)] = await verified(f.path); }),
+    );
+    await settled(
+      manifest.files
+        .filter((f) => f.path.startsWith('resource/'))
+        .map(async (f) => { resourceFiles[f.path.slice('resource/'.length)] = await verified(f.path); }),
+    );
+    const [clangNs, clangModule] = await Promise.all([
+      importFactory(manifest.host.clang.js, clangJs),
+      WebAssembly.compile(clangWasm),
+    ]);
+    const tc = new Toolchain();
+    tc.tools = { clang: { factory: clangNs.default, module: clangModule, argv0: 'clang' } };
+    tc.resourceFiles = resourceFiles;
+    tc.runtimeFiles = runtimeFiles;
+    return tc;
   } finally {
     readBytes.close();
   }
