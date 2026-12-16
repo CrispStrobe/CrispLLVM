@@ -5,6 +5,7 @@
 // manifest pin, inventory, checksums, and locked compiler/SDK inputs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { digest, verifyCandidate } from '../packs/mos/nes/package.mjs';
 
 const inputs = JSON.parse(readFileSync(new URL('../packs/mos/nes/inputs.json', import.meta.url), 'utf8'));
@@ -66,4 +67,20 @@ export function verifyNesEvidence({
     guestExecutionVerified: !nativeReport.bwBoardNesExecutionPending,
     installedBytes: inventory.installedBytes,
   };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [cmd, candidateDir, nativePath, chromiumPath, firefoxPath, webkitPath, ...rest] = process.argv.slice(2);
+  if (cmd !== 'verify' || !candidateDir || !nativePath || !chromiumPath || !firefoxPath || !webkitPath) {
+    console.error('usage: node scripts/mos-nes-release.mjs verify <candidateDir> <native.json> <chromium.json> <firefox.json> <webkit.json> [--require-guest]');
+    process.exit(2);
+  }
+  const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+  const summary = verifyNesEvidence({
+    candidateDir,
+    nativeReport: readJson(nativePath),
+    browserReports: [readJson(chromiumPath), readJson(firefoxPath), readJson(webkitPath)],
+    requireGuestExecution: rest.includes('--require-guest'),
+  });
+  console.log(JSON.stringify(summary, null, 2));
 }

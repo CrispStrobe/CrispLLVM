@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, stageCandidate } from '../packs/m68k/package.mjs';
@@ -66,4 +67,21 @@ test('AMIGA-06 M68k release verifier rejects missing browser engine, offline lea
   const drifted = structuredClone(fx.browserReports);
   drifted[1].manifestSha256 = '0'.repeat(64);
   assert.throws(() => verifyM68kEvidence({ ...fx, browserReports: drifted }), /manifest pin mismatch/);
+});
+
+test('AMIGA-06 M68k release verifier CLI validates report files and enforces --require-guest', (t) => {
+  const fx = makeFixture(t, { pending: true });
+  const dir = join(fx.candidateDir, '..');
+  const write = (name, obj) => { const p = join(dir, name); writeFileSync(p, JSON.stringify(obj)); return p; };
+  const args = [
+    'scripts/m68k-release.mjs', 'verify', fx.candidateDir,
+    write('native.json', fx.nativeReport),
+    write('chromium.json', fx.browserReports[0]),
+    write('firefox.json', fx.browserReports[1]),
+    write('webkit.json', fx.browserReports[2]),
+  ];
+  const out = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
+  assert.equal(out.pin, fx.pin);
+  assert.equal(out.guestExecutionVerified, false);
+  assert.throws(() => execFileSync(process.execPath, [...args, '--require-guest'], { stdio: 'pipe' }));
 });

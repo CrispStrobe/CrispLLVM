@@ -5,6 +5,7 @@
 // on real Musashi + vAmiga guest execution.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { digest, verifyCandidate } from '../packs/m68k/package.mjs';
 
 const inputs = JSON.parse(readFileSync(new URL('../packs/m68k/inputs.json', import.meta.url), 'utf8'));
@@ -58,4 +59,20 @@ export function verifyM68kEvidence({
     guestExecutionVerified: !nativeReport.musashiExecutionPending && !nativeReport.vAmigaExecutionPending,
     installedBytes: inventory.installedBytes,
   };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [cmd, candidateDir, nativePath, chromiumPath, firefoxPath, webkitPath, ...rest] = process.argv.slice(2);
+  if (cmd !== 'verify' || !candidateDir || !nativePath || !chromiumPath || !firefoxPath || !webkitPath) {
+    console.error('usage: node scripts/m68k-release.mjs verify <candidateDir> <native.json> <chromium.json> <firefox.json> <webkit.json> [--require-guest]');
+    process.exit(2);
+  }
+  const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
+  const summary = verifyM68kEvidence({
+    candidateDir,
+    nativeReport: readJson(nativePath),
+    browserReports: [readJson(chromiumPath), readJson(firefoxPath), readJson(webkitPath)],
+    requireGuestExecution: rest.includes('--require-guest'),
+  });
+  console.log(JSON.stringify(summary, null, 2));
 }
