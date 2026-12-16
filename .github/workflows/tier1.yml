@@ -1,0 +1,50 @@
+name: Tier 1 MCU runtimes
+
+# Manual dispatch only: reuses the cached general native LLVM 23.1.7 toolchain
+# (AVR, ARM, RISCV) to build and link-verify all 8 Tier 1 Brickwright MCU profiles.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tier1-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - run: node --test packs/tier1-profiles.test.mjs
+      - id: buildkey
+        run: echo "lock=$(node scripts/build-key.mjs)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: native-out
+          key: native-${{ steps.buildkey.outputs.lock }}-${{ hashFiles('scripts/build-native.sh', 'scripts/extract-llvm.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          echo "General native LLVM cache not found; run build.yml on main first." >&2
+          exit 1
+      - name: Extract compiler-rt builtins source
+        run: |
+          node scripts/inputs.mjs fetch /tmp/inputs
+          scripts/extract-llvm.sh /tmp/inputs /tmp/llvm-src
+      - name: Build all 8 Tier 1 runtimes
+        run: scripts/build-tier1-runtimes.sh native-out/bin/clang native-out/bin/llvm-ar /tmp/llvm-src/compiler-rt/lib/builtins .cache/tier1-runtime
+      - name: Compile and link 42->48 across all 8 Tier 1 targets
+        run: node scripts/qualify-tier1.mjs native-out .cache/tier1-runtime
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier1-native-reference
+          path: .cache/tier1-reference.json
+          if-no-files-found: error
