@@ -3,6 +3,67 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-16 — NES-01a/b/c + RETRO-02 supplier qualification and NES-07 P2 scaffolding
+
+- Extended the pinned `llvm-mos` (`a40207a3`) + `llvm-mos-sdk` (`327de902`)
+  toolchain with a separate Ricoh 2A03 / NROM Mapper 0 target (`mos-nes-nrom-2a03`,
+  proposed profile `nes-nrom`) under [packs/mos/nes/](packs/mos/nes/README.md),
+  leaving the released Eater W65C02 pack (`mos-v0.1.0`) and its manifest
+  completely untouched.
+- Implemented strict iNES 2.0 + 150-opcode nondecimal Ricoh 2A03 NMOS validation
+  ([image.mjs](packs/mos/nes/image.mjs), rejecting `SED` `0xF8`, all W65C02
+  opcodes including `STP`/`WAI`/`BRA`/`STZ`, and illegal 6502X opcodes while
+  validating symbol-bounded `__init_array`/`__fini_array` pointer tables),
+  `EM_MOS` ELF32 + DWARF v2–v5 `.debug_line` real-filename decoding via
+  `.debug_line_str`/`.debug_str` with digest-bound stale-map rejection and
+  RETRO-02 query helpers ([debug.mjs](packs/mos/nes/debug.mjs)), in-process
+  two-step `.S` preprocessing for Wasm Clang (`8c53354`), single-file adapter
+  packaging ([package.mjs](packs/mos/nes/package.mjs)), release verification
+  ([scripts/mos-nes-release.mjs](scripts/mos-nes-release.mjs)), Pages mirroring
+  ([scripts/build-pages.mjs](scripts/build-pages.mjs)), and
+  [docs/MOS-NES-RELEASE.md](docs/MOS-NES-RELEASE.md).
+- **Native Linux x86-64 oracle passed** ([run 49731119540](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49731119540)):
+  12/12 cases (`-O0`, `-Os`, `-Os -flto` × 16/32 KiB PRG-ROM × 42→48 original
+  NMI/controller/tile fixture), direct `ld.lld` byte parity on `.nes` and
+  `.nes.elf`, 4/4 `zp`/`ram`/`prg_rom`/`chr_rom` overflow refusals, Ricoh 2A03
+  opcode validation, and DWARF v5 real-filename decoding.
+- **Three-browser offline qualification passed** ([run 49720521042](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49720521042)):
+  two independent `mos-wasm` tool builds (`a`/`b`, `diff -qr` identical),
+  Chromium 12/12, Firefox 12/12, and WebKit 12/12 all compiled offline from
+  IndexedDB byte-identical to native with zero unexpected network requests
+  (`installedBytes: 71,085,132`). Live Node.js Wasm verification additionally
+  confirmed mixed C + `.S` + `.inc` LTO compilation, `-O0 -g` DWARF v5
+  `sourceLineToPc` (`main.c:25 -> 0x87fd`), and real Wasm `SED`/`STP` refusal.
+- **NES-07 P2 scaffolding** landed in [packs/mos/nes/extensions.mjs](packs/mos/nes/extensions.mjs)
+  (`nes-nrom-chrram`, `nes-mmc1`, `nes-mmc3`, PAL timing, bank-qualified source
+  maps, explicit FDS refusal), all marked `unqualified-p2-gate`.
+- **Remaining external gates:** `bw-board` NES-02 guest execution (enforced by
+  `scripts/mos-nes-release.mjs prepare`) and Brickwright editor handoff.
+
+## 2026-12-16 — AMIGA-06 M68k freestanding base-68000 pilot implementation
+
+- Audited locked LLVM 23.1.7 (`6532c21545b74e8dbc62183785d397da73e2442e`) in
+  [docs/M68K-AUDIT.md](docs/M68K-AUDIT.md): `M68k` is an experimental target
+  (`-DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=M68k`) and `lld/ELF/Arch/M68k.cpp` is
+  absent in LLVM 23.1.7.
+- Implemented the freestanding base-MC68000 pilot under [packs/m68k/](packs/m68k/README.md):
+  audited 27-file `compiler-rt` integer builtins lock ([inputs.json](packs/m68k/inputs.json)),
+  big-endian `EM_68K` static linker with lazy transitive builtins resolution,
+  `.debug_line` relocation, and `ET_EXEC` ELF32 emission ([linker.mjs](packs/m68k/linker.mjs)),
+  base-68000 ISA validator ([isa.mjs](packs/m68k/isa.mjs)), digest-bound RETRO-02
+  debug map ([debug.mjs](packs/m68k/debug.mjs)), compiler driver with explicit
+  C++/HUNK/AmigaOS refusals ([compiler.mjs](packs/m68k/compiler.mjs)),
+  LLVM 23.1.7-verified `.bss`-zeroing [crt0.S](packs/m68k/fixture/crt0.S),
+  32/64-bit arithmetic & exact-width overflow fixture ([arith.c](packs/m68k/fixture/arith.c)),
+  Clang-only Worker/adapter/package/browser harness, release verifier
+  ([scripts/m68k-release.mjs](scripts/m68k-release.mjs)), Pages mirroring
+  ([scripts/build-pages.mjs](scripts/build-pages.mjs)),
+  [docs/M68K-RELEASE.md](docs/M68K-RELEASE.md), and manual CI workflows
+  ([m68k.yml](.github/workflows/m68k.yml), [m68k-browser.yml](.github/workflows/m68k-browser.yml)).
+- **Remaining gates:** native CI (`49815128547`) & two-slot browser CI
+  (`m68k-browser.yml`), ACK Musashi/vAmiga guest execution, and RETRO-00 /
+  ACK AMIGA-02 / AMIGA-03 freezes.
+
 ## 2026-12-13 — Development atomic storage activation
 
 - Cache Storage previously deleted an active compiler before copying its
