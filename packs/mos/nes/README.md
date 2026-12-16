@@ -100,7 +100,7 @@ try {
 
 ### Project contract and limits
 
-- Plain object mapping relative ASCII paths (1–16 `.c` units, up to 64 `.c`/`.h` files, 64 KiB per file, 512 KiB total, no NUL).
+- Plain object mapping relative ASCII paths (1–16 `.c`/`.s`/`.S` units, up to 64 `.c`/`.h`/`.s`/`.S`/`.inc` files, 64 KiB per file, 512 KiB total, no NUL).
 - Freestanding profile with no installed system headers or hosted C library (use built-in C types / `_Static_assert`).
 - Options: `opt` (`-O0` | `-Os`), `lto` (`false` | `true`), `prgRomKiB` (`16` | `32`), `chrRomKiB` (`8`), `mirroring` (`vertical` | `horizontal`), `debug` (`false` | `true`).
 - Returns `{ rom, elf, ines, debugMap, validatedInstructions, stats }`.

@@ -31,7 +31,7 @@ export const SUPPLIER_PROFILES = Object.freeze({
     }),
     compilerCommit: nesLock.compiler.commit,
     runtimePin: nesLock.sdk.commit,
-    allowedOperations: Object.freeze(['compile-c', 'link-ines2', 'debug-symbols', 'debug-dwarf-line']),
+    allowedOperations: Object.freeze(['compile-c', 'compile-asm', 'link-ines2', 'debug-symbols', 'debug-dwarf-line']),
     forbiddenOperations: Object.freeze(['w65c02-opcodes', 'decimal-bcd', 'eater-uart', 'mapper-mmc1', 'mapper-mmc3', 'c++']),
   }),
   'amiga-ocs-bare': Object.freeze({
@@ -47,7 +47,7 @@ export const SUPPLIER_PROFILES = Object.freeze({
     }),
     compilerCommit: m68kLock.compiler.commit,
     runtimePin: m68kLock.compiler.commit,
-    allowedOperations: Object.freeze(['compile-c', 'link-m68k-bare', 'emit-elf32', 'debug-symbols', 'debug-dwarf-line']),
+    allowedOperations: Object.freeze(['compile-c', 'compile-asm', 'link-m68k-bare', 'emit-elf32', 'debug-symbols', 'debug-dwarf-line']),
     forbiddenOperations: Object.freeze(['68020-plus', 'fpu-68881', 'pic-got-plt', 'linux-elf-syscall', 'amigaos-hunk', 'c++']),
   }),
 });

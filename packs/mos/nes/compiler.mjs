@@ -27,7 +27,7 @@ export function projectUnits(sources) {
   let size = 0;
   const encoder = new TextEncoder();
   for (const name of names) {
-    if (name.length > limits.maxPath || !/^(?:[A-Za-z0-9_][A-Za-z0-9_-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.[ch]$/.test(name)) {
+    if (name.length > limits.maxPath || !/^(?:[A-Za-z0-9_][A-Za-z0-9_-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\.[chsS]|\.inc)$/.test(name)) {
       throw new Error('invalid source path ' + name.slice(0, limits.maxPath));
     }
     const source = sources[name];
@@ -38,9 +38,14 @@ export function projectUnits(sources) {
     size += bytes;
     if (size > limits.maxInputBytes) throw new Error('oversized source project');
   }
-  const units = names.filter((p) => p.endsWith('.c')).sort();
-  if (!units.length || units.length > limits.maxUnits) throw new Error('expected 1 to 16 C source files');
-  if (units.includes('main.c')) units.unshift(...units.splice(units.indexOf('main.c'), 1));
+  const units = names.filter((p) => /\.[csS]$/.test(p)).sort();
+  if (!units.length || units.length > limits.maxUnits) throw new Error('expected 1 to 16 C or assembly source files');
+  for (const entry of ['main.c', 'main.S', 'main.s']) {
+    if (units.includes(entry)) {
+      units.unshift(...units.splice(units.indexOf(entry), 1));
+      break;
+    }
+  }
   return units;
 }
 
@@ -238,19 +243,14 @@ export async function compileNesNrom(tc, sdk, sources, rawOptions = {}) {
 
   for (const [i, src] of units.entries()) {
     const object = objects[i];
+    const isAsm = /\.[sS]$/.test(src);
     const debugFlags = options.debug ? ['-g', '-fdebug-compilation-dir=/src'] : [];
-    const out = await run('clang', [
-      ...flags,
-      options.opt,
-      options.lto ? '-flto' : '-fno-lto',
-      ...debugFlags,
-      '-c',
-      src,
-      '-o',
-      object,
-    ], sources, [object]);
+    const compileArgs = isAsm
+      ? [...flags, '-Wa,-I.', ...debugFlags, '-c', src, '-o', object]
+      : [...flags, options.opt, options.lto ? '-flto' : '-fno-lto', ...debugFlags, '-c', src, '-o', object];
+    const out = await run('clang', compileArgs, sources, [object]);
     const bytes = out[object];
-    const magic = options.lto ? [0x42, 0x43, 0xc0, 0xde] : [0x7f, 0x45, 0x4c, 0x46];
+    const magic = !isAsm && options.lto ? [0x42, 0x43, 0xc0, 0xde] : [0x7f, 0x45, 0x4c, 0x46];
     if (!magic.every((v, idx) => v === bytes[idx])) {
       throw new Error('wrong object format for ' + src);
     }

@@ -453,3 +453,38 @@ test('NES-01c DWARF v5 .debug_line decoder resolves real filenames via .debug_li
   assert.equal(rows[0].prgOffset, 0x10);
   assert.equal(rows[0].inesOffset, 0x20);
 });
+
+test('NES-01b compiler supports mixed C + .s/.S/.inc assembly projects under LTO and non-LTO', async () => {
+  const runtimeFiles = Object.fromEntries(
+    runtimeMembers(sdk).map((name) => [`${target}/${name}`, new Uint8Array([1, 2, 3])]),
+  );
+  const calls = [];
+  const tc = {
+    runtimeFiles,
+    async run(tool, args, _inputs, outputs) {
+      calls.push({ tool, args });
+      if (tool === 'clang') {
+        const isBitcode = args.includes('-flto');
+        const obj = isBitcode ? new Uint8Array([0x42, 0x43, 0xc0, 0xde, 0]) : new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0]);
+        return { exitCode: 0, aborted: false, stderr: '', runMs: 5, memoryBytes: 512, files: { [outputs[0]]: obj } };
+      }
+      return {
+        exitCode: 0, aborted: false, stderr: '', runMs: 5, memoryBytes: 512,
+        files: { 'game.nes': makeInes({ reset: 0x8000 }), 'game.nes.elf': makeMosElf({ textAddr: 0x8000 }) },
+      };
+    },
+  };
+
+  const out = await compileNesNrom(tc, sdk, {
+    'main.c': 'extern int helper(void); int main(void) { return helper(); }',
+    'helper.S': '.include "defs.inc"\n.globl helper\nhelper:\n  lda #42\n  rts\n',
+    'defs.inc': '; empty include\n',
+  }, { opt: '-Os', lto: true });
+
+  assert.equal(out.rom.length, 40976);
+  // main.c compiled with -flto, helper.S compiled as native ELF with -Wa,-I. (never -flto)
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0].args.includes('-flto'));
+  assert.ok(calls[1].args.includes('-Wa,-I.'));
+  assert.ok(!calls[1].args.includes('-flto'));
+});

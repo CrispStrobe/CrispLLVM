@@ -69,7 +69,7 @@ try {
 
 ### Project contract and limits
 
-- Plain object mapping relative ASCII paths (1–16 `.c` units, up to 64 `.c`/`.h` files, 64 KiB per file, 512 KiB total, no NUL).
+- Plain object mapping relative ASCII paths (1–16 `.c`/`.s`/`.S` units, up to 64 `.c`/`.h`/`.s`/`.S`/`.inc` files, 64 KiB per file, 512 KiB total, no NUL).
 - Freestanding base-68000 profile with no installed system headers or hosted C library (use built-in C types / `_Static_assert`).
 - Options: `opt` (`-O0` | `-Os` | `-O2`), `loadAddress` (non-negative even address), `maxBytes` (default 512 KiB chip RAM), `entrySymbol` (default `_start`), `debug` (`false` | `true`).
 - Returns `{ image, elf, entry, layout, debugMap, isaCheck, stats }`.

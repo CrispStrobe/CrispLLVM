@@ -122,3 +122,30 @@ test('AMIGA-06 M68k compiler driver rejects missing crt0, bad optimization mode 
   await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { opt: '-O3' }), /unsupported M68k optimization mode/);
   await assert.rejects(compileM68k(tc, { 'main.c': 'int main(void){return 0;}' }, { loadAddress: 0x1001 }), /even address/);
 });
+
+test('AMIGA-06 M68k compiler driver supports pure .S assembly projects with -Wa,-I.', async () => {
+  const crt0 = makeObj({
+    text: new Uint8Array([0x4e, 0xb9, 0x00, 0x00, 0x00, 0x00, 0x60, 0xfe]),
+    symbols: [
+      { name: '_start', value: 0, size: 8, bind: 1, type: 2, shndx: 1 },
+      { name: 'main', value: 0, size: 0, bind: 1, type: 0, shndx: 0 },
+    ],
+    relas: [{ offset: 2, sym: 2, type: R_68K_32, addend: 0 }],
+  });
+  const asmObj = makeObj({
+    text: new Uint8Array([0x70, 0x30, 0x4e, 0x75]), // MOVEQ #48, D0; RTS
+    symbols: [{ name: 'main', value: 0, size: 4, bind: 1, type: 2, shndx: 1 }],
+  });
+  const seen = [];
+  const tc = {
+    runtimeFiles: { [`${target}/crt0.o`]: crt0 },
+    async run(_tool, args, _inputs, outputs) {
+      seen.push(args);
+      return { exitCode: 0, aborted: false, stderr: '', runMs: 2, memoryBytes: 256, files: { [outputs[0]]: asmObj } };
+    },
+  };
+  const out = await compileM68k(tc, { 'main.S': '.globl main\nmain:\n  moveq #48, %d0\n  rts\n' });
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0].includes('-Wa,-I.'));
+  assert.equal(out.entry, 0x00001000);
+});
