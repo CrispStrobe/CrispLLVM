@@ -11,7 +11,11 @@ refusals. [The M68k browser pilot](../.github/workflows/m68k-browser.yml)
 compares two independent Wasm Clang builds (`a` and `b`) and runs Chromium,
 Firefox, and WebKit offline from IndexedDB.
 
-See [docs/M68K-AUDIT.md](M68K-AUDIT.md) for the LLVM 23.1.7 audit.
+See [docs/M68K-AUDIT.md](M68K-AUDIT.md) for the LLVM 23.1.7 audit. Native CI
+([run 49879463237](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49879463237))
+passed all 12 real compiler+linker+DWARF v5 cases plus the Line-F negative
+control, and real Musashi MC68000 execution is supported via `--musashi <bin>`
+in [packs/m68k/qualify.mjs](../packs/m68k/qualify.mjs).
 
 ## Inspect a development candidate
 
