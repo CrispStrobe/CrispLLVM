@@ -14,14 +14,14 @@ The general compiler covers five targets in one installation. The other three co
 | --- | --- | --- |
 | WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) |
 | C or C++ console programs | `wasm32-wasi-console` · WASI Preview 1 Wasm | General |
-| RISC-V 32-bit console | `riscv32-console` · RV32IMAC ELF | General |
-| STM32F103C8 / Cortex-M3 | `stm32f103-console` · ARM ELF | General |
-| Arduino Uno / ATmega328P | `atmega328p-console` · AVR ELF and Intel HEX, integer C | General |
-| Eater W65C02 (+ NES / C64 / KIM-1 / Electron profiles) | 32 KiB ROM at `$8000` (and retro containers) | [LLVM-MOS 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1) |
-| Z80 bench or CP/M 2.2 (+ CPC 6128 / ZX Spectrum profiles) | Bench ROM or `.COM` command (and AMSDOS / `.tap`) | [LLVM-Z80 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1) |
-| Classic ESP32 (+ S2 / S3 / ESP8266 profiles) | RAM-loaded simulator ELF | [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1) |
+| RISC-V 32-bit (`riscv32-console`, ESP32-C3) | RV32 ELF + DWARF | General |
+| ARM Cortex-M (STM32, Raspberry Pi Pico, micro:bit, PyBadge, SPIKE Prime) | ARM ELF + DWARF | General |
+| AVR (Arduino Uno/Nano/Mega, ATtiny85) | AVR ELF and Intel HEX, integer C | General |
+| 6502 / 65C02 (NES, Commodore 64, Acorn Electron / BBC Micro, KIM-1, Ben Eater 6502) | ROM, `.nes`, `.prg`, Intel HEX, `.inf` | [LLVM-MOS 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.1) |
+| Z80 (CP/M 2.2, Amstrad CPC 6128, ZX Spectrum 48K/128K, Z80 bench) | ROM, `.COM`, AMSDOS `.BIN`, `.tap` | [LLVM-Z80 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.1) |
+| Espressif Xtensa (ESP32, ESP32-S2, ESP32-S3, ESP8266) | RAM-loaded ELF | [LLVM-Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1) |
 
-See [docs/PROFILES.md](docs/PROFILES.md) for the complete guide to all supported microcontrollers, retro computers, and bare-metal targets (including Raspberry Pi Pico, Arduino Mega / ATtiny85, BBC micro:bit, Adafruit PyBadge, LEGO SPIKE Prime, ESP32-C3 / S2 / S3 / ESP8266, NES, Commodore 64, KIM-1, Acorn Electron / BBC Micro, Amstrad CPC 6128, ZX Spectrum, Motorola 68000, Raspberry Pi 3/4/5 AArch64, and 32-bit x86).
+See [docs/PROFILES.md](docs/PROFILES.md) for the full target table (including published vs. in-repository availability, Motorola 68000, Raspberry Pi 3/4/5 AArch64, and 32-bit x86).
 
 ### What the general compiler provides
 
