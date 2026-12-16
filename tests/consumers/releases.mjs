@@ -34,6 +34,13 @@ const releases = {
     adapter: '0.8.0', navigation: ['hover', 'definition'],
     stdin: { mode: 'buffered', maxBytes: 1 << 20 },
   },
+  '0.6.2': {
+    commit: '7f26e24e8d9531cb00bd3a92fadd194c66ab5224', run: 49731119617,
+    candidatePin: 'ad1034ff1f01c8560a0d5aa933bedc9f6e803795f6977b58e1859912a25550c3',
+    pin: 'ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6',
+    adapter: '0.8.0', navigation: ['hover', 'definition'],
+    stdin: { mode: 'buffered', maxBytes: 1 << 20 },
+  },
 };
 
 export function selectRelease(version, request) {
