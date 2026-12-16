@@ -57,6 +57,7 @@ jobs:
         with:
           name: m68k-native-tools
           path: .cache/m68k-native
+      - run: chmod +x .cache/m68k-native/bin/*
       - id: cache
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
@@ -98,6 +99,7 @@ jobs:
           path: repeat
       - name: Compare both independent M68k toolchains
         run: |
+          chmod +x .cache/m68k-native/bin/*
           diff -qr m68k-wasm repeat
           mkdir -p .cache
           cp -r .cache/m68k-native/runtime/m68k-bare-68000 .cache/m68k-runtime
