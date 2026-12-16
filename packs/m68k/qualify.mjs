@@ -140,7 +140,7 @@ await assert.rejects(
   /unresolved M68k symbol missing_ext/,
 );
 await assert.rejects(
-  compileM68k(tc, { 'main.c': 'int main(void) { __asm__ volatile(".short 0xf200"); return 0; }' }, { opt: '-O0', loadAddress: 0x1000 }),
+  compileM68k(tc, { 'main.S': '.globl main\nmain:\n  .short 0xf200\n  rts\n' }, { opt: '-O0', loadAddress: 0x1000 }),
   /Line-F.*FPU/,
 );
 await assert.rejects(
