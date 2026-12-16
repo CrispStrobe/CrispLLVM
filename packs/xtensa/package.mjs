@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = path => readFileSync(join(root, path));
 const { compiler } = loadLock(new URL('./inputs.json', import.meta.url));
 const { containers, tools } = loadLock();
-const name = 'crispllvm-xtensa-esp32', version = '0.1.0';
+const name = 'crispllvm-xtensa-esp32', version = '0.1.1';
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const notices = {
