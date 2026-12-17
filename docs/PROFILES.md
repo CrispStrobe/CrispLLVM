@@ -28,14 +28,14 @@ All of these share the general LLVM 23.1.7 compiler binary (`WebAssembly;RISCV;A
 | `atmega328p-console` | Arduino Uno, Arduino Nano | ATmega328P (`avr5`) | ELF + Intel HEX | Published (`v0.6.2`) |
 | `stm32f103-console` | STM32F103C8 (Blue Pill) | ARM Cortex-M3 (`thumbv7m`) | ELF32 + DWARF | Published (`v0.6.2`) |
 | `riscv32-console` | Generic 32-bit RISC-V console | RV32IMAC (`ilp32`) | ELF32 + DWARF 4 | Published (`v0.6.2`) |
-| `atmega2560-console` | Arduino Mega 2560 | ATmega2560 (`avr6`) | ELF + Intel HEX | In repository (next general release) |
-| `attiny85-console` | ATtiny85 | ATtiny85 (`avr25`, software multiply/divide) | ELF + Intel HEX | In repository (next general release) |
-| `rp2040-console` | Raspberry Pi Pico | ARM Cortex-M0+ (`thumbv6m`) | ELF32 + DWARF | In repository (next general release) |
-| `nrf51822-console` | BBC micro:bit v1 | ARM Cortex-M0 (`thumbv6m`) | ELF32 + DWARF | In repository (next general release) |
-| `nrf52833-console` | BBC micro:bit v2 | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
-| `samd51-console` | Adafruit PyBadge | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
-| `stm32f413-console` | LEGO SPIKE Prime | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | In repository (next general release) |
-| `esp32c3-console` | ESP32-C3 | RISC-V RV32IMC (`ilp32`) | ELF32 + DWARF 4 | In repository (next general release) |
+| `atmega2560-console` | Arduino Mega 2560 | ATmega2560 (`avr6`) | ELF + Intel HEX | Qualified in repository (next general release) |
+| `attiny85-console` | ATtiny85 | ATtiny85 (`avr25`, software multiply/divide) | ELF + Intel HEX | Qualified in repository (next general release) |
+| `rp2040-console` | Raspberry Pi Pico | ARM Cortex-M0+ (`thumbv6m`) | ELF32 + DWARF | Qualified in repository (next general release) |
+| `nrf51822-console` | BBC micro:bit v1 | ARM Cortex-M0 (`thumbv6m`) | ELF32 + DWARF | Qualified in repository (next general release) |
+| `nrf52833-console` | BBC micro:bit v2 | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | Qualified in repository (next general release) |
+| `samd51-console` | Adafruit PyBadge | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | Qualified in repository (next general release) |
+| `stm32f413-console` | LEGO SPIKE Prime | ARM Cortex-M4 (`thumbv7em`) | ELF32 + DWARF | Qualified in repository (next general release) |
+| `esp32c3-console` | ESP32-C3 | RISC-V RV32IMC (`ilp32`) | ELF32 + DWARF 4 | Qualified in repository (next general release) |
 
 Convenience board aliases (`uno`, `nano`, `mega`, `attiny85`, `pico`, `rp2040`, `microbit`, `microbit-v1`, `microbit-v2`, `pybadge`, `spike`, `stm32f103`, `esp32c3`) resolve to these canonical target names via `resolveTarget()` in `packages/core/llvm-core.mjs`.
 
