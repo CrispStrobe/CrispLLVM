@@ -1,29 +1,35 @@
-/* CrispLLVM samd51-console I/O (Apache-2.0): SAMD51 SERCOM0 USART at 0x40003000. */
+/* CrispLLVM samd51-console I/O (Apache-2.0): SAMD51 SERCOM1 USART at 0x40003400
+ * (PyBadge / Metro M4 Feather UART on PA16/PA17; MCLK.APBAMASK bit 13,
+ * GCLK.PCHCTRL[8] = SERCOM1_CORE). */
 #include "bw_console.h"
 
 #define REG8(addr)  (*(volatile uint8_t *)(addr))
 #define REG16(addr) (*(volatile uint16_t *)(addr))
 #define REG32(addr) (*(volatile uint32_t *)(addr))
-#define SERCOM0_CTRLA   REG32(0x40003000u)
-#define SERCOM0_CTRLB   REG32(0x40003004u)
-#define SERCOM0_BAUD    REG16(0x4000300Cu)
-#define SERCOM0_INTFLAG REG8(0x40003018u)
-#define SERCOM0_SYNCBSY REG32(0x4000301Cu)
-#define SERCOM0_DATA    REG16(0x40003028u)
+#define MCLK_APBAMASK    REG32(0x40000814u)
+#define GCLK_PCHCTRL8    REG32(0x40001CA0u)
+#define SERCOM1_CTRLA    REG32(0x40003400u)
+#define SERCOM1_CTRLB    REG32(0x40003404u)
+#define SERCOM1_BAUD     REG16(0x4000340Cu)
+#define SERCOM1_INTFLAG  REG8(0x40003418u)
+#define SERCOM1_SYNCBSY  REG32(0x4000341Cu)
+#define SERCOM1_DATA     REG16(0x40003428u)
 
 static uint8_t ready;
 
 void bw_putc(char c) {
     if (!ready) {
-        SERCOM0_CTRLA = (1u << 2);                    /* MODE = USART internal clock */
-        SERCOM0_CTRLB = (1u << 16);                   /* TXEN */
-        SERCOM0_BAUD = 63019u;                        /* 115200 baud @ 48 MHz */
-        SERCOM0_CTRLA |= (1u << 1);                   /* ENABLE */
-        while (SERCOM0_SYNCBSY) {}
+        MCLK_APBAMASK |= (1u << 13);                  /* SERCOM1_ APB clock */
+        GCLK_PCHCTRL8 = (1u << 6);                    /* CHEN | GEN_GCLK0 */
+        SERCOM1_CTRLA = (1u << 2);                    /* MODE = USART internal clock */
+        SERCOM1_CTRLB = (1u << 16);                   /* TXEN */
+        SERCOM1_BAUD = 63019u;                        /* 115200 baud @ 48 MHz */
+        SERCOM1_CTRLA |= (1u << 1);                   /* ENABLE */
+        while (SERCOM1_SYNCBSY) {}
         ready = 1;
     }
-    while (!(SERCOM0_INTFLAG & 0x01u)) {}             /* DRE */
-    SERCOM0_DATA = (uint16_t)(uint8_t)c;
+    while (!(SERCOM1_INTFLAG & 0x01u)) {}             /* DRE */
+    SERCOM1_DATA = (uint16_t)(uint8_t)c;
 }
 
 void bw_puts(const char *s) { while (*s) bw_putc(*s++); }
@@ -50,7 +56,7 @@ void bw_put_hex(uint32_t v) {
 }
 
 _Noreturn void bw_exit(int code) {
-    if (ready) while (!(SERCOM0_INTFLAG & 0x02u)) {}  /* TXC */
+    if (ready) while (!(SERCOM1_INTFLAG & 0x01u)) {}  /* DRE */
     register int r0 __asm__("r0") = code;
     __asm__ volatile(".globl bw_halt\nbw_halt:\nb bw_halt" : : "r"(r0));
     __builtin_unreachable();

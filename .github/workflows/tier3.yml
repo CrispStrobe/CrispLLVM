@@ -46,9 +46,10 @@ jobs:
             -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
             -DLLVM_PARALLEL_LINK_JOBS=1 \
             -DCMAKE_INSTALL_PREFIX="$PWD/.cache/tier3-native"
-          ninja -C /tmp/tier3-build clang lld llvm-ar
+          ninja -C /tmp/tier3-build clang lld llvm-ar llvm-tblgen clang-tblgen
           mkdir -p .cache/tier3-native/bin
-          cp /tmp/tier3-build/bin/clang /tmp/tier3-build/bin/lld /tmp/tier3-build/bin/llvm-ar .cache/tier3-native/bin/
+          cp /tmp/tier3-build/bin/clang /tmp/tier3-build/bin/lld /tmp/tier3-build/bin/llvm-ar \
+             /tmp/tier3-build/bin/llvm-tblgen /tmp/tier3-build/bin/clang-tblgen .cache/tier3-native/bin/
           ln -sf lld .cache/tier3-native/bin/ld.lld
           cp -r /tmp/tier3-build/lib/clang .cache/tier3-native/lib/ 2>/dev/null || true
       - if: steps.cache.outputs.cache-hit != 'true'
@@ -75,4 +76,54 @@ jobs:
         with:
           name: tier3-native-reference
           path: tier3-receipt.json
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier3-native-tools
+          path: |
+            .cache/tier3-native
+            .cache/tier3-runtime
+          retention-days: 7
+
+  wasm:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tier3-native-tools
+          path: .
+      - run: chmod +x .cache/tier3-native/bin/* scripts/build-tier3-wasm.sh
+      - id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-wasm
+          key: tier3-wasm-${{ hashFiles('scripts/build-tier3-wasm.sh', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node scripts/inputs.mjs fetch .cache/inputs
+          scripts/build-tier3-wasm.sh .cache/inputs .cache/tier3-native /tmp/tier3-wasm-work .cache/tier3-wasm
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-wasm
+          key: tier3-wasm-${{ hashFiles('scripts/build-tier3-wasm.sh', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+      - name: Qualify AArch64 + i386 Wasm vs Native (byte-identical)
+        run: |
+          node scripts/qualify-tier3-wasm.mjs \
+            --wasm-dir .cache/tier3-wasm \
+            --runtime-root .cache/tier3-runtime \
+            --native-clang .cache/tier3-native/bin/clang \
+            --native-lld .cache/tier3-native/bin/ld.lld \
+            --out tier3-wasm-receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier3-wasm-qualification
+          path: tier3-wasm-receipt.json
           retention-days: 14

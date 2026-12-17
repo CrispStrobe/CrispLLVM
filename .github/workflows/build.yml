@@ -187,6 +187,10 @@ jobs:
           LIBCXX_CXX: clang++-18
           LABWIRED_WASM: .cache/harness/labwired-wasm
         run: node tests/node-qualify.mjs a/pkg --native native-out --report out/reports/node.json
+      - name: MCU guest execution (avr8js, LabWired, RiscV32Machine)
+        env:
+          LABWIRED_WASM: .cache/harness/labwired-wasm
+        run: node tests/tier1-exec.mjs a/pkg --report out/reports/mcu-exec.json
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: CrispStrobe/CrispLib
