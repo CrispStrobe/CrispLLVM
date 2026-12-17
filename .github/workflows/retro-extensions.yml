@@ -1,8 +1,9 @@
 name: Retro & Xtensa profile regression
 
-# Verifies all 14 zero-binary profiles (6502: C64, KIM-1, Electron/BBC;
-# Z80: CPC 6128, ZX Spectrum 48K/128K; Xtensa: ESP32-S2, ESP32-S3, ESP8266)
-# against the published 0.1.1 Wasm compilers and bw-board emulators.
+# Verifies all 20 zero-binary profiles (6502: C64, VIC-20, KIM-1, Electron/BBC,
+# Atari 2600, Apple II; Z80: CPC 6128, ZX Spectrum 48K/128K, MSX1, SG-1000, SMS;
+# Xtensa: ESP32-S2, ESP32-S3, ESP8266) against the published 0.1.1 Wasm compilers,
+# bw-board emulators, and LabWired.
 on:
   workflow_dispatch:
 
@@ -39,12 +40,13 @@ jobs:
           tar -xzf /tmp/retro/xtensa/crispllvm-xtensa-esp32-0.1.1.tar.gz -C /tmp/retro/xtensa
           gh api repos/CrispStrobe/bw-board/tarball/d3143a8a27cbf2606a4c65054c5c3a529ac72321 > /tmp/retro/bw-board.tar.gz
           tar -xzf /tmp/retro/bw-board.tar.gz --strip-components=1 -C /tmp/retro/bw-board
+          node scripts/inputs.mjs harness /tmp/retro/harness
       - name: Qualify 6502 retro profiles (MOS + bw-board)
         run: node packs/mos/qualify-retro.mjs --pack /tmp/retro/mos/pack --bw-board /tmp/retro/bw-board --out mos-retro-receipt.json
       - name: Qualify Z80 retro profiles (Z80 + bw-board)
         run: node packs/z80/qualify-retro.mjs --pack /tmp/retro/z80/pack --bw-board /tmp/retro/bw-board --out z80-retro-receipt.json
-      - name: Qualify Xtensa extension profiles (ESP32-S2, ESP32-S3, ESP8266)
-        run: node packs/xtensa/qualify-extensions.mjs --pack /tmp/retro/xtensa --out xtensa-ext-receipt.json
+      - name: Qualify Xtensa extension profiles (ESP32-S2, ESP32-S3 + LabWired, ESP8266)
+        run: node packs/xtensa/qualify-extensions.mjs --pack /tmp/retro/xtensa --labwired /tmp/retro/harness/labwired-wasm --bw-board /tmp/retro/bw-board --out xtensa-ext-receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: retro-extension-receipts
