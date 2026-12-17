@@ -1,12 +1,42 @@
-/* CrispLLVM AVR 32-bit arithmetic helpers for no-MUL AVR cores (ATtiny85 / avr25).
+/* CrispLLVM AVR 16-bit and 32-bit arithmetic helpers for no-MUL AVR cores (ATtiny85 / avr25).
  * Original code (Apache-2.0).
  * Clang's AVR backend calls these with libgcc's special convention:
+ *   __mulhi3:     r25:r24 = r25:r24 * r23:r22
  *   __mulsi3:     r25:r22 = r25:r22 * r21:r18
  *   __udivmodsi4: quotient r21:r18, remainder r25:r22 = r25:r22 / r21:r18
  *   __divmodsi4:  the same, signed (C semantics: truncation, remainder has the
  *                 dividend's sign)
  * Every register other than those outputs is preserved (and r1 stays zero). */
     .text
+    .globl __mulhi3
+    .type __mulhi3, @function
+__mulhi3:
+    push r17
+    push r22
+    push r23
+    push r26
+    push r27
+    clr r26
+    clr r27
+    ldi r17, 16
+1:  lsr r23
+    ror r22
+    brcc 2f
+    add r26, r24
+    adc r27, r25
+2:  lsl r24
+    rol r25
+    dec r17
+    brne 1b
+    movw r24, r26
+    pop r27
+    pop r26
+    pop r23
+    pop r22
+    pop r17
+    ret
+    .size __mulhi3, .-__mulhi3
+
     .globl __mulsi3
     .type __mulsi3, @function
 __mulsi3:

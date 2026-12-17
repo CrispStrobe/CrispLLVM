@@ -14,7 +14,7 @@ function temp(t) {
   return join(path, 'candidate');
 }
 
-test('AMIGA-06 M68k pack stages exact reproducible inventory with crt0 and 27 compiler-rt builtins', (t) => {
+test('AMIGA-06 M68k pack stages exact reproducible inventory with crt0, original mul/divmod, and 22 compiler-rt builtins', (t) => {
   const dir = temp(t);
   const { manifest, pin, inventory, sumsText, sums } = stageCandidate(dir, input);
   assert.equal(stageCandidate(temp(t), input).sumsText, sumsText);
@@ -27,11 +27,16 @@ test('AMIGA-06 M68k pack stages exact reproducible inventory with crt0 and 27 co
 
   const entries = new Map(manifest.files.map((f) => [f.path, f]));
   assert.equal(entries.size, manifest.files.length);
-  assert.equal(runtimeMembers().length, 28); // crt0.o + 27 builtins
+  assert.equal(runtimeMembers().length, 25); // crt0.o + mulsi3.o + divmodsi3.o + 22 compiler-rt builtins
   for (const name of runtimeMembers()) {
     const e = entries.get('runtime/' + target + '/' + name);
     assert.ok(e, 'missing M68k runtime entry ' + name);
-    assert.equal(e.component, (name === 'crt0.o' || name === 'builtins/mulsi3.o') ? 'crispllvm-m68k-crt0' : 'llvm-compiler-rt-m68k');
+    assert.equal(
+      e.component,
+      (name === 'crt0.o' || name === 'builtins/mulsi3.o' || name === 'builtins/divmodsi3.o')
+        ? 'crispllvm-m68k-crt0'
+        : 'llvm-compiler-rt-m68k',
+    );
   }
   assert.ok(manifest.files.every((f) => f.license && f.inventory && f.sha256 === sums.get('pack/' + f.path)));
   assert.match(readFileSync(join(dir, 'client/packs/m68k/profile.mjs'), 'utf8'), new RegExp(pin));

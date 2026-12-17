@@ -60,6 +60,7 @@ export function runtimeMembers() {
   return [
     'crt0.o',
     'builtins/mulsi3.o',
+    'builtins/divmodsi3.o',
     ...m68kInputs.builtins.files.map((f) => 'builtins/' + f.replace(/\.c$/, '.o')),
   ];
 }
@@ -109,7 +110,9 @@ function recipe(consume, input) {
   }
   for (const file of runtimeMembers()) {
     const path = 'runtime/' + target + '/' + file;
-    const component = (file === 'crt0.o' || file === 'builtins/mulsi3.o') ? 'crispllvm-m68k-crt0' : 'llvm-compiler-rt-m68k';
+    const component = (file === 'crt0.o' || file === 'builtins/mulsi3.o' || file === 'builtins/divmodsi3.o')
+      ? 'crispllvm-m68k-crt0'
+      : 'llvm-compiler-rt-m68k';
     member(path, input(path, '.cache/m68k-runtime/' + file), 'target-runtime', runtime[component].license, {
       component,
     });

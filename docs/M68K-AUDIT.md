@@ -65,3 +65,32 @@ cannot link `EM_68K` object files.
   unsupported FPU/PIC/TLS/68020+ operations.
 - Qualify native vs Worker bytes on the ACK Musashi CPU oracle and vAmiga
   full-system machine when available.
+
+## 5. Runtime codegen findings verified on Musashi MC68000
+
+Executing Wasm-compiled M68k binaries from LLVM 23.1.7 on a real `M68K_CPU_TYPE_68000`
+Musashi emulator exposed two upstream experimental M68k backend codegen bugs,
+both fixed/worked around strictly within CrispLLVM's own runtime and fixtures:
+
+1. **32-bit unsigned/signed division miscompiled at `-Os`/`-O2`:**
+   `compiler-rt/lib/builtins/udivsi3.c` (and equivalent C bitwise division loops)
+   compiled by LLVM 23.1.7 M68k at `-Os`/`-O2` returns wrong quotients on real
+   MC68000 (`100 / 10 -> 1`, `20 / 5 -> 0`, `20978 / 17 -> 0xF9000001`), whereas
+   the same C loop compiled at `-O0` returns exact `1234`.
+   - **Fix:** Replaced `compiler-rt`'s `udivsi3.c`, `divsi3.c`, `umodsi3.c`, and
+     `modsi3.c` with original base-MC68000 assembly in
+     [packs/m68k/fixture/divmodsi3.S](../packs/m68k/fixture/divmodsi3.S)
+     (32-iteration restoring binary division using only base-68000 `add.l` /
+     `addx.l` / `cmp.l` / `sub.l`).
+2. **`__builtin_mul_overflow(int32, int32)` emits 68020+ `muls.l` (`0x4C00`):**
+   Even with `-mcpu=M68000`, LLVM 23.1.7 lowers non-constant 32-bit signed
+   `__builtin_mul_overflow` to `4c00 1800` (`muls.l`), which traps with an
+   Illegal Instruction exception on real MC68000.
+   - **Fix:** Use 64-bit widened multiplication (`__muldi3`, pure base-68000) for
+     32-bit multiply overflow checks in
+     [packs/m68k/fixture/arith.c](../packs/m68k/fixture/arith.c) while keeping
+     `__builtin_add_overflow`.
+
+With both fixes in place, the full multi-unit Wasm M68k fixture (`main.c` +
+`calc.c` + `arith.c`) passes **6/6** on Musashi MC68000 across `-O0`, `-Os`, and
+`-O2` for both `42` and `48` (`STOP #$2700`, zero faults, `$A5`-poisoned RAM).

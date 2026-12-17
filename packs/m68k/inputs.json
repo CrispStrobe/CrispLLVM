@@ -28,10 +28,6 @@
     "sourceRoot": "compiler-rt/lib/builtins",
     "license": "Apache-2.0 WITH LLVM-exception",
     "files": [
-      "divsi3.c",
-      "udivsi3.c",
-      "modsi3.c",
-      "umodsi3.c",
       "divmodsi4.c",
       "udivmodsi4.c",
       "muldi3.c",
