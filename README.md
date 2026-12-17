@@ -45,7 +45,7 @@ Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus th
 <a id="v062"></a>
 <a id="v070"></a>
 
-The current general release is **v0.7.0** (adapter 0.8.0), built from LLVM 23.1.7. Download and self-host the extracted [v0.7.0 release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.0/crispllvm-wasm-minimal-0.7.0.tar.gz), or use its [versioned Pages package](https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/manifest.json) once the Pages mirror finishes deploying (~100.5 MiB unpacked across 13 targets). Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
+The current general release is **v0.7.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.0/crispllvm-wasm-minimal-0.7.0.tar.gz) (~100.5 MiB unpacked across 13 targets). Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
 
 v0.7.0 expands the general package to 13 targets — adding Arduino Mega 2560, ATtiny85, Raspberry Pi Pico (RP2040), BBC micro:bit v1/v2 (nRF51822 / nRF52833), Adafruit PyBadge (SAMD51), LEGO SPIKE Prime (STM32F413), and ESP32-C3 (RISC-V) alongside WebAssembly, WASI C/C++, RV32, STM32F103, and Arduino Uno — while keeping the exact same browser Wasm compiler binary and adapter interface 0.8.0. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) remain independently versioned.
 
@@ -56,8 +56,8 @@ Every release contains a self-contained JavaScript module, `crispllvm-adapter.js
 Save this as `main.mjs` and load it from a page with `<script type="module" src="./main.mjs"></script>`. It installs the pinned compiler, compiles a C function to WebAssembly, and prints `42` in the browser console. The first installation downloads the package.
 
 ```js
-const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/';
-const pin = 'ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6';
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/';
+const pin = 'b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3';
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

@@ -40,8 +40,10 @@ build_target() {
   local objs=()
   mapfile -t generic < <(cmake_list GENERIC_SOURCES)
   for f in "${generic[@]}"; do
-    # Skip 128-bit/fp80 sources not applicable to bare-metal 32-bit i386 or soft-float stubs.
-    case "$f" in *tf3.c|*xf3.c|*ti*.c) continue ;; esac
+    # Skip floating-point and 128-bit builtins for integer bare-metal (-mgeneral-regs-only / -msoft-float).
+    case "$f" in
+      *tf3.c|*xf3.c|*ti*.c|*sf*.c|*df*.c|*hf*.c|*bf*.c|float*.c|fix*.c|extend*.c|trunc*.c|compare*.c|powi*.c|mul?c3.c|div?c3.c|fp_mode.c) continue ;;
+    esac
     local o="$w/b_$(echo "$f" | tr '/.' '__').o"
     "$clang" "${flags[@]}" -I"$src" -c "$src/$f" -o "$o"
     objs+=("$o")

@@ -47,6 +47,7 @@ const releases = {
     pin: 'b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3',
     adapter: '0.8.0', navigation: ['hover', 'definition'],
     stdin: { mode: 'buffered', maxBytes: 1 << 20 },
+    targetCount: 13,
   },
 };
 
@@ -116,13 +117,13 @@ function verifyLegacyReports(dir, manifest, pin) {
   }
 }
 
-export async function verifyRelease(dir, { version, pin, commit, adapter, navigation, stdin }, fetchMirror = fetch) {
+export async function verifyRelease(dir, { version, pin, commit, adapter, navigation, stdin, targetCount = 5 }, fetchMirror = fetch) {
   const bytes = readFileSync(join(dir, 'manifest.json'));
   assert.equal(sha256(bytes), pin, 'release manifest differs from the reviewed pin');
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.version, version);
   assert.equal(manifest.inputs.sourceRevision, commit);
-  assert.equal(Object.keys(manifest.targets).length, 5);
+  assert.equal(Object.keys(manifest.targets).length, targetCount);
   if (adapter) assert.equal(manifest.adapter, adapter, 'expected navigation adapter');
   if (navigation) {
     assert.deepEqual(manifest.navigation?.operations, navigation, 'missing navigation operations');
