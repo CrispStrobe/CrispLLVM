@@ -136,6 +136,61 @@ export const MOS_RETRO_PROFILES = Object.freeze({
       osword: 0xfff1,
     }),
   }),
+  vic20: Object.freeze({
+    profileId: 'vic20',
+    board: 'Commodore VIC-20 (unexpanded NMOS 6502 + KERNAL)',
+    brickwrightDevice: 'vic20',
+    status: 'profile-scaffold',
+    triple: 'mos',
+    cpu: 'mos6502',
+    loadAddress: 0x100d,
+    prgLoadAddress: 0x1001,
+    ramEnd: 0x1dff,
+    zpStart: 0x0002,
+    zpLength: 0x008e,
+    startup: 'extensions/c64-crt0.S',
+    linkerScript: 'extensions/vic20.ld',
+    outputFormat: 'prg',
+    firmwareVectors: Object.freeze({
+      chrout: 0xffd2,
+      chrin: 0xffcf,
+      stop: 0xffe1,
+    }),
+  }),
+  atari2600: Object.freeze({
+    profileId: 'atari2600',
+    board: 'Atari 2600 (MOS 6507, 4 KiB ROM + 128 B RIOT RAM)',
+    brickwrightDevice: 'atari2600',
+    status: 'profile-scaffold',
+    triple: 'mos',
+    cpu: 'mos6502',
+    loadAddress: 0xf000,
+    romSize: 0x1000,
+    zpStart: 0x0080,
+    zpLength: 0x0060,
+    startup: 'extensions/atari2600-crt0.S',
+    linkerScript: 'extensions/atari2600.ld',
+    outputFormat: 'atari2600-rom',
+  }),
+  apple2: Object.freeze({
+    profileId: 'apple2',
+    board: 'Apple II (NMOS 6502 + Monitor ROM)',
+    brickwrightDevice: 'apple2',
+    status: 'profile-scaffold',
+    triple: 'mos',
+    cpu: 'mos6502',
+    loadAddress: 0x0803,
+    ramEnd: 0x95ff,
+    zpStart: 0x0060,
+    zpLength: 0x0020,
+    startup: 'extensions/apple2-crt0.S',
+    linkerScript: 'extensions/apple2.ld',
+    outputFormat: 'raw-bin',
+    firmwareVectors: Object.freeze({
+      cout: 0xfded,
+      rdkey: 0xfd0c,
+    }),
+  }),
 });
 
 export function getMosRetroProfile(profileId) {
@@ -353,4 +408,19 @@ export function buildAcornInf({ name, loadAddress = 0x1900, execAddress = loadAd
   }
   const hex6 = (n) => (n & 0xffffff).toString(16).toUpperCase().padStart(6, '0');
   return `$.${name.toUpperCase()} ${hex6(loadAddress)} ${hex6(execAddress)} ${hex6(length)}\n`;
+}
+
+// Validate an Atari 2600 4 KiB cartridge ROM ($F000-$FFFF) and its 6507 vectors.
+export function parseAtari2600Rom(rom) {
+  if (!(rom instanceof Uint8Array) || rom.length !== 0x1000) {
+    throw new Error(`expected a 4096-byte Atari 2600 ROM, got ${rom?.length ?? 0}`);
+  }
+  const word = (off) => rom[off] | (rom[off + 1] << 8);
+  const vectors = { nmi: word(0x0ffa), reset: word(0x0ffc), irq: word(0x0ffe) };
+  for (const [name, addr] of Object.entries(vectors)) {
+    if (addr < 0xf000 || addr >= 0xfffa) {
+      throw new Error(`invalid Atari 2600 ${name} vector $${addr.toString(16)}`);
+    }
+  }
+  return { romBytes: rom.length, vectors };
 }

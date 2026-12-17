@@ -4,19 +4,21 @@ import { test } from 'node:test';
 import {
   Z80_RETRO_PROFILES,
   buildAmsdosBinary,
+  buildSmsRom,
   buildZxTap,
   getZ80RetroProfile,
   parseAmsdosHeader,
+  parseSmsHeader,
   parseZxTap,
   z80RetroFlags,
 } from './extensions.mjs';
 
 const HERE = new URL('./', import.meta.url);
 
-test('Z80 retro profile registry covers CPC 6128 and ZX Spectrum 48K/128K', () => {
+test('Z80 retro profile registry covers CPC 6128, ZX Spectrum, MSX1, SG-1000, and SMS', () => {
   assert.deepEqual(
     Object.keys(Z80_RETRO_PROFILES).sort(),
-    ['cpc6128', 'cpc6128-rom', 'zx128-tap', 'zx48-rom', 'zx48-tap'],
+    ['cpc6128', 'cpc6128-rom', 'msx1-rom', 'sg1000-rom', 'sms-rom', 'zx128-tap', 'zx48-rom', 'zx48-tap'],
   );
   for (const [id, spec] of Object.entries(Z80_RETRO_PROFILES)) {
     assert.equal(spec.profileId, id);
@@ -74,4 +76,16 @@ test('ZX Spectrum .tap builder emits valid CODE header + data blocks with XOR ch
   const bad = tap.slice();
   bad[bad.length - 1] ^= 0xff;
   assert.throws(() => parseZxTap(bad), /data checksum mismatch/);
+});
+
+test('Sega Master System ROM builder pads to 32 KiB with valid TMR SEGA header and checksum', () => {
+  const payload = new Uint8Array([0xf3, 0xed, 0x56, 0x76]); // DI; IM 1; HALT
+  const rom = buildSmsRom(payload);
+  assert.equal(rom.length, 0x8000);
+  const hdr = parseSmsHeader(rom);
+  assert.equal(hdr.magic, 'TMR SEGA');
+  assert.equal(hdr.sizeCode, 0x0c);
+  const bad = rom.slice();
+  bad[0] ^= 0x01;
+  assert.throws(() => parseSmsHeader(bad), /checksum mismatch/);
 });

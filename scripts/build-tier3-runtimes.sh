@@ -29,6 +29,7 @@ build_target() {
   local name="$1"; shift
   local out="$out_root/$name" rt="$root/runtime/$name" w="$work/$name"
   local flags=("$@" -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections
+               ${CLANG_HEADERS:+-isystem "$CLANG_HEADERS"}
                -ffile-prefix-map="$src"=/compiler-rt -ffile-prefix-map="$rt"=/runtime)
   rm -rf "$out" "$w"; mkdir -p "$out/include" "$w"
   "$clang" "${flags[@]}" -c "$rt/crt0.S" -o "$out/crt0.o"

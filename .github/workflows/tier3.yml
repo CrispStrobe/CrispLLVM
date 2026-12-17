@@ -57,10 +57,14 @@ jobs:
           path: .cache/tier3-native
           key: tier3-native-${{ hashFiles('lock/inputs.json', 'scripts/inputs.mjs', '.github/workflows/tier3.yml') }}
       - name: Build Tier 3 runtimes (aarch64-console, i386-console)
+        env:
+          CLANG_HEADERS: /tmp/llvm-src/clang/lib/Headers
         run: |
           chmod +x scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/*
           scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/clang .cache/tier3-native/bin/llvm-ar /tmp/llvm-src/compiler-rt/lib/builtins .cache/tier3-runtime
       - name: Qualify Tier 3 targets
+        env:
+          CLANG_HEADERS: /tmp/llvm-src/clang/lib/Headers
         run: |
           node scripts/qualify-tier3.mjs \
             --clang .cache/tier3-native/bin/clang \

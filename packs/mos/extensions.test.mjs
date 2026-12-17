@@ -10,15 +10,16 @@ import {
   encodeKim1Papertape,
   getMosRetroProfile,
   mosRetroFlags,
+  parseAtari2600Rom,
   parseC64Prg,
 } from './extensions.mjs';
 
 const HERE = new URL('./', import.meta.url);
 
-test('MOS retro profile registry covers C64, KIM-1, and Acorn Electron/BBC', () => {
+test('MOS retro profile registry covers C64, VIC-20, KIM-1, Electron/BBC, Atari 2600, and Apple II', () => {
   assert.deepEqual(
     Object.keys(MOS_RETRO_PROFILES).sort(),
-    ['bbc-b', 'bbc-master', 'c64', 'electron', 'kim1', 'kim1-expanded'],
+    ['apple2', 'atari2600', 'bbc-b', 'bbc-master', 'c64', 'electron', 'kim1', 'kim1-expanded', 'vic20'],
   );
   for (const [id, spec] of Object.entries(MOS_RETRO_PROFILES)) {
     assert.equal(spec.profileId, id);
@@ -36,7 +37,7 @@ test('MOS retro profile registry covers C64, KIM-1, and Acorn Electron/BBC', () 
 test('MOS retro profile lookup refuses already-shipped Eater and dedicated NES profiles', () => {
   assert.throws(() => getMosRetroProfile('eater6502'), /Ben Eater/);
   assert.throws(() => getMosRetroProfile('nes-nrom'), /packs\/mos\/nes/);
-  assert.throws(() => getMosRetroProfile('atari2600'), /unknown MOS retro profile/);
+  assert.throws(() => getMosRetroProfile('unknown-6502'), /unknown MOS retro profile/);
 });
 
 test('mosRetroFlags builds compiler and linker flags reusing mos-v0.1.1', () => {
@@ -83,4 +84,16 @@ test('Acorn .inf sidecar builder formats DFS metadata', () => {
   const inf = buildAcornInf({ name: 'HELLO', loadAddress: 0x1900, length: 0x123 });
   assert.equal(inf, '$.HELLO 001900 001900 000123\n');
   assert.throws(() => buildAcornInf({ name: 'TOOLONGNAME', length: 16 }), /invalid Acorn DFS/);
+});
+
+test('Atari 2600 4 KiB ROM parser validates 6507 reset/NMI/IRQ vectors', () => {
+  const rom = new Uint8Array(0x1000);
+  rom[0x0ffa] = 0x00; rom[0x0ffb] = 0xf0;
+  rom[0x0ffc] = 0x00; rom[0x0ffd] = 0xf0;
+  rom[0x0ffe] = 0x20; rom[0x0fff] = 0xf0;
+  const parsed = parseAtari2600Rom(rom);
+  assert.equal(parsed.vectors.reset, 0xf000);
+  assert.equal(parsed.vectors.irq, 0xf020);
+  rom[0x0ffd] = 0x10;
+  assert.throws(() => parseAtari2600Rom(rom), /invalid Atari 2600 reset vector/);
 });

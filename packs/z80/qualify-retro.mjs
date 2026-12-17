@@ -13,8 +13,10 @@ import { loadPackage } from '../../packages/core/package-loader.mjs';
 import {
   Z80_RETRO_PROFILES,
   buildAmsdosBinary,
+  buildSmsRom,
   buildZxTap,
   parseAmsdosHeader,
+  parseSmsHeader,
   parseZxTap,
   z80RetroFlags,
 } from './extensions.mjs';
@@ -84,6 +86,44 @@ int main(void) {
 }
 `;
   }
+  if (id === 'msx1-rom') {
+    return `
+extern void msx_putch(unsigned char ch);
+static unsigned char init_val = 40;
+static unsigned char bss_val;
+int main(void) {
+  msx_putch('O');
+  msx_putch('K');
+  msx_putch('\\n');
+  bss_val += 2;
+  return (int)(init_val + bss_val);
+}
+`;
+  }
+  if (id === 'sg1000-rom') {
+    return `
+extern void sg_vdp_data(unsigned char v);
+static unsigned char init_val = 40;
+static unsigned char bss_val;
+int main(void) {
+  sg_vdp_data(0x5a);
+  bss_val += 2;
+  return (int)(init_val + bss_val);
+}
+`;
+  }
+  if (id === 'sms-rom') {
+    return `
+extern void sms_vdp_data(unsigned char v);
+static unsigned char init_val = 40;
+static unsigned char bss_val;
+int main(void) {
+  sms_vdp_data(0x5a);
+  bss_val += 2;
+  return (int)(init_val + bss_val);
+}
+`;
+  }
   return `
 extern void zx_putch(unsigned char ch);
 static unsigned char init_val = 40;
@@ -104,16 +144,21 @@ function emulateZ80(id, spec, image, Z80) {
 
   let serial = '';
   let lastBorder = -1;
+  let lastVdp = -1;
   const haltAddr = 0xfff0;
   mem[haltAddr] = 0x76; // HALT
   if (id === 'cpc6128') mem[0xbb5a] = 0xc9;
+  else if (id === 'msx1-rom') mem[0x00a2] = 0xc9;
   else if (id === 'zx48-tap' || id === 'zx128-tap') mem[0x0010] = 0xc9;
 
   const cpu = new Z80({
     read: (addr) => mem[addr & 0xffff],
     write: (addr, val) => { mem[addr & 0xffff] = val & 0xff; },
     in: () => 0xff,
-    out: (port, val) => { if ((port & 0xff) === 0xfe) lastBorder = val & 0x07; },
+    out: (port, val) => {
+      if ((port & 0xff) === 0xfe) lastBorder = val & 0x07;
+      if ((port & 0xff) === 0xbe) lastVdp = val & 0xff;
+    },
   });
 
   if (id === 'cpc6128-rom') {
@@ -126,14 +171,30 @@ function emulateZ80(id, spec, image, Z80) {
     for (let step = 0; step < 10_000 && !cpu.halted; step++) cpu.step();
     assert.ok(cpu.halted);
     assert.equal(cpu.f & 0x01, 1);
-    return { serial: '', result: 42, border: -1, cycles: cpu.cycles };
+    return { serial: '', result: 42, border: -1, vdp: -1, cycles: cpu.cycles };
   }
 
-  if (id === 'zx48-rom') {
+  if (id === 'msx1-rom') {
+    assert.equal(mem[0x4000], 0x41); // 'A'
+    assert.equal(mem[0x4001], 0x42); // 'B'
+    const entry = mem[0x4002] | (mem[0x4003] << 8);
+    mem[0xeffe] = haltAddr & 0xff;
+    mem[0xefff] = (haltAddr >> 8) & 0xff;
+    cpu.sp = 0xeffe;
+    cpu.pc = entry;
+    for (let step = 0; step < 50_000 && !cpu.halted; step++) {
+      if (cpu.pc === 0x00a2) serial += String.fromCharCode(cpu.a);
+      cpu.step();
+    }
+    assert.ok(cpu.halted);
+    return { serial, result: cpu.de, border: -1, vdp: lastVdp, cycles: cpu.cycles };
+  }
+
+  if (id === 'zx48-rom' || id === 'sg1000-rom' || id === 'sms-rom') {
     cpu.pc = 0x0000;
     for (let step = 0; step < 50_000 && !cpu.halted; step++) cpu.step();
     assert.ok(cpu.halted);
-    return { serial: '', result: cpu.de, border: lastBorder, cycles: cpu.cycles };
+    return { serial: '', result: cpu.de, border: lastBorder, vdp: lastVdp, cycles: cpu.cycles };
   }
 
   const initSp = id === 'cpc6128' ? 0xab7e : 0xfafe;
@@ -194,16 +255,21 @@ for (const [id, spec] of Object.entries(Z80_RETRO_PROFILES)) {
     assert.equal(parseAmsdosHeader(buildAmsdosBinary(image, { filename: 'DEMO.BIN', loadAddress: spec.loadAddress })).loadAddress, 0x4000);
   } else if (id === 'zx48-tap' || id === 'zx128-tap') {
     assert.deepEqual(parseZxTap(buildZxTap(image, { name: 'DEMO', loadAddress: spec.loadAddress })).payload, image);
+  } else if (id === 'sms-rom') {
+    assert.equal(parseSmsHeader(buildSmsRom(image)).magic, 'TMR SEGA');
   }
 
   let emulated = null;
   if (Z80) {
     const run = emulateZ80(id, spec, image, Z80);
-    if (id === 'cpc6128' || id === 'zx48-tap' || id === 'zx128-tap') {
+    if (id === 'cpc6128' || id === 'msx1-rom' || id === 'zx48-tap' || id === 'zx128-tap') {
       assert.equal(run.serial, 'OK\n');
       assert.equal(run.result, 42);
     } else if (id === 'zx48-rom') {
       assert.equal(run.border, 5);
+      assert.equal(run.result, 42);
+    } else if (id === 'sg1000-rom' || id === 'sms-rom') {
+      assert.equal(run.vdp, 0x5a);
       assert.equal(run.result, 42);
     }
     emulated = run;

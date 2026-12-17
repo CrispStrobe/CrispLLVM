@@ -66,8 +66,11 @@ All 6502 profiles reuse the standalone **[LLVM-MOS 0.1.1](https://github.com/Cri
 | `nes-nrom` | Nintendo Entertainment System (NROM) | Ricoh 2A03 (NMOS 6502, non-decimal) | `.nes` (iNES) + ELF/DWARF v5 | Browser-qualified in `packs/mos/nes/` |
 | `nes-nrom-chrram`, `nes-mmc1`, `nes-mmc3` | NES extended mappers & PAL timing | Ricoh 2A03 | NES 2.0 + bank-qualified DWARF | In development (`packs/mos/nes/extensions.mjs`) |
 | `c64` | Commodore 64 | MOS 6510 (NMOS 6502) | `.prg` (`$0801` BASIC `SYS` stub or `$C000` raw) | Profile in `packs/mos/extensions.mjs` |
+| `vic20` | Commodore VIC-20 | NMOS 6502 | `.prg` (`$1001` BASIC `SYS` stub) | Profile in `packs/mos/extensions.mjs` |
 | `kim1`, `kim1-expanded` | MOS KIM-1 (1 KiB / 8 KiB RAM) | NMOS 6502 | Intel HEX & MOS papertape | Profile in `packs/mos/extensions.mjs` |
 | `electron`, `bbc-b`, `bbc-master` | Acorn Electron & BBC Micro | NMOS 6502 / W65C02 | Raw binary + Acorn `.inf` metadata | Profile in `packs/mos/extensions.mjs` |
+| `atari2600` | Atari 2600 | MOS 6507 (NMOS 6502) | 4 KiB cartridge ROM (`$F000–$FFFF`) | Profile in `packs/mos/extensions.mjs` |
+| `apple2` | Apple II | NMOS 6502 | Raw binary (`$0803`, Monitor `COUT`) | Profile in `packs/mos/extensions.mjs` |
 
 ### Z80 Family (`LLVM-Z80` optional package)
 
@@ -81,6 +84,9 @@ All Z80 profiles reuse the standalone **[LLVM-Z80 0.1.1](https://github.com/Cris
 | `cpc6128-rom` | Amstrad CPC 6128 (upper ROM slot 0–7) | ROM `0xC000` (16 KiB) | CPC upper ROM with RSX header | Profile in `packs/z80/extensions.mjs` |
 | `zx48-rom` | ZX Spectrum 48K (standalone reset ROM) | ROM `0x0000`, ULA `0x4000`, RAM `0x5B00` | 16 KiB ROM | Profile in `packs/z80/extensions.mjs` |
 | `zx48-tap`, `zx128-tap` | ZX Spectrum 48K / 128K (RAM program) | RAM `0x8000`, ROM `RST 0x10` | `.tap` tape image | Profile in `packs/z80/extensions.mjs` |
+| `msx1-rom` | MSX1 (32 KiB cartridge ROM) | ROM `0x4000`, RAM `0xC000` | MSX `AB` cartridge ROM | Profile in `packs/z80/extensions.mjs` |
+| `sg1000-rom` | Sega SG-1000 | ROM `0x0000`, RAM `0xC000` (1 KiB) | 32 KiB cartridge ROM | Profile in `packs/z80/extensions.mjs` |
+| `sms-rom` | Sega Master System | ROM `0x0000`, RAM `0xC000` (8 KiB) | 32 KiB ROM with `TMR SEGA` header & checksum | Profile in `packs/z80/extensions.mjs` |
 
 ### Motorola 68000 (Experimental)
 

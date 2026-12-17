@@ -84,6 +84,48 @@ export const Z80_RETRO_PROFILES = Object.freeze({
       rstPrint: 0x0010,
     }),
   }),
+  'msx1-rom': Object.freeze({
+    profileId: 'msx1-rom',
+    board: 'MSX1 (32 KiB cartridge ROM at 0x4000, TMS9918 + AY-3-8910)',
+    brickwrightDevice: 'msx1',
+    status: 'profile-scaffold',
+    triple: 'z80-unknown-elf',
+    loadAddress: 0x4000,
+    romSize: 0x8000,
+    ramStart: 0xc000,
+    startup: 'extensions/msx1-rom-crt0.s',
+    linkerScript: 'extensions/msx1-rom.ld',
+    outputFormat: 'msx-rom',
+    firmwareVectors: Object.freeze({
+      chput: 0x00a2,
+    }),
+  }),
+  'sg1000-rom': Object.freeze({
+    profileId: 'sg1000-rom',
+    board: 'Sega SG-1000 (32 KiB cartridge ROM at 0x0000, 1 KiB RAM)',
+    brickwrightDevice: 'sg1000',
+    status: 'profile-scaffold',
+    triple: 'z80-unknown-elf',
+    loadAddress: 0x0000,
+    romSize: 0x8000,
+    ramStart: 0xc000,
+    startup: 'extensions/sg1000-rom-crt0.s',
+    linkerScript: 'extensions/sg1000-rom.ld',
+    outputFormat: 'raw-rom',
+  }),
+  'sms-rom': Object.freeze({
+    profileId: 'sms-rom',
+    board: 'Sega Master System (32 KiB cartridge ROM with TMR SEGA header)',
+    brickwrightDevice: 'sms',
+    status: 'profile-scaffold',
+    triple: 'z80-unknown-elf',
+    loadAddress: 0x0000,
+    romSize: 0x8000,
+    ramStart: 0xc000,
+    startup: 'extensions/sms-rom-crt0.s',
+    linkerScript: 'extensions/sms-rom.ld',
+    outputFormat: 'sms-rom',
+  }),
 });
 
 export function getZ80RetroProfile(profileId) {
@@ -244,5 +286,46 @@ export function parseZxTap(tap) {
     length: hdr[12] | (hdr[13] << 8),
     loadAddress: hdr[14] | (hdr[15] << 8),
     payload: data.subarray(1, data.length - 1),
+  };
+}
+
+// Build a 32 KiB Sega Master System cartridge ROM with the 16-byte "TMR SEGA"
+// header at 0x7FF0 and little-endian 16-bit checksum over bytes 0x0000..0x7FEF.
+export function buildSmsRom(payload, { regionCode = 4, version = 0 } = {}) {
+  if (!(payload instanceof Uint8Array) || payload.length === 0 || payload.length > 0x7ff0) {
+    throw new Error('SMS 32 KiB ROM payload must be 1..32752 bytes');
+  }
+  const rom = new Uint8Array(0x8000);
+  rom.set(payload, 0);
+  const magic = 'TMR SEGA';
+  for (let i = 0; i < 8; i++) rom[0x7ff0 + i] = magic.charCodeAt(i);
+  rom[0x7ff8] = 0x00;
+  rom[0x7ff9] = 0x00;
+  let sum = 0;
+  for (let i = 0; i < 0x7ff0; i++) sum = (sum + rom[i]) & 0xffff;
+  rom[0x7ffa] = sum & 0xff;
+  rom[0x7ffb] = (sum >> 8) & 0xff;
+  // Product code (0x7FFC..0x7FFE) = 0, version in low nibble of 0x7FFE
+  rom[0x7ffe] = version & 0x0f;
+  // Region (high nibble: 4 = SMS Export) + ROM size code (low nibble: 0xC = 32 KiB)
+  rom[0x7fff] = ((regionCode & 0x0f) << 4) | 0x0c;
+  return rom;
+}
+
+export function parseSmsHeader(rom) {
+  if (!(rom instanceof Uint8Array) || rom.length !== 0x8000) {
+    throw new Error('expected a 32 KiB SMS ROM');
+  }
+  const magic = String.fromCharCode(...rom.subarray(0x7ff0, 0x7ff8));
+  if (magic !== 'TMR SEGA') throw new Error(`missing TMR SEGA header: got "${magic}"`);
+  let sum = 0;
+  for (let i = 0; i < 0x7ff0; i++) sum = (sum + rom[i]) & 0xffff;
+  const stored = rom[0x7ffa] | (rom[0x7ffb] << 8);
+  if (sum !== stored) throw new Error(`SMS ROM checksum mismatch: computed 0x${sum.toString(16)}, stored 0x${stored.toString(16)}`);
+  return {
+    magic,
+    checksum: stored,
+    regionCode: (rom[0x7fff] >> 4) & 0x0f,
+    sizeCode: rom[0x7fff] & 0x0f,
   };
 }

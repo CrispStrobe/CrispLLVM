@@ -48,6 +48,7 @@ try {
     const obj = join(work, `${id}.o`);
     const elf = join(work, `${id}.elf`);
     const cFlags = spec.clang.map((f) => f.replace(`/runtime/${id}`, rt));
+    if (process.env.CLANG_HEADERS) cFlags.push('-isystem', process.env.CLANG_HEADERS);
     execFileSync(opts.clang, [...cFlags, '-Os', '-c', join(work, 'main.c'), '-o', obj], { stdio: 'pipe' });
     execFileSync(opts.lld, [
       '--gc-sections',
