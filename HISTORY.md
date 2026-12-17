@@ -18,7 +18,9 @@ report).
   `b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3`;
   `crispllvm-wasm-minimal-0.7.0.tar.gz` SHA-256:
   `0e7e9ca400ef4ec57f69caf9ea9a608ef7602efcb441a82f5fd249b104a64f23`.
-  Pages mirror dispatched as [run 50087999146](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50087999146).
+  GitHub Pages mirror, live offline browser installation, and consumer
+  qualification all passed ([run 50145018826](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50145018826);
+  consumer reports attached in [run 50140578329](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50140578329)).
 
 ## 2026-12-16 — v0.6.2 general release and optional 0.1.1 maintenance releases
 
