@@ -86,7 +86,7 @@ All Z80 profiles reuse the standalone **[LLVM-Z80 0.1.1](https://github.com/Cris
 
 | Profile | Target | Notes | Availability |
 | --- | --- | --- | --- |
-| `m68k-bare` (`packs/m68k/`) | Base Motorola MC68000 (big-endian) | Freestanding C11 + assembly, built-in static ELF32 linker, base-68000 instruction validator, and DWARF v5 line maps | Experimental (native qualified; browser pack in progress) |
+| `m68k-bare` (`packs/m68k/`) | Base Motorola MC68000 (big-endian) | Freestanding C11 + assembly, built-in static ELF32 linker, base-68000 instruction validator, and DWARF v5 line maps | Experimental (3-browser offline qualified; full-system emulator gate pending) |
 
 ---
 

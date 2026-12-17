@@ -13,9 +13,11 @@ Firefox, and WebKit offline from IndexedDB.
 
 See [docs/M68K-AUDIT.md](M68K-AUDIT.md) for the LLVM 23.1.7 audit. Native CI
 ([run 49879463237](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49879463237))
-passed all 12 real compiler+linker+DWARF v5 cases plus the Line-F negative
-control, and real Musashi MC68000 execution is supported via `--musashi <bin>`
-in [packs/m68k/qualify.mjs](../packs/m68k/qualify.mjs).
+and two-slot Wasm / three-browser offline CI
+([run 49888202649](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49888202649):
+Chromium 159, Firefox 159, WebKit 27.2, 12/12 byte-identical offline images with
+zero unexpected network requests) both passed, and real Musashi MC68000 execution
+is supported via `--musashi <bin>` in [packs/m68k/qualify.mjs](../packs/m68k/qualify.mjs).
 
 ## Inspect a development candidate
 
