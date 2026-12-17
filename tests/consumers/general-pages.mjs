@@ -6,8 +6,12 @@ import { inputEvidenceRequired } from './input-evidence.mjs';
 import { qualifyNavigation } from '../navigation-cases.mjs';
 import { inputRequest, qualifyStdin } from '../wasi-input-cases.mjs';
 
-const targetNames = ['wasm32-unknown-unknown', 'wasm32-wasi-console', 'riscv32-console',
+const baseTargetNames = ['wasm32-unknown-unknown', 'wasm32-wasi-console', 'riscv32-console',
   'stm32f103-console', 'atmega328p-console'].sort();
+const extendedTargetNames = [...baseTargetNames,
+  'atmega2560-console', 'attiny85-console', 'rp2040-console', 'nrf51822-console',
+  'nrf52833-console', 'samd51-console', 'stm32f413-console', 'esp32c3-console'].sort();
+const expectedTargets = (release) => (release?.targetCount === extendedTargetNames.length ? extendedTargetNames : baseTargetNames);
 
 export function generalManifest(text, release, { candidate = false } = {}) {
   const pin = candidate ? release.candidatePin : release.pin;
@@ -21,7 +25,8 @@ export function generalManifest(text, release, { candidate = false } = {}) {
   assert.equal(manifest.inputs?.sourceRevision, release.commit, 'different general source revision');
   assert.match(manifest.adapter, /^\d+\.\d+\.\d+$/, 'invalid general adapter version');
   if (release.adapter !== undefined) assert.equal(manifest.adapter, release.adapter, 'different reviewed adapter');
-  assert.deepEqual(Object.keys(manifest.targets ?? {}).sort(), targetNames, 'different general targets');
+  const targets = expectedTargets(release);
+  assert.deepEqual(Object.keys(manifest.targets ?? {}).sort(), targets, 'different general targets');
   assert.ok(manifest.targets['wasm32-wasi-console'].libcxx, 'expected a WASI libc++ release');
   if (release.navigation !== undefined) assert.deepEqual(manifest.navigation?.operations, release.navigation,
     'different reviewed navigation capability');
@@ -45,7 +50,7 @@ export function generalManifest(text, release, { candidate = false } = {}) {
   assert.ok(paths.has('crispllvm-adapter.js'), 'missing general adapter');
   assert.ok(Number.isSafeInteger(installedBytes) && installedBytes > 0, 'invalid general inventory size');
   return { name: manifest.name, version, manifestSha256: pin, adapter: manifest.adapter,
-    files: manifest.files.length, installedBytes, targets: targetNames, navigation, stdin };
+    files: manifest.files.length, installedBytes, targets, navigation, stdin };
 }
 
 // Inject only test functions before the offline reload. The input fixture is
