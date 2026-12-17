@@ -76,6 +76,7 @@ The adapter verifies each payload member against that pinned manifest.
 
 | Release / archive | SHA-256 |
 | --- | --- |
+| [General v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0) · `crispllvm-wasm-minimal-0.7.0.tar.gz` | `0e7e9ca400ef4ec57f69caf9ea9a608ef7602efcb441a82f5fd249b104a64f23` |
 | [General v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) · `crispllvm-wasm-minimal-0.6.2.tar.gz` | `980fde5968cf77b5ba859911a109a5b2e52f3baddabd1d923fcdceee95dbe5ae` |
 | [General v0.6.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.1) · `crispllvm-wasm-minimal-0.6.1.tar.gz` | `67b42b0f7b1151ef65936c572721d9c8b9358fe3ef4592053cbe106125a03966` |
 | [General v0.6.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.0) · `crispllvm-wasm-minimal-0.6.0.tar.gz` | `3bdd0e4f8da836e354171ad95108c56ea6f8d2dbfbe1835f76d9184ded1594d9` |

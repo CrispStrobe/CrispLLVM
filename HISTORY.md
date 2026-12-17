@@ -3,6 +3,23 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-17 — v0.7.0 general release (13 targets)
+
+- Published [CrispLLVM v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0)
+  from `75708d93306a8d4ea609b14f61cb7dca698fad30` ([main build 50006123155](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50006123155),
+  [tag release 50073553589](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50073553589)),
+  expanding the general browser pack from 5 to **13 targets** (`atmega2560-console`,
+  `attiny85-console` with shift-and-add `__mulhi3`/`__mulsi3`, `rp2040-console`,
+  `nrf51822-console`, `nrf52833-console`, `samd51-console`, `stm32f413-console`,
+  and `esp32c3-console` alongside the original 5, ~100.5 MiB unpacked with zero
+  new Wasm compiler binaries). Candidate manifest SHA-256:
+  `fbfef3057034aaea768ab8a4ccbc8090e0119c361a407d307a6d69ce4b19d5f7`; published
+  `manifest.json` SHA-256:
+  `b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3`;
+  `crispllvm-wasm-minimal-0.7.0.tar.gz` SHA-256:
+  `0e7e9ca400ef4ec57f69caf9ea9a608ef7602efcb441a82f5fd249b104a64f23`.
+  Pages mirror dispatched as [run 50087999146](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50087999146).
+
 ## 2026-12-16 — v0.6.2 general release and optional 0.1.1 maintenance releases
 
 - Published [CrispLLVM v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2)

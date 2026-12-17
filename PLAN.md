@@ -28,8 +28,23 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
 ## Current releases
 
-[v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) is the
+[v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0) is the
 latest general release (adapter 0.8.0, from
+`75708d93306a8d4ea609b14f61cb7dca698fad30`), expanding the general browser pack
+from 5 to **13 targets** (adding `atmega2560`, `attiny85`, `rp2040`,
+`nrf51822`, `nrf52833`, `samd51`, `stm32f413`, and `esp32c3` with zero new Wasm
+compiler binaries, ~100.5 MiB unpacked). Its
+[main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50006123155)
+and [tag release](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50073553589)
+passed 8/8 jobs across two-slot reproducibility, 32/32 MCU qualification,
+consumer suites, and Chromium/Firefox/WebKit. Published `manifest.json` SHA-256
+is `b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3`
+(`crispllvm-wasm-minimal-0.7.0.tar.gz` SHA-256
+`0e7e9ca400ef4ec57f69caf9ea9a608ef7602efcb441a82f5fd249b104a64f23`); GitHub Pages
+mirror deployment is dispatched.
+
+[v0.6.2](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.6.2) is the
+earlier 5-target general release (adapter 0.8.0, from
 `7f26e24e8d9531cb00bd3a92fadd194c66ab5224`), delivering atomic Cache
 Storage / IndexedDB activation (`#48`) and accurate retry-transfer accounting
 (`#45`) atop v0.6.1. Its [main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/49731119617)
