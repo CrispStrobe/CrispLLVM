@@ -35,14 +35,16 @@ jobs:
       - name: Build native AArch64+X86 Clang/LLD
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          cmake -G Ninja -S /tmp/llvm-src/llvm -B /tmp/tier3-build \
+          NINJA="$PWD/.cache/inputs/ninja"
+          chmod +x "$NINJA"
+          cmake -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" -S /tmp/llvm-src/llvm -B /tmp/tier3-build \
             -DCMAKE_BUILD_TYPE=Release \
             -DLLVM_ENABLE_PROJECTS="clang;lld" \
             -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
             -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
             -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
             -DCMAKE_INSTALL_PREFIX="$PWD/.cache/tier3-native"
-          ninja -C /tmp/tier3-build clang lld llvm-ar
+          "$NINJA" -C /tmp/tier3-build clang lld llvm-ar
           mkdir -p .cache/tier3-native/bin
           cp /tmp/tier3-build/bin/clang /tmp/tier3-build/bin/lld /tmp/tier3-build/bin/llvm-ar .cache/tier3-native/bin/
           ln -sf lld .cache/tier3-native/bin/ld.lld
