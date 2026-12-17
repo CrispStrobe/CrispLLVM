@@ -28,7 +28,7 @@ assert.notEqual(reliability.pin, buffered.pin);
 assert.deepEqual(reliability.stdin, buffered.stdin);
 assert.throws(() => selectRelease('auto', { ...reliabilityRequest, commit: buffered.commit }), /source commit/);
 assert.throws(() => selectRelease('auto', { ...reliabilityRequest, run: buffered.run }), /main run/);
-assert.throws(() => selectRelease('0.7.0'), /no reviewed release pin/);
+assert.throws(() => selectRelease('0.99.0'), /no reviewed release pin/);
 assert.throws(() => selectRelease('auto', { ...bufferedRequest, commit: next.commit }), /source commit/);
 assert.throws(() => selectRelease('auto', { ...bufferedRequest, run: next.run }), /main run/);
 assert.throws(() => selectRelease('auto', { ...request, tag: 'v0.5.0' }), /source commit/);
