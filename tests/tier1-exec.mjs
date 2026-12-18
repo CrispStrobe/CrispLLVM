@@ -20,6 +20,8 @@ const args = process.argv.slice(2);
 const pkgDir = args[0] ? resolve(args[0]) : null;
 const reportIdx = args.indexOf('--report');
 const reportPath = reportIdx >= 0 ? resolve(args[reportIdx + 1]) : null;
+const optIdx = args.indexOf('--opt');
+const optFlag = optIdx >= 0 ? args[optIdx + 1] : '-Os';
 if (!pkgDir) {
   console.error('usage: node tests/tier1-exec.mjs <pkg-dir> [--report <path>]');
   process.exit(2);
@@ -249,7 +251,7 @@ for (const spec of TARGET_SPECS) {
   for (const expected of [42, 48]) {
     const label = `${spec.target} (exit ${expected})`;
     try {
-      const compiled = await compileTarget(spec.target, makeFixture(expected), '-Os', spec.extraFiles || null);
+      const compiled = await compileTarget(spec.target, makeFixture(expected), optFlag, spec.extraFiles || null);
       const run = await spec.runner(compiled);
       const okExit = run.halted && run.exitCode === expected;
       const okOut = spec.expectOutput === null ? true : run.output === spec.expectOutput;
