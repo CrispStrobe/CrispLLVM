@@ -28,8 +28,21 @@ Finished tasks move to [HISTORY.md](HISTORY.md) with their evidence.
 
 ## Current releases
 
-[v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0) is the
+[v0.7.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.1) is the
 latest general release (adapter 0.8.0, from
+`f2568cddc720dc07a9c93bf9215d8d857d452a28`), shipping all **13 targets** with
+the `samd51-console` PyBadge/Metro M4 `SERCOM1` UART fix and permanent 16/16
+real-emulator MCU guest execution (`avr8js`, `LabWired`, `RiscV32Machine`). Its
+[main build](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50238200370)
+and [tag release](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50238207493)
+passed 9/9 jobs across two-slot reproducibility, 16/16 MCU guest execution,
+consumer suites, and Chromium/Firefox/WebKit. Published `manifest.json` SHA-256
+is `24a986647aea1b23478042125acfe2c996b39ef12fb514dcf799f60f164a8f2c`
+(`crispllvm-wasm-minimal-0.7.1.tar.gz` SHA-256
+`afb37873f790f9861b92d32f59bb3400db78b9b5b3e6c9cff4419cba1c23291d`).
+
+[v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0) is the
+earlier 13-target general release (adapter 0.8.0, from
 `75708d93306a8d4ea609b14f61cb7dca698fad30`), expanding the general browser pack
 from 5 to **13 targets** (adding `atmega2560`, `attiny85`, `rp2040`,
 `nrf51822`, `nrf52833`, `samd51`, `stm32f413`, and `esp32c3` with zero new Wasm
@@ -114,7 +127,7 @@ the active document. The companion files used by symbol queries are temporary.
 
 - `gh run list -R CrispStrobe/CrispLLVM --limit 5`
 - `gh release list -R CrispStrobe/CrispLLVM`
-- `curl -sI https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/manifest.json`
+- `curl -sI https://crispstrobe.github.io/CrispLLVM/packs/0.7.1/manifest.json`
 
 **Build and test notes**
 

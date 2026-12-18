@@ -12,7 +12,7 @@ The general compiler covers 13 targets in one installation (WebAssembly, WASI C/
 
 | I want to compile for… | Target / output | Package |
 | --- | --- | --- |
-| WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0) |
+| WebAssembly without a system runtime | `wasm32-unknown-unknown` · Wasm module with explicit exports | [CrispLLVM v0.7.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.1) |
 | C or C++ console programs | `wasm32-wasi-console` · WASI Preview 1 Wasm | General |
 | RISC-V 32-bit (`riscv32-console`, ESP32-C3) | RV32 ELF + DWARF | General |
 | ARM Cortex-M (STM32, Raspberry Pi Pico, micro:bit, PyBadge, SPIKE Prime) | ARM ELF + DWARF | General |
@@ -45,9 +45,9 @@ Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus th
 <a id="v062"></a>
 <a id="v070"></a>
 
-The current general release is **v0.7.0** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.0/crispllvm-wasm-minimal-0.7.0.tar.gz) (~100.5 MiB unpacked across 13 targets). Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
+The current general release is **v0.7.1** (adapter 0.8.0), built from LLVM 23.1.7. Use its [versioned package](https://crispstrobe.github.io/CrispLLVM/packs/0.7.1/manifest.json), served with CORS, or self-host the extracted [release archive](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.1/crispllvm-wasm-minimal-0.7.1.tar.gz) (~100.5 MiB unpacked across 13 targets). Serve your application over HTTPS or localhost in a browser with WebAssembly, module Workers, Web Crypto and IndexedDB.
 
-v0.7.0 expands the general package to 13 targets — adding Arduino Mega 2560, ATtiny85, Raspberry Pi Pico (RP2040), BBC micro:bit v1/v2 (nRF51822 / nRF52833), Adafruit PyBadge (SAMD51), LEGO SPIKE Prime (STM32F413), and ESP32-C3 (RISC-V) alongside WebAssembly, WASI C/C++, RV32, STM32F103, and Arduino Uno — while keeping the exact same browser Wasm compiler binary and adapter interface 0.8.0. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) remain independently versioned.
+v0.7.1 ships all 13 general targets — WebAssembly, WASI C/C++, RV32, STM32F103, Arduino Uno, Arduino Mega 2560, ATtiny85, Raspberry Pi Pico (RP2040), BBC micro:bit v1/v2 (nRF51822 / nRF52833), Adafruit PyBadge (SAMD51 on `SERCOM1`), LEGO SPIKE Prime (STM32F413), and ESP32-C3 (RISC-V) — verified by real-emulator guest execution across all microcontrollers while keeping the same browser Wasm compiler binary and adapter interface 0.8.0. Optional compiler packages (`mos-v0.1.1`, `z80-v0.1.1`, `xtensa-v0.1.1`) remain independently versioned.
 
 Every release contains a self-contained JavaScript module, `crispllvm-adapter.js`. It includes the Worker code; there is no npm runtime dependency or need to build LLVM yourself. Pin the manifest digest, verify the adapter before importing it, and let the adapter verify the rest of the package.
 
@@ -56,7 +56,7 @@ Every release contains a self-contained JavaScript module, `crispllvm-adapter.js
 Save this as `main.mjs` and load it from a page with `<script type="module" src="./main.mjs"></script>`. It installs the pinned compiler, compiles a C function to WebAssembly, and prints `42` in the browser console. The first installation downloads the package.
 
 ```js
-const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/';
+const base = 'https://crispstrobe.github.io/CrispLLVM/packs/0.7.1/';
 const pin = 'b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3';
 
 async function sha256(bytes) {
@@ -182,7 +182,7 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 
 | Package | Installed payload | Manifest | Download |
 | --- | ---: | --- | --- |
-| General v0.7.0 (latest, 13 targets) | 100.5 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.7.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.0/crispllvm-wasm-minimal-0.7.0.tar.gz) |
+| General v0.7.1 (latest, 13 targets) | 100.5 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.7.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.1/crispllvm-wasm-minimal-0.7.1.tar.gz) |
 | General v0.6.2 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.2/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.2/crispllvm-wasm-minimal-0.6.2.tar.gz) |
 | General v0.6.1 | 99.3 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/0.6.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.6.1/crispllvm-wasm-minimal-0.6.1.tar.gz) |
 | MOS 0.1.1 (latest) | 67.7 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/mos/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/mos-v0.1.1/crispllvm-mos-eater-0.1.1.tar.gz) |
@@ -196,6 +196,7 @@ These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest S
 
 | Release | Manifest SHA-256 |
 | --- | --- |
+| General v0.7.1 | `24a986647aea1b23478042125acfe2c996b39ef12fb514dcf799f60f164a8f2c` |
 | General v0.7.0 | `b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3` |
 | General v0.6.2 | `ee5f8b34210a2b51d2ac4a3812f34c4cdf40fba01f467a401912913add3886e6` |
 | General v0.6.1 | `3165971c11cc11074bc7c68db43978ad981bf5d6e400a19de6e99c1dbb53da55` |
@@ -210,13 +211,13 @@ Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.j
 
 ### Check a download
 
-Download an archive and verify it against the release checksum before extracting it. For the latest general release (`v0.7.0`), on macOS or Linux:
+Download an archive and verify it against the release checksum before extracting it. For the latest general release (`v0.7.1`), on macOS or Linux:
 
 ```sh
-echo '0e7e9ca400ef4ec57f69caf9ea9a608ef7602efcb441a82f5fd249b104a64f23  crispllvm-wasm-minimal-0.7.0.tar.gz' | shasum -a 256 -c -
+echo 'afb37873f790f9861b92d32f59bb3400db78b9b5b3e6c9cff4419cba1c23291d  crispllvm-wasm-minimal-0.7.1.tar.gz' | shasum -a 256 -c -
 mkdir -p pkg
-tar -xzf crispllvm-wasm-minimal-0.7.0.tar.gz -C pkg
-echo 'b053515d8124500581e3f23cafc5c886e5eca5ce1179b108bf980e0ec3c84ea3  pkg/manifest.json' | shasum -a 256 -c -
+tar -xzf crispllvm-wasm-minimal-0.7.1.tar.gz -C pkg
+echo '24a986647aea1b23478042125acfe2c996b39ef12fb514dcf799f60f164a8f2c  pkg/manifest.json' | shasum -a 256 -c -
 ```
 
 See [archive checksums for all compiler families](docs/BUILD.md#published-archives). Serve the extracted directory over HTTPS or localhost; the adapter verifies every member when installing and loading the compiler. Use `inspectPackage` to check stored files and `removePackage` to reclaim storage. See [installation options](docs/WORKER-API.md#installation).
