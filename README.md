@@ -2,7 +2,7 @@
 
 **Compile C and C++ in the browser, even offline.** CrispLLVM packages real Clang and LLD compilers as WebAssembly. A web application can install a compiler once, compile and link multi-file projects locally in a background Worker, and run the resulting programs or load machine code into a simulator. No compiler server, native installation or account is required.
 
-CrispLLVM is designed for browser IDEs, educational tools, retrocomputing and embedded-system simulators. [Brickwright](https://github.com/CrispStrobe/brickwright) is its first editor integration.
+CrispLLVM is designed for browser IDEs, educational tools, retrocomputing and embedded-system simulators. [CrispWright](https://github.com/CrispStrobe/brickwright) is its first editor integration.
 
 [Try it in an editor](#try-it-in-an-editor) · [Add it to a web app](#use-crispllvm-in-your-own-web-app) · [Download packages](#downloads-and-offline-installation) · [Build from source](docs/BUILD.md)
 
@@ -34,9 +34,9 @@ See [docs/PROFILES.md](docs/PROFILES.md) for the full target table (including pu
 
 ## Try it in an editor
 
-Start with [Brickwright's compiler walkthroughs](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) for C, C++, WebAssembly and simulated boards.
+Start with [CrispWright's compiler walkthroughs](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#compile-c-in-the-browser-with-clang) for C, C++, WebAssembly and simulated boards.
 
-Brickwright's production pin is currently general v0.4.0 (adapter 0.7.0) plus the separate Eater W65C02 compiler. The newer v0.6.2 supplier package (and optional `0.1.1` maintenance releases) are available for other integrations now. Navigation, buffered input and the Z80 and ESP32 packages require their own editor adoption and qualification; see the [shared roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/LLVM-WASM-ROADMAP.md).
+CrispWright's production pin is currently general v0.4.0 (adapter 0.7.0) plus the separate Eater W65C02 compiler. The newer v0.6.2 supplier package (and optional `0.1.1` maintenance releases) are available for other integrations now. Navigation, buffered input and the Z80 and ESP32 packages require their own editor adoption and qualification; see the [shared roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/LLVM-WASM-ROADMAP.md).
 
 ## Use CrispLLVM in your own web app
 
@@ -162,7 +162,7 @@ An IDE can use `compiler.capabilities()` to discover available targets and opera
 
 Freestanding C for the Eater simulator with 16-bit integers and pointers. Compiles multiple translation units and headers into a 32 KiB ROM. Supports `-O0`, `-Os` and full LTO with `-Os`.
 
-[Usage and API](packs/mos/README.md#using-the-package) · [Brickwright walkthrough](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02) · [Release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0)
+[Usage and API](packs/mos/README.md#using-the-package) · [CrispWright walkthrough](https://github.com/CrispStrobe/brickwright/blob/main/docs/COMPILER-WORKFLOWS.md#run-c-on-the-eater-w65c02) · [Release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/mos-v0.1.0)
 
 ### Z80 bench and CP/M with LLVM-Z80 0.1.0
 

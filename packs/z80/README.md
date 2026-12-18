@@ -2,7 +2,7 @@
 
 The optional `crispllvm-z80` compiler has two freestanding C11 profiles.
 The **bench** profile boots from address zero on the
-[Brickwright Z80 bench](https://github.com/CrispStrobe/brickwright/tree/d4b6cfcf54cfd00075aa4ba5a24342150910ffb4/overlay/scratch-gui/examples/z80-pd-bench).
+[CrispWright Z80 bench](https://github.com/CrispStrobe/brickwright/tree/d4b6cfcf54cfd00075aa4ba5a24342150910ffb4/overlay/scratch-gui/examples/z80-pd-bench).
 The **cpm** profile creates a COM file for the 64 KiB CP/M 2.2 machine.
 Each profile has its own startup, linker script and memory map.
 
@@ -11,7 +11,7 @@ The [0.1.0 release](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0
 passed the [two-build and three-browser comparison](https://github.com/CrispStrobe/CrispLLVM/actions/runs/48969927323).
 Follow the [archive verification and checksums](../../docs/BUILD.md#published-archives)
 and use the client example below. A current development build carries
-its own manifest pin. Brickwright editor adoption remains separate.
+its own manifest pin. CrispWright editor adoption remains separate.
 The general compiler and LLVM-MOS install independently.
 
 ## Try a development build
