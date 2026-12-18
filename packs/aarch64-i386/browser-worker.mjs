@@ -9,14 +9,19 @@ let toolchain = null;
 
 async function ensureLoaded({ cacheName, manifestSha256, storage }) {
   if (toolchain) return toolchain;
-  const { manifest, readBytes } = await installationReader(cacheName, { manifestSha256, storage });
-  toolchain = await loadPackage(manifest, {
-    readBytes,
-    importFactory: async (p, bytes) => {
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
-      try { return await import(url); } finally { URL.revokeObjectURL(url); }
-    },
-  });
+  const read = await installationReader(cacheName, { manifestSha256, storage });
+  try {
+    const manifest = JSON.parse(new TextDecoder().decode(await read('manifest.json')));
+    toolchain = await loadPackage(manifest, {
+      readBytes: read,
+      importFactory: async (p, bytes) => {
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' }));
+        try { return await import(url); } finally { URL.revokeObjectURL(url); }
+      },
+    });
+  } finally {
+    read.close();
+  }
   return toolchain;
 }
 
