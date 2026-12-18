@@ -268,7 +268,7 @@ for (const spec of TARGET_SPECS) {
 }
 
 if (reportPath) {
-  writeFileSync(reportPath, JSON.stringify({ pkgDir, passed: results.filter((r) => r.ok).length, total: results.length, results }, null, 2));
+  writeFileSync(reportPath, JSON.stringify({ pass: failed === 0, pkgDir, passed: results.filter((r) => r.ok).length, total: results.length, results }, null, 2));
 }
 console.log(`\nSummary: ${results.filter((r) => r.ok).length}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
