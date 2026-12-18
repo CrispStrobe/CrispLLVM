@@ -100,8 +100,8 @@ All Z80 profiles reuse the standalone **[LLVM-Z80 0.1.1](https://github.com/Cris
 
 | Target | System | Notes | Availability |
 | --- | --- | --- | --- |
-| `aarch64-console` | Raspberry Pi 3 / 4 / 5 (64-bit bare-metal) | Cortex-A53 (`aarch64-none-elf`), PL011 UART console, entry `0x80000` | Native CI qualified in repository |
-| `i386-console` | 32-bit protected-mode x86 | `i386-unknown-elf`, COM1 (`0x3F8`) serial console, entry `0x100000` | Native CI qualified in repository |
+| `aarch64-console` | Raspberry Pi 3 / 4 / 5 (64-bit bare-metal) | Cortex-A53 (`aarch64-none-elf`), PL011 UART console, entry `0x80000` | Browser Wasm pack qualified offline in Chromium, Firefox, WebKit ([packs/aarch64-i386/](../packs/aarch64-i386/README.md)) |
+| `i386-console` | 32-bit protected-mode x86 | `i386-unknown-elf`, COM1 (`0x3F8`) serial console, entry `0x100000` | Browser Wasm pack qualified offline in Chromium, Firefox, WebKit ([packs/aarch64-i386/](../packs/aarch64-i386/README.md)) |
 
 ---
 

@@ -25,11 +25,15 @@ report).
   `a10=42`) to [packs/xtensa/qualify-extensions.mjs](packs/xtensa/qualify-extensions.mjs)
   and [.github/workflows/retro-extensions.yml](.github/workflows/retro-extensions.yml)
   ([run 50178885305](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50178885305) PASSED).
-- Built and qualified the optional **AArch64 (Raspberry Pi 3/4/5) + i386**
-  browser Wasm compiler/linker (`clang.wasm` 59.2 MiB, `lld.wasm` 39.0 MiB) in
+- Built, packaged, and offline-qualified the optional **AArch64 (Raspberry Pi 3/4/5) + i386**
+  browser Wasm compiler/linker pack ([packs/aarch64-i386/](packs/aarch64-i386/README.md):
+  `clang.wasm` 59.2 MiB, `lld.wasm` 39.0 MiB) in
   [.github/workflows/tier3.yml](.github/workflows/tier3.yml)
-  ([run 50241459582](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50241459582):
-  8/8 byte-identical Wasm vs. native LLVM 23.1.7 across `-O0`/`-Os` × exit `42`/`48`).
+  ([run 50250958406](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50250958406),
+  following Node/Wasm parity in [run 50241459582](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50241459582)):
+  Chromium `159.0.8154.6`, Firefox `159.0`, and WebKit `27.2` all passed **8/8
+  byte-identical** offline from IndexedDB against native LLVM 23.1.7 with 0
+  unexpected network requests across `-O0`/`-Os` × exit `42`/`48`.
 
 ## 2026-12-17 — v0.7.0 general release (13 targets)
 
