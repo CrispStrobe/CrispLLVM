@@ -3,6 +3,34 @@
 Completed supplier work, newest first, each with its evidence (CI run, commit,
 report).
 
+## 2026-12-18 — v0.7.1 general release, 16/16 MCU & ESP32-S3 emulator execution, and AArch64/i386 Wasm
+
+- Published [CrispLLVM v0.7.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.1)
+  from `f2568cddc720dc07a9c93bf9215d8d857d452a28` ([main build 50238200370](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50238200370),
+  [tag release 50238207493](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50238207493)),
+  fixing `samd51-console` to target PyBadge/Metro M4 Feather UART `SERCOM1`
+  (`0x40003400`, `MCLK.APBAMASK` bit 13, `GCLK.PCHCTRL[8]`, `DRE` exit wait)
+  and wiring the permanent 16/16 real-emulator MCU guest execution suite
+  ([tests/tier1-exec.mjs](tests/tier1-exec.mjs): `avr8js`, `LabWired`, `bw-board`
+  `RiscV32Machine`) into `build.yml` (verified 48/48 across `-O0`/`-Os`/`-O2`).
+  Candidate manifest SHA-256:
+  `5557df238c4329383bf35b7cc3130ce0c5683fdc8e982b2ebe4dc28219b2ad26`; published
+  `manifest.json` SHA-256:
+  `24a986647aea1b23478042125acfe2c996b39ef12fb514dcf799f60f164a8f2c`;
+  `crispllvm-wasm-minimal-0.7.1.tar.gz` SHA-256:
+  `afb37873f790f9861b92d32f59bb3400db78b9b5b3e6c9cff4419cba1c23291d`.
+  GitHub Pages mirror, live offline browser installation, consumer qualification,
+  and report attachment all passed ([run 50242551987](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50242551987), 5/5).
+- Added real **LabWired Xtensa-LX7** guest execution for `esp32s3` (`bw_halt`,
+  `a10=42`) to [packs/xtensa/qualify-extensions.mjs](packs/xtensa/qualify-extensions.mjs)
+  and [.github/workflows/retro-extensions.yml](.github/workflows/retro-extensions.yml)
+  ([run 50178885305](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50178885305) PASSED).
+- Built and qualified the optional **AArch64 (Raspberry Pi 3/4/5) + i386**
+  browser Wasm compiler/linker (`clang.wasm` 59.2 MiB, `lld.wasm` 39.0 MiB) in
+  [.github/workflows/tier3.yml](.github/workflows/tier3.yml)
+  ([run 50241459582](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50241459582):
+  8/8 byte-identical Wasm vs. native LLVM 23.1.7 across `-O0`/`-Os` × exit `42`/`48`).
+
 ## 2026-12-17 — v0.7.0 general release (13 targets)
 
 - Published [CrispLLVM v0.7.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/v0.7.0)
