@@ -204,3 +204,13 @@ evidence) are archived in [HISTORY.md](HISTORY.md).
 - **Memory:** `-sMAXIMUM_MEMORY=512MiB` per tool instance; one instance at a time.
 - **Resource headers:** only the freestanding set in the allowlist ships; the
   manifest records how many built headers were omitted.
+
+## Next wave: starter templates, expanded DWARF debug & flashing synergy
+
+- **LLVM-TEMPLATES — Verified starter project templates per MCU target:** Ship minimal compile-and-run starter templates (GPIO blink, UART console, I2C sensor poll, PWM/timer) for each of the 13 general targets and the Xtensa ESP32 profiles.
+  *Done when:* CI compiles and executes every template in its matching emulator (`avr8js`, `LabWired`, `RiscV32Machine`) with zero warnings.
+- **LLVM-DWARF-EXT — Extend qualified `-g` DWARF source-debug checks to `esp32c3`, `rp2040`, and `atmega328p`:** Validate `.debug_line` / frame-variable extraction and stale-digest rejection on the remaining general MCU targets.
+  *Done when:* each target passes the source-breakpoint and step-into qualification fixture in CI (`node-qualify` + emulator step check).
+- **LLVM-FLASH-FMT — Direct binary/UF2/ESP-image output helpers for browser Web Serial flashing:** Ensure compiled outputs emit ready-to-flash images for `esptool` SLIP (ESP32/S3/C3), `stk500v1` Intel HEX (AVR), and RP2040 UF2 alongside ELF.
+  *Done when:* browser-side Web Serial flasher tests verify valid image headers and checksums for each target family.
+
