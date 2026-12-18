@@ -36,6 +36,8 @@ jobs:
         run: node tests/browser/verify-manual.test.mjs
       - name: Check consumer report validation and release selection
         run: node --test tests/consumers/*.test.mjs
+      - name: Check starter templates and flash format encoders
+        run: node --test tests/flash-formats.test.mjs tests/templates.test.mjs
       - name: Resolve every input from an empty cache
         run: node scripts/inputs.mjs fetch "$RUNNER_TEMP/inputs"
       - name: Altered inputs are rejected
