@@ -127,8 +127,54 @@ jobs:
             --native-clang .cache/tier3-native/bin/clang \
             --native-lld .cache/tier3-native/bin/ld.lld \
             --out tier3-wasm-receipt.json
+      - name: Assemble AArch64 + i386 browser pack
+        run: |
+          mkdir -p .cache/tier3-pack-bundle
+          node packs/aarch64-i386/package.mjs \
+            --wasm-dir .cache/tier3-wasm \
+            --runtime-root .cache/tier3-runtime \
+            --out .cache/tier3-pack-bundle/pack
+          cp tier3-wasm-receipt.json .cache/tier3-pack-bundle/tier3-wasm-receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tier3-wasm-qualification
           path: tier3-wasm-receipt.json
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier3-pack
+          path: .cache/tier3-pack-bundle
+          retention-days: 7
+
+  browser:
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tier3-pack
+          path: .cache/tier3-stage
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/aarch64-i386/compiler.test.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Offline 3-browser qualification (Chromium, Firefox, WebKit)
+        run: |
+          for engine in chromium firefox webkit; do
+            node packs/aarch64-i386/check-browser.mjs "$engine" \
+              --pack .cache/tier3-stage/pack \
+              --reference .cache/tier3-stage/tier3-wasm-receipt.json \
+              --out "tier3-browser-reports/tier3-browser-$engine.json"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tier3-browser-reports
+          path: tier3-browser-reports
           retention-days: 14
