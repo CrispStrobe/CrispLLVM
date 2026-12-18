@@ -11,6 +11,7 @@ import { TARGETS } from './compiler.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const pkgMeta = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const inputsLock = JSON.parse(readFileSync(join(ROOT, 'lock/inputs.json'), 'utf8'));
 
 export function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -27,7 +28,7 @@ function walkFiles(dir, rel = '') {
   return out;
 }
 
-export function assemblePack({ wasmDir, runtimeRoot, outDir }) {
+export function assemblePack({ wasmDir, runtimeRoot, outDir, version = pkgMeta.version }) {
   const srcWasm = resolve(wasmDir);
   const srcRuntime = resolve(runtimeRoot);
   const dst = resolve(outDir);
@@ -62,8 +63,14 @@ export function assemblePack({ wasmDir, runtimeRoot, outDir }) {
   const manifest = {
     schema: 'crispllvm-package/1',
     name: pkgMeta.name,
-    version: pkgMeta.version,
+    version,
     license: pkgMeta.license,
+    inputs: {
+      llvm: {
+        release: inputsLock.sources['llvm-project'].release,
+        commit: inputsLock.sources['llvm-project'].commit,
+      },
+    },
     host: {
       clang: { js: 'clang.mjs', wasm: 'clang.wasm' },
       lld: { js: 'lld.mjs', wasm: 'lld.wasm' },
@@ -85,10 +92,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const wasmDir = opt('--wasm-dir');
   const runtimeRoot = opt('--runtime-root');
   const outDir = opt('--out');
+  const version = opt('--version') || pkgMeta.version;
   if (!wasmDir || !runtimeRoot || !outDir) {
-    console.error('usage: node packs/aarch64-i386/package.mjs --wasm-dir <dir> --runtime-root <dir> --out <dir>');
+    console.error('usage: node packs/aarch64-i386/package.mjs --wasm-dir <dir> --runtime-root <dir> --out <dir> [--version <semver>]');
     process.exit(2);
   }
-  const res = assemblePack({ wasmDir, runtimeRoot, outDir });
-  console.log(`Assembled ${pkgMeta.name} ${pkgMeta.version}: ${res.fileCount} files, manifestSha256=${res.manifestSha256}`);
+  const res = assemblePack({ wasmDir, runtimeRoot, outDir, version });
+  console.log(`Assembled ${pkgMeta.name} ${version}: ${res.fileCount} files, manifestSha256=${res.manifestSha256}`);
 }

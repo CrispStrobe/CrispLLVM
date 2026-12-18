@@ -1,0 +1,156 @@
+name: AArch64 + i386 release
+
+on:
+  push:
+    tags:
+      - 'aarch64-i386-v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. aarch64-i386-v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aarch64-i386-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: emscripten/emsdk@sha256:a6e0e2f5f18d89c9d94e67606e5e973fddcc26487ccb4dc82eb7dc3d8994873c
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/inputs.mjs lint
+      - id: native-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-native
+          key: tier3-native-${{ hashFiles('lock/inputs.json', 'scripts/inputs.mjs', '.github/workflows/tier3.yml') }}
+          restore-keys: |
+            tier3-native-
+      - name: Fetch locked LLVM 23.1.7 sources
+        run: |
+          node scripts/inputs.mjs fetch .cache/inputs
+          mkdir -p /tmp/llvm-src
+          tar -xf .cache/inputs/llvm-project-23.1.7.src.tar.xz --strip-components=1 -C /tmp/llvm-src
+      - name: Ensure native AArch64+X86 Clang/LLD
+        run: |
+          if [ -x .cache/tier3-native/bin/clang ] && [ -x .cache/tier3-native/bin/llvm-tblgen ] && [ -x .cache/tier3-native/bin/clang-tblgen ]; then
+            echo "Reusing cached tier3-native"
+            exit 0
+          fi
+          python3 -m zipfile -e .cache/inputs/ninja-linux.zip /tmp/ninja-tools
+          chmod +x /tmp/ninja-tools/ninja
+          export PATH="/tmp/ninja-tools:$PATH"
+          cmake -G Ninja -S /tmp/llvm-src/llvm -B /tmp/tier3-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_PROJECTS="clang;lld" \
+            -DLLVM_TARGETS_TO_BUILD="AArch64;X86" \
+            -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF \
+            -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+            -DLLVM_PARALLEL_LINK_JOBS=1 \
+            -DCMAKE_INSTALL_PREFIX="$PWD/.cache/tier3-native"
+          ninja -C /tmp/tier3-build clang lld llvm-ar llvm-tblgen clang-tblgen
+          mkdir -p .cache/tier3-native/bin
+          cp /tmp/tier3-build/bin/clang /tmp/tier3-build/bin/lld /tmp/tier3-build/bin/llvm-ar \
+             /tmp/tier3-build/bin/llvm-tblgen /tmp/tier3-build/bin/clang-tblgen .cache/tier3-native/bin/
+          ln -sf lld .cache/tier3-native/bin/ld.lld
+      - name: Build runtimes
+        env:
+          CLANG_HEADERS: /tmp/llvm-src/clang/lib/Headers
+        run: |
+          chmod +x scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/*
+          scripts/build-tier3-runtimes.sh .cache/tier3-native/bin/clang .cache/tier3-native/bin/llvm-ar /tmp/llvm-src/compiler-rt/lib/builtins .cache/tier3-runtime
+      - id: wasm-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: .cache/tier3-wasm
+          key: tier3-wasm-${{ hashFiles('scripts/build-tier3-wasm.sh', 'lock/inputs.json', 'scripts/inputs.mjs') }}
+          restore-keys: |
+            tier3-wasm-
+      - name: Ensure Wasm AArch64+X86 Clang/LLD
+        run: |
+          if [ -f .cache/tier3-wasm/clang.wasm ] && [ -f .cache/tier3-wasm/lld.wasm ]; then
+            echo "Reusing cached tier3-wasm"
+            exit 0
+          fi
+          chmod +x scripts/build-tier3-wasm.sh
+          scripts/build-tier3-wasm.sh .cache/inputs .cache/tier3-native /tmp/tier3-wasm-work .cache/tier3-wasm
+      - name: Qualify Wasm vs Native (byte-identical) & assemble release pack
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#aarch64-i386-v}"
+          node scripts/qualify-tier3-wasm.mjs \
+            --wasm-dir .cache/tier3-wasm \
+            --runtime-root .cache/tier3-runtime \
+            --native-clang .cache/tier3-native/bin/clang \
+            --native-lld .cache/tier3-native/bin/ld.lld \
+            --out tier3-wasm-receipt.json
+          mkdir -p .cache/release-bundle/pack
+          node packs/aarch64-i386/package.mjs \
+            --wasm-dir .cache/tier3-wasm \
+            --runtime-root .cache/tier3-runtime \
+            --out .cache/release-bundle/pack \
+            --version "$VERSION"
+          cp tier3-wasm-receipt.json .cache/release-bundle/tier3-wasm-receipt.json
+          echo "$TAG" > .cache/release-bundle/TAG.txt
+          echo "$VERSION" > .cache/release-bundle/VERSION.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aarch64-i386-release-stage
+          path: .cache/release-bundle
+          retention-days: 7
+
+  browser-and-publish:
+    needs: build-and-qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.12.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: aarch64-i386-release-stage
+          path: .cache/stage
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test packs/aarch64-i386/compiler.test.mjs
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Offline 3-browser qualification (Chromium, Firefox, WebKit)
+        run: |
+          mkdir -p release-assets
+          for engine in chromium firefox webkit; do
+            node packs/aarch64-i386/check-browser.mjs "$engine" \
+              --pack .cache/stage/pack \
+              --reference .cache/stage/tier3-wasm-receipt.json \
+              --out "release-assets/browser-$engine.json"
+          done
+      - name: Package deterministic archive & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(cat .cache/stage/TAG.txt)"
+          VERSION="$(cat .cache/stage/VERSION.txt)"
+          ARCHIVE="crispllvm-aarch64-i386-${VERSION}.tar.gz"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            -czf "release-assets/${ARCHIVE}" -C .cache/stage/pack .
+          cp .cache/stage/pack/manifest.json release-assets/manifest.json
+          cp .cache/stage/tier3-wasm-receipt.json release-assets/wasm-native-parity.json
+          (cd release-assets && sha256sum "${ARCHIVE}" manifest.json wasm-native-parity.json browser-chromium.json browser-firefox.json browser-webkit.json > SHA256SUMS)
+          cat release-assets/SHA256SUMS
+          gh release create "$TAG" release-assets/* \
+            --title "CrispLLVM AArch64 + i386 ${VERSION}" \
+            --notes "Optional browser WebAssembly C compiler and linker for AArch64 (Raspberry Pi 3/4/5) and i386 (32-bit protected mode), built from LLVM 23.1.7. Verified 8/8 byte-identical to native LLVM 23.1.7 and offline-qualified in Chromium, Firefox, and WebKit with zero network requests."
