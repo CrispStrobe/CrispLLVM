@@ -25,15 +25,17 @@ report).
   `a10=42`) to [packs/xtensa/qualify-extensions.mjs](packs/xtensa/qualify-extensions.mjs)
   and [.github/workflows/retro-extensions.yml](.github/workflows/retro-extensions.yml)
   ([run 50178885305](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50178885305) PASSED).
-- Built, packaged, and offline-qualified the optional **AArch64 (Raspberry Pi 3/4/5) + i386**
-  browser Wasm compiler/linker pack ([packs/aarch64-i386/](packs/aarch64-i386/README.md):
-  `clang.wasm` 59.2 MiB, `lld.wasm` 39.0 MiB) in
-  [.github/workflows/tier3.yml](.github/workflows/tier3.yml)
-  ([run 50250958406](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50250958406),
-  following Node/Wasm parity in [run 50241459582](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50241459582)):
+- Published [CrispLLVM AArch64 + i386 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/aarch64-i386-v0.1.0)
+  ([release run 50252351912](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50252351912),
+  following 3-browser offline qualification [run 50250958406](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50250958406)):
+  `manifest.json` SHA-256
+  `c7fca8f37bf045c3fdb3cab3abd4f8217733d9c32dbfbf1fbfc569379aa6718c`,
+  `crispllvm-aarch64-i386-0.1.0.tar.gz` SHA-256
+  `2f186f7d594ec632d99b516265f4658fa9de65c9f28210362c859c1c1bea1877`.
   Chromium `159.0.8154.6`, Firefox `159.0`, and WebKit `27.2` all passed **8/8
   byte-identical** offline from IndexedDB against native LLVM 23.1.7 with 0
-  unexpected network requests across `-O0`/`-Os` × exit `42`/`48`.
+  unexpected network requests across `aarch64-console` (Raspberry Pi 3/4/5) and
+  `i386-console` (`-O0`/`-Os` × exit `42`/`48`).
 
 ## 2026-12-17 — v0.7.0 general release (13 targets)
 

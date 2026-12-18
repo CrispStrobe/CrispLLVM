@@ -191,6 +191,7 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 | Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
 | Xtensa 0.1.1 (latest) | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.1/crispllvm-xtensa-esp32-0.1.1.tar.gz) |
 | Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
+| AArch64 / i386 0.1.0 (latest) | 99.1 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/aarch64-i386/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/aarch64-i386-v0.1.0/crispllvm-aarch64-i386-0.1.0.tar.gz) |
 
 These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest SHA-256 values in your integration:
 
@@ -206,8 +207,9 @@ These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest S
 | Z80 0.1.0 | `02857d28a596c517e6e66002db1cb8cf6504e15ec009b39ae2db1effb3c53408` |
 | Xtensa 0.1.1 | `b9a71ed635438d2fb0966c0f3462d26844090e30a62ddd19d2f3ae90720eec35` |
 | Xtensa 0.1.0 | `fb1e4d6aef30ab5901f531fc08f7f1c281e7807d44b9acbe9ac7c7ec167196ec` |
+| AArch64 / i386 0.1.0 | `c7fca8f37bf045c3fdb3cab3abd4f8217733d9c32dbfbf1fbfc569379aa6718c` |
 
-Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.json) · [MOS](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json) · [Z80](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json) · [Xtensa](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json).
+Version indexes: [General](https://crispstrobe.github.io/CrispLLVM/packs/index.json) · [MOS](https://crispstrobe.github.io/CrispLLVM/packs/mos/index.json) · [Z80](https://crispstrobe.github.io/CrispLLVM/packs/z80/index.json) · [Xtensa](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/index.json) · [AArch64/i386](https://crispstrobe.github.io/CrispLLVM/packs/aarch64-i386/index.json).
 
 ### Check a download
 

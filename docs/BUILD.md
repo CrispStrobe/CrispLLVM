@@ -87,6 +87,7 @@ The adapter verifies each payload member against that pinned manifest.
 | [Z80 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/z80-v0.1.0) · `crispllvm-z80-0.1.0.tar.gz` | `2f688a7fc03e8edb8763f4ec2785760b075385118b52fbe63f67f4d77d815641` |
 | [Xtensa 0.1.1](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.1) · `crispllvm-xtensa-esp32-0.1.1.tar.gz` | `568f6dd01dcbbabd60d8037ba10df1d59bf7de502f63b2b90125283e9f8ab44b` |
 | [Xtensa 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/xtensa-v0.1.0) · `crispllvm-xtensa-esp32-0.1.0.tar.gz` | `ec5898b6e1b1e94c274ffb95285d3a90fd6cc898b48e41e2c5acb0ead74ec677` |
+| [AArch64 / i386 0.1.0](https://github.com/CrispStrobe/CrispLLVM/releases/tag/aarch64-i386-v0.1.0) · `crispllvm-aarch64-i386-0.1.0.tar.gz` | `2f186f7d594ec632d99b516265f4658fa9de65c9f28210362c859c1c1bea1877` |
 
 MOS and Z80 archives also provide per-member `SHA256SUMS`; after extracting
 into their own directories, run `shasum -a 256 -c SHA256SUMS` from that
