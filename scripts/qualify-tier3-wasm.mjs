@@ -109,7 +109,7 @@ for (const [id, profile] of Object.entries(TIER3_PROFILES)) {
         '-c', 'main.c',
         '-o', 'main.o',
       ];
-      const cRes = await tc.run('clang', clangArgs, { 'main.c': src }, ['main.o'], { argv0: 'clang' });
+      const cRes = await tc.run('clang', clangArgs, { 'main.c': src }, ['main.o'], { argv0: 'clang', runtime: profile.runtime });
       if (cRes.exitCode !== 0 || !cRes.files['main.o']) {
         throw new Error(`${id} ${optLevel} wasm clang failed: ${cRes.stderr}`);
       }
@@ -119,7 +119,7 @@ for (const [id, profile] of Object.entries(TIER3_PROFILES)) {
         ...profile.lldAfter,
         '-o', 'out.elf',
       ];
-      const lRes = await tc.run('lld', lldArgs, { 'main.o': cRes.files['main.o'] }, ['out.elf'], { argv0: 'ld.lld' });
+      const lRes = await tc.run('lld', lldArgs, { 'main.o': cRes.files['main.o'] }, ['out.elf'], { argv0: 'ld.lld', runtime: profile.runtime });
       if (lRes.exitCode !== 0 || !lRes.files['out.elf']) {
         throw new Error(`${id} ${optLevel} wasm lld failed: ${lRes.stderr}`);
       }
