@@ -27,14 +27,19 @@ jobs:
         with:
           path: .cache/tier3-native
           key: tier3-native-${{ hashFiles('lock/inputs.json', 'scripts/inputs.mjs', '.github/workflows/tier3.yml') }}
+          restore-keys: |
+            tier3-native-
       - name: Fetch locked LLVM 23.1.7 sources
         run: |
           node scripts/inputs.mjs fetch .cache/inputs
           mkdir -p /tmp/llvm-src
           tar -xf .cache/inputs/llvm-project-23.1.7.src.tar.xz --strip-components=1 -C /tmp/llvm-src
       - name: Build native AArch64+X86 Clang/LLD
-        if: steps.cache.outputs.cache-hit != 'true'
         run: |
+          if [ -x .cache/tier3-native/bin/clang ] && [ -x .cache/tier3-native/bin/llvm-tblgen ] && [ -x .cache/tier3-native/bin/clang-tblgen ]; then
+            echo "Reusing restored tier3-native cache (includes tablegen)"
+            exit 0
+          fi
           python3 -m zipfile -e .cache/inputs/ninja-linux.zip /tmp/ninja-tools
           chmod +x /tmp/ninja-tools/ninja
           export PATH="/tmp/ninja-tools:$PATH"
@@ -98,7 +103,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: tier3-native-tools
-          path: .
+          path: .cache
       - run: chmod +x .cache/tier3-native/bin/* scripts/build-tier3-wasm.sh
       - id: cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
