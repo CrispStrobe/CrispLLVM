@@ -38,7 +38,7 @@ jobs:
           tar -xzf /tmp/retro/mos/crispllvm-mos-eater-0.1.1.tar.gz -C /tmp/retro/mos
           tar -xzf /tmp/retro/z80/crispllvm-z80-0.1.1.tar.gz -C /tmp/retro/z80
           tar -xzf /tmp/retro/xtensa/crispllvm-xtensa-esp32-0.1.1.tar.gz -C /tmp/retro/xtensa
-          gh api repos/CrispStrobe/bw-board/tarball/d3143a8a27cbf2606a4c65054c5c3a529ac72321 > /tmp/retro/bw-board.tar.gz
+          gh api repos/CrispStrobe/cw-board/tarball/d3143a8a27cbf2606a4c65054c5c3a529ac72321 > /tmp/retro/bw-board.tar.gz
           tar -xzf /tmp/retro/bw-board.tar.gz --strip-components=1 -C /tmp/retro/bw-board
           node scripts/inputs.mjs harness /tmp/retro/harness
       - name: Qualify 6502 retro profiles (MOS + bw-board)
