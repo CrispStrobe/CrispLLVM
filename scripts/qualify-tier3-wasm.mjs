@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Qualify the AArch64 + i386 Wasm compiler/linker pack in Node and compare
-// every linked ELF byte-for-byte against the native LLVM 23.1.7 reference.
+// Qualify the AArch64 + i386 Wasm compiler/linker pack in Node using
+// CrispLLVM's production Toolchain runner, and compare every linked ELF
+// byte-for-byte against the native LLVM 23.1.7 reference.
 //   node scripts/qualify-tier3-wasm.mjs --wasm-dir <dir> --runtime-root <dir>
 //     --native-clang <path> --native-lld <path> [--out <receipt.json>]
 import { createHash } from 'node:crypto';
@@ -9,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Toolchain } from '../packages/core/llvm-core.mjs';
 import { TIER3_PROFILES, getTier3Profile } from '../packs/tier3-profiles.mjs';
 
 const args = process.argv.slice(2);
@@ -23,67 +25,35 @@ const nativeClang = opt('--native-clang') ? resolve(opt('--native-clang')) : nul
 const nativeLld = opt('--native-lld') ? resolve(opt('--native-lld')) : null;
 const outPath = opt('--out') ? resolve(opt('--out')) : null;
 
-const clangMod = await import(pathToFileURL(join(wasmDir, 'clang.mjs')).href);
-const lldMod = await import(pathToFileURL(join(wasmDir, 'lld.mjs')).href);
-const clangWasm = readFileSync(join(wasmDir, 'clang.wasm'));
-const lldWasm = readFileSync(join(wasmDir, 'lld.wasm'));
-
-function collectDir(root, prefix) {
+function collectDir(root) {
   const out = {};
   const walk = (dir, rel) => {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       const r = rel ? `${rel}/${name}` : name;
       if (statSync(full).isDirectory()) walk(full, r);
-      else out[`${prefix}/${r}`] = new Uint8Array(readFileSync(full));
+      else out[r] = new Uint8Array(readFileSync(full));
     }
   };
   walk(root, '');
   return out;
 }
 
-const resourceVfs = collectDir(join(wasmDir, 'resource'), '/resource');
-const runtimeVfs = collectDir(runtimeRoot, '/runtime');
+const clangMod = await import(pathToFileURL(join(wasmDir, 'clang.mjs')).href);
+const lldMod = await import(pathToFileURL(join(wasmDir, 'lld.mjs')).href);
+const clangWasm = new Uint8Array(readFileSync(join(wasmDir, 'clang.wasm')));
+const lldWasm = new Uint8Array(readFileSync(join(wasmDir, 'lld.wasm')));
+const resourceFiles = collectDir(join(wasmDir, 'resource'));
+const runtimeFiles = collectDir(runtimeRoot);
 
-async function runWasmTool(mod, wasmBytes, argv, extraVfs) {
-  let stdout = '';
-  let stderr = '';
-  const inst = await mod.default({
-    wasmBinary: wasmBytes,
-    noInitialRun: true,
-    print: (s) => { stdout += s + '\n'; },
-    printErr: (s) => { stderr += s + '\n'; },
-    locateFile: (p) => p,
-  });
-  const FS = inst.FS;
-  const mkdirp = (p) => {
-    const parts = p.split('/').filter(Boolean);
-    let cur = '';
-    for (const part of parts) {
-      cur += '/' + part;
-      try { FS.mkdir(cur); } catch {}
-    }
-  };
-  for (const [p, bytes] of Object.entries(extraVfs)) {
-    const abs = p.startsWith('/') ? p : '/' + p;
-    mkdirp(dirname(abs));
-    FS.writeFile(abs, bytes instanceof Uint8Array ? bytes : Buffer.from(bytes));
-  }
-  mkdirp('/out');
-  let exitCode = 0;
-  try {
-    exitCode = inst.callMain(argv);
-  } catch (e) {
-    if (e && typeof e.status === 'number') exitCode = e.status;
-    else throw e;
-  }
-  const outFiles = {};
-  for (const name of FS.readdir('/out')) {
-    if (name === '.' || name === '..') continue;
-    outFiles[name] = new Uint8Array(FS.readFile('/out/' + name));
-  }
-  return { exitCode, stdout, stderr, outFiles };
-}
+const tc = await Toolchain.load({
+  clangFactory: clangMod.default,
+  lldFactory: lldMod.default,
+  clangWasm,
+  lldWasm,
+  resourceFiles,
+  runtimeFiles,
+});
 
 function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex');
@@ -136,32 +106,24 @@ for (const [id, profile] of Object.entries(TIER3_PROFILES)) {
         ...profile.clang,
         '-resource-dir', '/resource',
         optLevel,
-        '-c', '/src/main.c',
-        '-o', '/out/main.o',
+        '-c', 'main.c',
+        '-o', 'main.o',
       ];
-      const cRes = await runWasmTool(clangMod, clangWasm, clangArgs, {
-        ...resourceVfs,
-        ...runtimeVfs,
-        '/src/main.c': src,
-      });
-      if (cRes.exitCode !== 0 || !cRes.outFiles['main.o']) {
+      const cRes = await tc.run('clang', clangArgs, { 'main.c': src }, ['main.o'], { argv0: 'clang' });
+      if (cRes.exitCode !== 0 || !cRes.files['main.o']) {
         throw new Error(`${id} ${optLevel} wasm clang failed: ${cRes.stderr}`);
       }
       const lldArgs = [
-        '-flavor', 'gnu',
         ...profile.lld,
-        '/out/main.o',
+        'main.o',
         ...profile.lldAfter,
-        '-o', '/out/out.elf',
+        '-o', 'out.elf',
       ];
-      const lRes = await runWasmTool(lldMod, lldWasm, lldArgs, {
-        ...runtimeVfs,
-        '/out/main.o': cRes.outFiles['main.o'],
-      });
-      if (lRes.exitCode !== 0 || !lRes.outFiles['out.elf']) {
+      const lRes = await tc.run('lld', lldArgs, { 'main.o': cRes.files['main.o'] }, ['out.elf'], { argv0: 'ld.lld' });
+      if (lRes.exitCode !== 0 || !lRes.files['out.elf']) {
         throw new Error(`${id} ${optLevel} wasm lld failed: ${lRes.stderr}`);
       }
-      const wasmElf = lRes.outFiles['out.elf'];
+      const wasmElf = lRes.files['out.elf'];
       const meta = parseElf(wasmElf);
       if (meta.elfClass !== expect.elfClass || meta.machine !== expect.machine || meta.entry !== expect.entry) {
         throw new Error(`${id} ${optLevel} ELF mismatch: got ${JSON.stringify(meta)}, expected ${JSON.stringify(expect)}`);
@@ -222,6 +184,7 @@ for (const [id, profile] of Object.entries(TIER3_PROFILES)) {
 }
 
 const receipt = {
+  pass: true,
   passed: cases.length,
   total: cases.length,
   clangWasmBytes: clangWasm.length,
