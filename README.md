@@ -191,7 +191,7 @@ Use one of these immutable versioned manifests and its corresponding release. Ea
 | Z80 0.1.0 | 66.4 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/z80/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/z80-v0.1.0/crispllvm-z80-0.1.0.tar.gz) |
 | Xtensa 0.1.1 (latest) | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.1/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.1/crispllvm-xtensa-esp32-0.1.1.tar.gz) |
 | Xtensa 0.1.0 | 66.6 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/xtensa/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/xtensa-v0.1.0/crispllvm-xtensa-esp32-0.1.0.tar.gz) |
-| AArch64 / i386 0.1.0 (latest) | 99.1 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/aarch64-i386/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/aarch64-i386-v0.1.0/crispllvm-aarch64-i386-0.1.0.tar.gz) |
+| AArch64 / i386 0.1.0 (latest) | 113.0 MiB | [manifest](https://crispstrobe.github.io/CrispLLVM/packs/aarch64-i386/0.1.0/manifest.json) | [tar.gz](https://github.com/CrispStrobe/CrispLLVM/releases/download/aarch64-i386-v0.1.0/crispllvm-aarch64-i386-0.1.0.tar.gz) |
 
 These are unpacked payload sizes, not download sizes or peak RAM. Pin manifest SHA-256 values in your integration:
 

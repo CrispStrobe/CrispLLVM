@@ -31,7 +31,9 @@ report).
   `manifest.json` SHA-256
   `c7fca8f37bf045c3fdb3cab3abd4f8217733d9c32dbfbf1fbfc569379aa6718c`,
   `crispllvm-aarch64-i386-0.1.0.tar.gz` SHA-256
-  `2f186f7d594ec632d99b516265f4658fa9de65c9f28210362c859c1c1bea1877`.
+  `2f186f7d594ec632d99b516265f4658fa9de65c9f28210362c859c1c1bea1877`. Mirrored
+  live on GitHub Pages ([run 50253284720](https://github.com/CrispStrobe/CrispLLVM/actions/runs/50253284720),
+  321 files, 113.0 MiB unpacked, live `manifest.json` SHA-256 verified bit-for-bit).
   Chromium `159.0.8154.6`, Firefox `159.0`, and WebKit `27.2` all passed **8/8
   byte-identical** offline from IndexedDB against native LLVM 23.1.7 with 0
   unexpected network requests across `aarch64-console` (Raspberry Pi 3/4/5) and
