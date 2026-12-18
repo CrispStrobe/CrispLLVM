@@ -5,7 +5,7 @@ is a separate offline compiler package for freestanding C11 on the original
 ESP32 (Xtensa LX6). It returns an ELF image for the RAM-loaded LabWired
 simulator. Start with [Using the published package](#using-the-published-package)
 for installation and the project API. Hardware boot, ESP-IDF, Arduino,
-ESP8266, ESP32-S3 and Brickwright editor adoption remain outside this release.
+ESP8266, ESP32-S3 and CrispWright editor adoption remain outside this release.
 
 This directory also contains the Linux x86-64 reference that builds and runs
 the same fixture. Editing one header changes UART0 output and the return
